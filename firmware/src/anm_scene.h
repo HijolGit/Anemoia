@@ -74,7 +74,7 @@ static void sc_branch(int32_t x, int32_t y, uint32_t ang, int32_t len, int32_t d
     n = depth > 2 && (h & 3u) == 0u ? 3 : 2;
     for (i = 0; i < n; i++) {
         uint32_t spread = 0x0A000000u + (h >> (8 + i * 5) & 0x07u) * 0x01000000u;   /* 14..24 degrees */
-        uint32_t a = i == 0 ? ang - spread : i == 1 ? ang + spread : ang + (h >> 20 & 1u ? 1u : 0u - 1u) * 0x02000000u;
+        uint32_t a = i == 0 ? ang - spread : i == 1 ? ang + spread : ang + (h >> 20 & 1u ? 1u : 0u - 1u) * (1u << 25);
         int32_t l = len * (62 + (int32_t)(h >> (12 + i * 4) & 15u)) / 100;
         sc_branch(x1, y1, a, l, depth - 1, seed * 31u + (uint32_t)i + 7u, sway, c, to_bg);
     }
