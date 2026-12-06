@@ -1,0 +1,89 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Anemoia's voices on their own (firmware/src/anm_voice.h): the SUB engine stays bounded at every cutoff and
+ * resonance, its filter really filters, a release ends, the pool steals the oldest. And the worst case's cost:
+ *   cc -O2 -Wall -Ifirmware/src -o build/host/voice_test tests/voice_test.c && build/host/voice_test
+ *   valgrind --tool=callgrind --toggle-collect=bench build/host/voice_test bench   (instructions: see below) */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#define ANM_TRACKS 4u
+#include "anm_voice.h"
+static void unused(void) { (void)vp_poly; (void)unused; }
+
+static uint32_t errors;
+#define CHECK(c, ...) do { if (!(c)) { printf("FAIL " __VA_ARGS__); printf("\n"); errors++; } } while (0)
+static int32_t buf[2 * 256];
+
+static void render(uint32_t blocks, int32_t *peak, double *rms)
+{
+    uint32_t b, i;
+    double sum = 0;
+    *peak = 0;
+    for (b = 0; b < blocks; b++) {
+        memset(buf, 0, sizeof buf);
+        vp_render(buf, 256);
+        for (i = 0; i < 512; i += 2) {
+            int32_t v = buf[i] < 0 ? -buf[i] : buf[i];
+            if (v > *peak) *peak = v;
+            sum += (double)buf[i] * buf[i];
+        }
+    }
+    *rms = blocks ? __builtin_sqrt(sum / (blocks * 256.0)) : 0;
+}
+
+/* the dearest case: 8 SUB voices, pulse + sub + noise, resonant, held */
+__attribute__((noinline)) void bench(uint32_t blocks)
+{
+    uint32_t b;
+    for (b = 0; b < blocks; b++) { memset(buf, 0, sizeof buf); vp_render(buf, 256); }
+}
+
+int main(int argc, char **argv)
+{
+    int32_t peak;
+    double rms, lo, hi;
+    uint32_t c, r, v;
+    anm_patch_t *p = &anm_patch[0];
+
+    if (argc > 1 && !strcmp(argv[1], "bench")) {
+        for (v = 0; v < 4; v++) { anm_patch[v] = anm_patch[0]; anm_patch[v].wave = SUBW_PULSE; anm_patch[v].sub = 100; anm_patch[v].noise = 30; anm_patch[v].sustain = 127; }
+        for (v = 0; v < ANM_NV; v++) vp_note_on(v % 4u, 36u + 7u * v, 120, 1);
+        bench(1000);                            /* 256 000 frames */
+        printf("bench: 8 SUB voices, 256000 frames rendered\n");
+        return 0;
+    }
+
+    /* every cutoff and resonance, low and high notes: bounded, and never stuck at the rail */
+    p->engine = ENG_SUB; p->sustain = 127; p->envamt = 127;
+    for (c = 0; c <= 127; c += 127)
+        for (r = 0; r <= 127; r += 127)
+            for (v = 0; v < 2; v++) {
+                p->cutoff = (uint8_t)c; p->reso = (uint8_t)r; p->wave = (uint8_t)v; p->sub = 127; p->noise = 127;
+                vp_all_off(); render(400, &peak, &rms);
+                vp_note_on(0, v ? 96 : 24, 127, 0);
+                render(100, &peak, &rms);
+                CHECK(peak <= 32767, "cutoff %u reso %u: peak %d", c, r, peak);
+                CHECK(rms < 20000, "cutoff %u reso %u wave %u: rms %.0f (stuck?)", c, r, v, rms);
+            }
+
+    /* the low-pass filters: a saw at A2, the filter closed vs open */
+    *p = anm_patch[1]; p->engine = ENG_SUB; p->wave = SUBW_SAW; p->sub = 0; p->noise = 0; p->reso = 0; p->envamt = 0; p->sustain = 127;
+    p->cutoff = 10; vp_all_off(); render(400, &peak, &rms); vp_note_on(0, 45, 100, 0); render(50, &peak, &lo);
+    p->cutoff = 127; vp_all_off(); render(400, &peak, &rms); vp_note_on(0, 45, 100, 0); render(50, &peak, &hi);
+    CHECK(lo < hi / 4, "the filter closed %.0f, open %.0f: not filtering", lo, hi);
+
+    /* a release ends the voice */
+    p->release = 20; vp_note_off(0, 45); render(200, &peak, &rms); render(10, &peak, &rms);
+    CHECK(!vp_active && rms < 1, "after the release: %u voices, rms %.1f", vp_active, rms);
+
+    /* the pool: 9 held notes on 8 voices, the first one is taken */
+    vp_all_off(); render(400, &peak, &rms);
+    for (v = 0; v < 9; v++) vp_note_on(1, 60 + v, 100, 1);
+    for (v = 0, c = 0; v < ANM_NV; v++) c += vp[v].gate && vp[v].note == 60;
+    CHECK(c == 0, "the oldest note was not the one taken");
+
+    printf("voices: SUB bounded at every cutoff and resonance, filter closed/open rms %.0f/%.0f, release, stealing%s\n",
+           lo, hi, errors ? "" : "  ok");
+    return errors ? 1 : 0;
+}

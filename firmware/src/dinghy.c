@@ -6,9 +6,12 @@
  *   PLAY       starts / stops the four tracks (our tempo; a MIDI clock coming in leads)
  *   SELECT     turned: the track (T1..T4)
  *   SEQ        step edit on / off: the 16 white keys are the selected track's steps (tap = on / off)
+ *   EDIT       the SOUND page of the selected track (again: back to the steps): ALGORITHM the sound (SUB SAW, SUB
+ *              PULSE, CHIP SQUARE / PULSE / NOISE / TRI), KNOB 1 cutoff, 2 resonance, 3 envelope, 4 decay
  *   keys       otherwise play the selected track's sound (polyphonic), and go out over USB-MIDI
  *   OCT- OCT+  the keyboard's octave
- *   KNOB 1     tempo      KNOB 2  scale      KNOB 3  root      (turned: heard at once, nothing to confirm)
+ *   KNOB 1     tempo      KNOB 2  scale      KNOB 3  root      (on the steps page; turned: heard at once, nothing
+ *              to confirm)
  *   MASTER     the volume
  *   MIDI in    notes play the selected track; a MIDI clock runs the transport
  *
@@ -33,7 +36,7 @@ static void vp_note_off(uint32_t t, uint32_t note);
 #include "anm_voice.h"
 static void vp_note_on_mono(uint32_t t, uint32_t note, uint32_t vel)
 {
-#ifdef DINGHY_HOST
+#if defined(DINGHY_HOST) && !defined(DINGHY_WEB)
     static int trace = -1;
     if (trace < 0) trace = getenv("ANM_TRACE") != 0;
     if (trace) printf("NOTE frame %u track %u note %u\n", vp_frames, t, note);   /* (tests/timing_test.py) */
@@ -184,6 +187,52 @@ static void draw_hint(uint32_t edit, int32_t oct)
     draw_text_box(0, 216, 240, &FONT_S, s, edit ? C_ACC : C_OFF, 1);
 }
 
+/* ---- the SOUND page: what ALGORITHM picks, and the four knobs as bars */
+static const struct { uint8_t engine, wave; const char *name; } SOUND[] = {
+    {ENG_SUB, SUBW_SAW, "SUB SAW"}, {ENG_SUB, SUBW_PULSE, "SUB PULSE"}, {ENG_CHIP, WAVE_PULSE50, "CHIP SQUARE"},
+    {ENG_CHIP, WAVE_PULSE25, "CHIP PULSE"}, {ENG_CHIP, WAVE_NOISE, "CHIP NOISE"}, {ENG_CHIP, WAVE_TRI4, "CHIP TRI"}};
+#define NSOUND (sizeof SOUND / sizeof SOUND[0])
+static uint32_t sound_of(const anm_patch_t *p)
+{
+    uint32_t i;
+    for (i = 0; i < NSOUND; i++) if (SOUND[i].engine == p->engine && SOUND[i].wave == p->wave) return i;
+    return 0;
+}
+static uint32_t patch_sig(const anm_patch_t *p)  /* (a cheap fingerprint: redraw when it moves) */
+{
+    return p->engine | p->wave << 2 | (uint32_t)p->cutoff << 5 | (uint32_t)p->reso << 12 | (uint32_t)p->envamt << 19
+         | ((uint32_t)p->fdecay << 26 ^ (uint32_t)p->fdecay >> 6);
+}
+static void draw_sound(void)
+{
+    static const char *const LAB[4] = {"CUTOFF", "RESO", "ENV", "DECAY"};
+    const anm_patch_t *p = &anm_patch[sel];
+    uint32_t v[4] = {p->cutoff, p->reso, p->envamt, p->fdecay}, i, sub = p->engine == ENG_SUB;
+    char s[24], *q;
+    cv_begin(240, 160, C_BLACK);
+    q = put(s, "T"); q = put_u(q, sel + 1u); put(q, " SOUND");
+    cv_text(8, 4, &FONT_S, s, TRACK_COL[sel]);
+    cv_text(8, 26, &FONT_S, SOUND[sound_of(p)].name, C_WHITE);
+    cv_text(150, 26, &FONT_S, "< ALGO >", C_OFF);
+    for (i = 0; i < 4u; i++) {
+        int32_t y = 56 + (int32_t)i * 26;
+        uint32_t live = sub || i == 3u;         /* (CHIP has no filter: only DECAY acts) */
+        cv_text(8, y, &FONT_S, LAB[i], live ? C_TXT : C_GRID);
+        cv_rect(80, y + 3, 127, 10, C_GRID);
+        if (live) cv_rect(80, y + 3, (int32_t)v[i], 10, TRACK_COL[sel]);
+        put_u(s, v[i]);
+        cv_text(212, y, &FONT_S, live ? s : "-", live ? C_TXT : C_GRID);
+    }
+    cv_blit(0, GRID_Y);
+}
+
+static int32_t knob(uint8_t *f, int32_t e)      /* a 0..127 field turned by e detents (2 a detent: 64 for the range) */
+{
+    int32_t c = (int32_t)*f + 2 * e;
+    *f = (uint8_t)(c < 0 ? 0 : c > 127 ? 127 : c);
+    return 1;
+}
+
 /* ---- MIDI in while the screen draws */
 static uint32_t idle_ok;
 static void app_idle(void)
@@ -199,12 +248,13 @@ static uint32_t white_index(uint32_t k)         /* key 0..26 -> white key 0..15,
     return w;
 }
 
-static void app_main(void)
-{
-    uint32_t prev = 0, k, dirty = 0, t_change = 0, edit = 0;
-    uint32_t grid_drawn = ~0u, head_drawn = ~0u, cpu_drawn = ~0u, hint_drawn = ~0u, cpu_t = 0;
-    uint8_t held[27] = {0};
+/* the main loop, one pass at a time: app_main on the FM-1 and the host, the browser calls app_step itself (web/) */
+static uint32_t prev, dirty, t_change, edit, page, sound_drawn = ~0u;   /* page: 0 the steps, 1 SOUND */
+static uint32_t grid_drawn = ~0u, head_drawn = ~0u, cpu_drawn = ~0u, hint_drawn = ~0u, cpu_t;
+static uint8_t held[27];
 
+static void app_init(void)
+{
     if (settings_load(&set, sizeof set) || set.ver != SET_VER) set.ver = SET_VER;
     set_check();
     anm_init();
@@ -212,13 +262,17 @@ static void app_main(void)
     midi_ch = set.ch;
     clk_tempo = set.tempo;
     lcd_fill(0, 0, 240, 240, C_BLACK);
+}
 
-    for (;;) {
+static void app_step(void)
+{
+    uint32_t k;
+    {
         uint32_t keys, down, up, rel, b, st, chg = 0;
         int32_t oct = (int8_t)set.oct, e;
         uint32_t base = (uint32_t)((int32_t)KEY0 + 12 * oct);
         if (mirror_poll()) grid_drawn = head_drawn = cpu_drawn = hint_drawn = ~0u;
-        if (backup_poll()) { platform_poll(); continue; }
+        if (backup_poll()) { platform_poll(); return; }
         platform_poll();
         clock_poll();
 
@@ -244,20 +298,33 @@ static void app_main(void)
 
         b = fm1_input_edges(&rel);
         if (b & (1u << BTN_PLAY)) clock_toggle();
-        if (b & (1u << BTN_SEQ)) edit ^= 1u;
+        if (b & (1u << BTN_SEQ)) { if (page) page = 0, edit = 1; else edit ^= 1u; grid_drawn = ~0u; }
+        if (b & (1u << BTN_EDIT)) { page ^= 1u; edit = 0; grid_drawn = sound_drawn = ~0u; }
         if (b & (1u << BTN_OCT_DOWN) && oct > -2) { set.oct = (uint8_t)(oct - 1); chg = 1; }
         if (b & (1u << BTN_OCT_UP) && oct < 2) { set.oct = (uint8_t)(oct + 1); chg = 1; }
         if ((e = fm1_enc_take(ENC_SELECT)) != 0) sel = (sel + (uint32_t)(e % 4 + 4)) % 4u;
-        if ((e = fm1_enc_take(ENC_KNOB1)) != 0) {
-            int32_t c = (int32_t)set.tempo + e;
-            set.tempo = (uint8_t)(c < 40 ? 40 : c > 240 ? 240 : c); clk_tempo = set.tempo; chg = 1;
-        }
-        if ((e = fm1_enc_take(ENC_KNOB2)) != 0) {   /* the scale: heard on the next step */
-            set.scale = (uint8_t)(((int32_t)set.scale + e % (int32_t)ANM_NSCALE + (int32_t)ANM_NSCALE) % (int32_t)ANM_NSCALE);
-            anm.scale = set.scale; chg = 1;
-        }
-        if ((e = fm1_enc_take(ENC_KNOB3)) != 0) {
-            set.root = (uint8_t)(((int32_t)set.root + e % 12 + 12) % 12); anm.root = set.root; chg = 1;
+        if (page == 1u) {                       /* SOUND: the selected track's patch, heard at once */
+            anm_patch_t *p = &anm_patch[sel];
+            if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0) {
+                uint32_t i = (sound_of(p) + (uint32_t)(e % (int32_t)NSOUND + (int32_t)NSOUND)) % NSOUND;
+                p->wave = SOUND[i].wave; p->engine = SOUND[i].engine;   /* (the wave first: the ISR reads both) */
+            }
+            if ((e = fm1_enc_take(ENC_KNOB1)) != 0) knob(&p->cutoff, e);
+            if ((e = fm1_enc_take(ENC_KNOB2)) != 0) knob(&p->reso, e);
+            if ((e = fm1_enc_take(ENC_KNOB3)) != 0) knob(&p->envamt, e);
+            if ((e = fm1_enc_take(ENC_KNOB4)) != 0) { knob(&p->fdecay, e); p->decay = p->fdecay; }   /* (one DECAY: both) */
+        } else {
+            if ((e = fm1_enc_take(ENC_KNOB1)) != 0) {
+                int32_t c = (int32_t)set.tempo + e;
+                set.tempo = (uint8_t)(c < 40 ? 40 : c > 240 ? 240 : c); clk_tempo = set.tempo; chg = 1;
+            }
+            if ((e = fm1_enc_take(ENC_KNOB2)) != 0) {   /* the scale: heard on the next step */
+                set.scale = (uint8_t)(((int32_t)set.scale + e % (int32_t)ANM_NSCALE + (int32_t)ANM_NSCALE) % (int32_t)ANM_NSCALE);
+                anm.scale = set.scale; chg = 1;
+            }
+            if ((e = fm1_enc_take(ENC_KNOB3)) != 0) {
+                set.root = (uint8_t)(((int32_t)set.root + e % 12 + 12) % 12); anm.root = set.root; chg = 1;
+            }
         }
         if (chg) { dirty = 1; t_change = fm1_ms; }
         midi_ch = set.ch;
@@ -288,10 +355,12 @@ static void app_main(void)
             uint32_t i;
             for (i = 0; i < ANM_STEPS; i++) st += (uint32_t)anm.trk[k].step[i].on << ((i + 5u * k) % 12u + 20u);
         }
-        if (st != grid_drawn) { grid_drawn = st; draw_grid(edit); }
+        if (page == 1u) {
+            if ((st = patch_sig(&anm_patch[sel]) ^ sel << 30) != sound_drawn) { sound_drawn = st; draw_sound(); }
+        } else if (st != grid_drawn) { grid_drawn = st; draw_grid(edit); }
         if ((st = clock_bpm10() | anm.root << 12 | anm.scale << 16 | clk_run << 20) != head_drawn) { head_drawn = st; draw_header(); }
         if (fm1_ms - cpu_t > 250u && (st = vp_active | audio_us << 4) != cpu_drawn) { cpu_t = fm1_ms; cpu_drawn = st; draw_cpu(); }
-        if ((st = edit | sel << 1 | (uint32_t)(oct + 2) << 3) != hint_drawn) { hint_drawn = st; draw_hint(edit, oct); }
+        if ((st = edit | sel << 1 | (uint32_t)(oct + 2) << 3 | page << 6) != hint_drawn) { hint_drawn = st; draw_hint(edit, oct); }
         idle_ok = 0;
 
         if (dirty && !vp_active && !clk_run && fm1_ms - t_change > 2000u) {   /* save when silent and stopped */
@@ -300,4 +369,11 @@ static void app_main(void)
             dirty = 0;
         }
     }
+}
+
+static void app_main(void)
+{
+    app_init();
+    for (;;)
+        app_step();
 }
