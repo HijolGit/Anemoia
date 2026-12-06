@@ -18,6 +18,8 @@ run() { echo "== $1"; shift; "$@" || fail=1; }
 
 [ -f build/dinghy.fwsc ] || { echo "run ./build.sh first"; exit 1; }
 
+$CC -Ifirmware/src -o "$OUT/core_test" tests/core_test.c
+run "Anemoia brain: four tracks of steps, the scale, every note ends (anm_core.h)" "$OUT/core_test"
 run "FM-1 app on the host: the default script plays, screens and sound" sh tests/run_host.sh
 run "SMK-37 app on the host: the default script" env BOARD=smk37 sh tests/run_host.sh
 run "FM-1 MIDI: USB, the TRS jack, a clock, the channel" sh tests/run_host.sh tests/scripts/midi.txt

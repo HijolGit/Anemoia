@@ -1,0 +1,17 @@
+# Anemoia v0: PLAY, the four tracks of the demo, a scale change, step edit on T2, a chord on the keys
+100 btn 12
+2000 shot
+4000 enc 3 1
+5000 enc 0 1
+5100 btn 11
+5300 keys 0x4
+5400 keys 0
+5500 keys 0x10
+5600 keys 0
+6000 shot
+6200 btn 11
+6500 keys 0x4890
+7200 keys 0
+7400 shot
+9000 btn 12
+9500 end
