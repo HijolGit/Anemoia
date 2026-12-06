@@ -21,7 +21,7 @@ run() { echo "== $1"; shift; "$@" || fail=1; }
 $CC -Ifirmware/src -o "$OUT/core_test" tests/core_test.c
 run "Anemoia brain: four tracks of steps, the scale, every note ends (anm_core.h)" "$OUT/core_test"
 $CC -Ifirmware/src -o "$OUT/voice_test" tests/voice_test.c -lm
-run "Anemoia voices: SUB bounded at every cutoff and resonance, the filter filters, release, stealing (anm_voice.h)" "$OUT/voice_test"
+run "Anemoia voices: every wave bounded at every cutoff and resonance, the filter filters, release, stealing (anm_voice.h)" "$OUT/voice_test"
 run "FM-1 app on the host: the default script plays, screens and sound" sh tests/run_host.sh
 run "Anemoia timing: every step on its own sample (the block rendered between the ticks)" python3 tests/timing_test.py
 run "SMK-37 app on the host: the default script" env BOARD=smk37 sh tests/run_host.sh

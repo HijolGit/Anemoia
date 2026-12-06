@@ -3,17 +3,17 @@
  * Kuroshita, Hügelton Instruments) and SLOOP (isod89). The platform below (platform.c, the kit_*.h) is Dinghy's,
  * unchanged; Anemoia is this file, anm_core.h (the brain) and anm_voice.h (the voices).
  *
+ *   The screen, as SLOOP's: the four KNOBs' dials, labels and values on top; the page's picture under them.
  *   PLAY       starts / stops the four tracks (our tempo; a MIDI clock coming in leads)
- *   SELECT     turned: the track (T1..T4)
- *   SEQ        step edit on / off: the 16 white keys are the selected track's steps (tap = on / off)
- *   EDIT       the SOUND page of the selected track (again: back to the steps): ALGORITHM the sound (SUB SAW, SUB
- *              PULSE, CHIP SQUARE / PULSE / NOISE / TRI), KNOB 1 cutoff, 2 resonance, 3 envelope, 4 decay
- *   keys       otherwise play the selected track's sound (polyphonic), and go out over USB-MIDI
- *   OCT- OCT+  the keyboard's octave
- *   KNOB 1     tempo      KNOB 2  scale      KNOB 3  root      (on the steps page; turned: heard at once, nothing
- *              to confirm)
- *   MASTER     the volume
- *   MIDI in    notes play the selected track; a MIDI clock runs the transport
+ *   SELECT     turned: the track (T1..T4)          ALGO  turned: the track's engine, SUB or CHIP
+ *   HOME       the STEPS page: KNOB 1 tempo, 2 scale, 3 root
+ *   SEQ        the STEPS page, step edit on / off: the 16 white keys are the selected track's steps (tap = on / off)
+ *   EDIT       tap 1: OSC (KNOB 1 the wave: SUB sine, triangle, square, saw, pulse; CHIP 1, 2, 4, 8 bit)
+ *              tap 2: FILTER (KNOB 1 type LP / BP / HP, 2 cutoff, 3 resonance, 4 how far its envelope opens it)
+ *   ENV        tap 1: the AMP envelope, tap 2: the FILTER's (KNOB 1..4: attack, decay, sustain, release)
+ *   keys       play the selected track (chords too), and go out over USB-MIDI; OCT- OCT+ their octave
+ *   MASTER     the volume          MIDI in  notes play the selected track; a MIDI clock runs the transport
+ * Every knob is heard at once: nothing to confirm.
  *
  * The rules of the chip (docs/RULES.md): integers only, no float, no 64-bit division. */
 #include <stdint.h>
@@ -22,7 +22,7 @@ static void clock_rt(uint32_t st);
 #define LCD_IDLE app_idle                       /* while the screen's DMA runs: MIDI in (platform.c) */
 #define MIDI_RT_HOOK(st) clock_rt(st)           /* clock and transport as they arrive: kit_clock.h */
 #define LCD_MIRROR 1                            /* what is painted also goes to FM-1 Mirror: kit_mirror.h */
-#define CV_MAX (240u * 160u)                    /* the step grid in one canvas */
+#define CV_MAX (240u * 176u)                    /* the visual (the screen under the dials) in one canvas */
 #define APP_NAME "ANEMOIA"
 #include "platform.c"
 
@@ -100,6 +100,7 @@ static void app_audio(int32_t *out, uint32_t n)
 }
 
 /* ---- what survives a power-off (the song is not saved yet: next step) */
+static uint32_t dirty, t_change;                /* the settings changed, and when */
 #define SET_VER 1u
 static struct { uint8_t ver, oct, ch, tempo, root, scale, pad[2]; } set = {SET_VER, 0, 0, 120, 9, 1, {0, 0}};
 
@@ -112,16 +113,21 @@ static void set_check(void)
     if (set.scale >= ANM_NSCALE) set.scale = ANM_SCALE_MINOR;
 }
 
-/* ---- the screen: a header (tempo, scale, CPU), the four tracks' steps, a line saying what the keys do */
-#define C_ACC RGB(180, 140, 255)                /* lilac */
-#define C_EDIT RGB(60, 48, 90)
+/* ---- the screen, as SLOOP lays it out: the four knobs on top (a dial, a label, a value: 62 px), the picture under
+ * them (176 px). Each page says what its knobs are (page_knobs) and draws its picture (draw_visual) */
 #define C_OFF RGB(90, 90, 90)
 #define C_TXT RGB(200, 200, 200)
 #define C_GRID RGB(40, 40, 40)
+#define C_EDIT RGB(60, 48, 90)
+#define C_ACC RGB(180, 140, 255)
 #define KEY0 53u                                /* key 0 = F3 */
+#define STRIP_H 62
+#define VIS_Y 64
+#define VIS_H 176
 static int black(uint32_t note) { return (0x54Au >> (note % 12u)) & 1u; }
 static const char *const NOTE_NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-static const uint32_t TRACK_COL[4] = {RGB(255, 150, 90), RGB(180, 140, 255), RGB(110, 210, 200), RGB(240, 210, 110)};
+static const uint16_t TRACK_COL[4] = {RGB(255, 150, 90), RGB(180, 140, 255), RGB(110, 210, 200), RGB(240, 210, 110)};
+static const uint16_t KNOB_COL[4] = {RGB(60, 140, 230), RGB(70, 200, 110), RGB(240, 200, 40), RGB(255, 140, 40)};   /* SLOOP's */
 
 static char *put(char *p, const char *a) { while (*a) *p++ = *a++; *p = 0; return p; }
 static char *put_u(char *p, uint32_t v)
@@ -133,104 +139,237 @@ static char *put_u(char *p, uint32_t v)
     *p = 0;
     return p;
 }
-
-static void draw_header(void)
+static void put_ms(char *p, uint32_t ms)        /* 12ms, 340ms, 1.2s */
 {
-    char s[40], *p = s;
-    p = put_u(p, clock_bpm10() / 10u);
-    p = put(p, " BPM  ");
-    p = put(p, NOTE_NAME[anm.root % 12u]);
-    p = put(p, " ");
-    put(p, ANM_SCALE_NAME[anm.scale % ANM_NSCALE]);
-    draw_text_box(0, 4, 240, &FONT_S, s, clk_run ? C_TXT : C_OFF, 1);
+    if (ms < 1000u) { p = put_u(p, ms); put(p, "ms"); }
+    else { p = put_u(p, ms / 1000u); *p++ = '.'; *p++ = (char)('0' + ms / 100u % 10u); *p = 0; put(p, "s"); }
+}
+static void put_hz(char *p, uint32_t hz)        /* 440Hz, 2.4k, 12k */
+{
+    if (hz < 1000u) { p = put_u(p, hz); put(p, "Hz"); }
+    else if (hz < 10000u) { p = put_u(p, hz / 1000u); *p++ = '.'; *p++ = (char)('0' + hz / 100u % 10u); *p = 0; put(p, "k"); }
+    else { p = put_u(p, hz / 1000u); put(p, "k"); }
 }
 
-static void draw_cpu(void)                      /* the audio budget: 5.8 ms a block */
-{
-    char s[40], *p = put(s, "VOICES ");
-    p = put_u(p, vp_active);
-    p = put(p, "/8  CPU ");
-    p = put_u(p, audio_us * 100u / 5805u);
-    put(p, "%");
-    draw_text_box(0, 26, 240, &FONT_S, s, C_OFF, 1);
-}
+enum { PG_STEPS, PG_OSC, PG_FILTER, PG_AMP, PG_FENV, PG_N };
+static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "FILTER", "AMP ENV", "FILTER ENV"};
+static const char *const SUBW_NAME[SUBW_N] = {"SINE", "TRI", "SQUARE", "SAW", "PULSE"};
+static const char *const CHIPW_NAME[CHIPW_N] = {"1 BIT", "2 BIT", "4 BIT", "8 BIT"};
+static const char *const FLT_NAME[FLT_N] = {"LP", "BP", "HP"};
+static const char *const ENG_NAME[ENG_N] = {"SUB", "CHIP"};
 
-#define GRID_Y 50
-static void draw_grid(uint32_t edit)
+typedef struct { const char *label; char value[10]; int32_t bar; } knob_t;   /* bar 0..127, -1: a choice (no dial) */
+static uint32_t page, edit;
+static uint32_t show_voices, show_cpu, show_t;  /* the CPU line, refreshed 4 times a second */
+
+static void page_knobs(knob_t k[4])             /* what the four knobs are on this page, and their values now */
 {
-    uint32_t t, i;
-    cv_begin(240, 160, C_BLACK);
-    for (t = 0; t < ANM_TRACKS; t++) {
-        const anm_track_t *k = &anm.trk[t];
-        int32_t y = (int32_t)t * 40 + 8;
-        uint32_t len = k->len ? k->len : 1u, pos = anm_pl[t].pos;
-        char lab[3] = {'T', (char)('1' + t), 0};
-        if (t == sel) cv_rect(0, y - 6, 240, 36, edit ? C_EDIT : RGB(28, 28, 28));
-        cv_text(6, y + 2, &FONT_S, lab, t == sel ? C_WHITE : C_OFF);
-        for (i = 0; i < ANM_STEPS; i++) {
-            int32_t x = 30 + (int32_t)i * 13;
-            uint32_t col;
-            if (i >= len) continue;             /* past the loop: nothing */
-            col = k->step[i].on ? TRACK_COL[t] : C_GRID;
-            if (clk_run && i == pos) col = k->step[i].on ? C_WHITE : C_OFF;
-            cv_rect(x, y + (i % 4u ? 4 : 0), 11, i % 4u ? 16 : 24, col);   /* (the beats taller) */
-        }
+    const anm_patch_t *p = &anm_patch[sel];
+    uint32_t i;
+    for (i = 0; i < 4u; i++) { k[i].label = 0; k[i].value[0] = 0; k[i].bar = -1; }
+    switch (page) {
+    case PG_STEPS:
+        k[0].label = "TEMPO"; put_u(k[0].value, clk_tempo); k[0].bar = ((int32_t)clk_tempo - 40) * 127 / 200;
+        k[1].label = "SCALE"; put(k[1].value, ANM_SCALE_NAME[anm.scale % ANM_NSCALE]);
+        k[2].label = "ROOT"; put(k[2].value, NOTE_NAME[anm.root % 12u]);
+        break;
+    case PG_OSC:
+        k[0].label = "WAVE";
+        put(k[0].value, p->engine == ENG_CHIP ? CHIPW_NAME[p->cwave % CHIPW_N] : SUBW_NAME[p->swave % SUBW_N]);
+        break;
+    case PG_FILTER:
+        k[0].label = "TYPE"; put(k[0].value, FLT_NAME[p->fmode % FLT_N]);
+        k[1].label = "CUTOFF"; put_hz(k[1].value, ANM_CUT_HZ[p->cutoff & 127u]); k[1].bar = p->cutoff;
+        k[2].label = "RESO"; put_u(k[2].value, p->reso); k[2].bar = p->reso;
+        k[3].label = "ENV"; put_u(k[3].value, p->envamt); k[3].bar = p->envamt;
+        break;
+    default: {                                  /* the two envelopes */
+        const uint8_t *e = page == PG_AMP ? &p->a : &p->fa;
+        k[0].label = "ATK"; put_ms(k[0].value, ANM_ENV_MS[e[0] & 127u]); k[0].bar = e[0];
+        k[1].label = "DEC"; put_ms(k[1].value, ANM_ENV_MS[e[1] & 127u]); k[1].bar = e[1];
+        k[2].label = "SUS"; put(put_u(k[2].value, (uint32_t)e[2] * 100u / 127u), "%"); k[2].bar = e[2];
+        k[3].label = "REL"; put_ms(k[3].value, ANM_ENV_MS[e[3] & 127u]); k[3].bar = e[3];
     }
-    cv_blit(0, GRID_Y);
+    }
 }
 
-static void draw_hint(uint32_t edit, int32_t oct)
+static int32_t clamp127(int32_t v) { return v < 0 ? 0 : v > 127 ? 127 : v; }
+static int32_t cycle(int32_t v, int32_t e, int32_t n) { return ((v + e) % n + n) % n; }
+static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on this page: heard at once */
 {
-    char s[40], *p;
-    if (edit) { p = put(s, "EDIT T"); p = put_u(p, sel + 1u); put(p, ": WHITE KEYS = STEPS"); }
-    else { p = put(s, "KEYS PLAY T"); p = put_u(p, sel + 1u); p = put(p, "  OCT "); *p++ = oct < 0 ? '-' : '+'; *p++ = (char)('0' + (oct < 0 ? -oct : oct)); *p = 0; }
-    draw_text_box(0, 216, 240, &FONT_S, s, edit ? C_ACC : C_OFF, 1);
+    anm_patch_t *p = &anm_patch[sel];
+    switch (page) {
+    case PG_STEPS:
+        if (i == 0u) { int32_t c = (int32_t)set.tempo + e; set.tempo = (uint8_t)(c < 40 ? 40 : c > 240 ? 240 : c); clk_tempo = set.tempo; }
+        if (i == 1u) { set.scale = (uint8_t)cycle(set.scale, e, ANM_NSCALE); anm.scale = set.scale; }
+        if (i == 2u) { set.root = (uint8_t)cycle(set.root, e, 12); anm.root = set.root; }
+        dirty = 1; t_change = fm1_ms;
+        break;
+    case PG_OSC:
+        if (i == 0u) {
+            if (p->engine == ENG_CHIP) p->cwave = (uint8_t)cycle(p->cwave, e, CHIPW_N);
+            else p->swave = (uint8_t)cycle(p->swave, e, SUBW_N);
+        }
+        break;
+    case PG_FILTER:
+        if (i == 0u) p->fmode = (uint8_t)cycle(p->fmode, e, FLT_N);
+        if (i == 1u) p->cutoff = (uint8_t)clamp127(p->cutoff + 2 * e);
+        if (i == 2u) p->reso = (uint8_t)clamp127(p->reso + 2 * e);
+        if (i == 3u) p->envamt = (uint8_t)clamp127(p->envamt + 2 * e);
+        break;
+    default: {
+        uint8_t *f = (page == PG_AMP ? &p->a : &p->fa) + i;
+        *f = (uint8_t)clamp127(*f + 2 * e);
+    }
+    }
 }
 
-/* ---- the SOUND page: what ALGORITHM picks, and the four knobs as bars */
-static const struct { uint8_t engine, wave; const char *name; } SOUND[] = {
-    {ENG_SUB, SUBW_SAW, "SUB SAW"}, {ENG_SUB, SUBW_PULSE, "SUB PULSE"}, {ENG_CHIP, WAVE_PULSE50, "CHIP SQUARE"},
-    {ENG_CHIP, WAVE_PULSE25, "CHIP PULSE"}, {ENG_CHIP, WAVE_NOISE, "CHIP NOISE"}, {ENG_CHIP, WAVE_TRI4, "CHIP TRI"}};
-#define NSOUND (sizeof SOUND / sizeof SOUND[0])
-static uint32_t sound_of(const anm_patch_t *p)
+/* ---- the dials strip */
+static void dial(int32_t cx, int32_t cy, int32_t r, int32_t val, uint16_t c)   /* SLOOP's dial: a 270-degree ring lit up
+                                                 * to the value, a needle */
+{
+    int32_t j, lit = val * 48 / 127;
+    uint16_t dim = RGB(45, 45, 52);
+    for (j = 0; j < 49; j++) {
+        int32_t x = cx + ANM_DIAL[j][0] * r / 256, y = cy + ANM_DIAL[j][1] * r / 256;
+        cv_rect(x - 1, y - 1, 3, 3, j <= lit ? c : dim);
+    }
+    cv_line(cx, cy, cx + ANM_DIAL[lit][0] * (r - 4) / 256, cy + ANM_DIAL[lit][1] * (r - 4) / 256, C_WHITE);
+    cv_line(cx + 1, cy, cx + 1 + ANM_DIAL[lit][0] * (r - 4) / 256, cy + ANM_DIAL[lit][1] * (r - 4) / 256, C_WHITE);
+}
+static void text_c(int32_t cx, int32_t y, const char *s, uint16_t c) { cv_text(cx - text_w(&FONT_S, s) / 2, y, &FONT_S, s, c); }
+
+static uint32_t hot_k = 9, hot_t;               /* the knob turned last, and when: its value shows white a moment */
+static void draw_strip(const knob_t k[4])
 {
     uint32_t i;
-    for (i = 0; i < NSOUND; i++) if (SOUND[i].engine == p->engine && SOUND[i].wave == p->wave) return i;
-    return 0;
-}
-static uint32_t patch_sig(const anm_patch_t *p)  /* (a cheap fingerprint: redraw when it moves) */
-{
-    return p->engine | p->wave << 2 | (uint32_t)p->cutoff << 5 | (uint32_t)p->reso << 12 | (uint32_t)p->envamt << 19
-         | ((uint32_t)p->fdecay << 26 ^ (uint32_t)p->fdecay >> 6);
-}
-static void draw_sound(void)
-{
-    static const char *const LAB[4] = {"CUTOFF", "RESO", "ENV", "DECAY"};
-    const anm_patch_t *p = &anm_patch[sel];
-    uint32_t v[4] = {p->cutoff, p->reso, p->envamt, p->fdecay}, i, sub = p->engine == ENG_SUB;
-    char s[24], *q;
-    cv_begin(240, 160, C_BLACK);
-    q = put(s, "T"); q = put_u(q, sel + 1u); put(q, " SOUND");
-    cv_text(8, 4, &FONT_S, s, TRACK_COL[sel]);
-    cv_text(8, 26, &FONT_S, SOUND[sound_of(p)].name, C_WHITE);
-    cv_text(150, 26, &FONT_S, "< ALGO >", C_OFF);
+    cv_begin(240, STRIP_H, C_BLACK);
     for (i = 0; i < 4u; i++) {
-        int32_t y = 56 + (int32_t)i * 26;
-        uint32_t live = sub || i == 3u;         /* (CHIP has no filter: only DECAY acts) */
-        cv_text(8, y, &FONT_S, LAB[i], live ? C_TXT : C_GRID);
-        cv_rect(80, y + 3, 127, 10, C_GRID);
-        if (live) cv_rect(80, y + 3, (int32_t)v[i], 10, TRACK_COL[sel]);
-        put_u(s, v[i]);
-        cv_text(212, y, &FONT_S, live ? s : "-", live ? C_TXT : C_GRID);
+        int32_t cx = 30 + 60 * (int32_t)i;
+        uint32_t hot = i == hot_k && fm1_ms - hot_t < 1500u;
+        if (!k[i].label) continue;
+        if (k[i].bar >= 0) dial(cx, 14, 12, k[i].bar, KNOB_COL[i]);
+        else { cv_rect(cx - 12, 4, 24, 3, KNOB_COL[i]); cv_rect(cx - 12, 21, 24, 3, KNOB_COL[i]); }   /* (a choice: two bars) */
+        text_c(cx, 28, k[i].label, C_OFF);
+        text_c(cx, 44, k[i].value, hot ? C_WHITE : C_TXT);
     }
-    cv_blit(0, GRID_Y);
+    cv_rect(0, STRIP_H - 1, 240, 1, RGB(30, 30, 30));
+    cv_blit(0, 0);
 }
 
-static int32_t knob(uint8_t *f, int32_t e)      /* a 0..127 field turned by e detents (2 a detent: 64 for the range) */
+/* ---- the pictures */
+static void vis_title(const char *left, const char *right, uint16_t c)
 {
-    int32_t c = (int32_t)*f + 2 * e;
-    *f = (uint8_t)(c < 0 ? 0 : c > 127 ? 127 : c);
-    return 1;
+    cv_text(6, 2, &FONT_S, left, c);
+    if (right) cv_text(234 - text_w(&FONT_S, right), 2, &FONT_S, right, C_OFF);
+}
+static void vis_steps(void)
+{
+    uint32_t t, i;
+    char s[40], *q;
+    q = put_u(s, clock_bpm10() / 10u); q = put(q, " BPM  "); q = put(q, NOTE_NAME[anm.root % 12u]); q = put(q, " ");
+    put(q, ANM_SCALE_NAME[anm.scale % ANM_NSCALE]);
+    vis_title(s, 0, clk_run ? C_TXT : C_OFF);
+    for (t = 0; t < ANM_TRACKS; t++) {
+        const anm_track_t *k = &anm.trk[t];
+        int32_t y = 26 + (int32_t)t * 30;
+        uint32_t len = k->len ? k->len : 1u, pos = anm_pl[t].pos;
+        char lab[3] = {'T', (char)('1' + t), 0};
+        if (t == sel) cv_rect(0, y - 4, 240, 28, edit ? C_EDIT : RGB(28, 28, 28));
+        cv_text(4, y + 2, &FONT_S, lab, t == sel ? C_WHITE : C_OFF);
+        for (i = 0; i < ANM_STEPS && i < len; i++) {
+            int32_t x = 28 + (int32_t)i * 13;
+            uint16_t col = k->step[i].on ? TRACK_COL[t] : C_GRID;
+            if (clk_run && i == pos) col = k->step[i].on ? C_WHITE : C_OFF;
+            cv_rect(x, y + (i % 4u ? 3 : 0), 11, i % 4u ? 14 : 20, col);
+        }
+    }
+    if (edit) { q = put(s, "EDIT T"); q = put_u(q, sel + 1u); put(q, ": WHITE KEYS = STEPS"); text_c(120, 150, s, C_ACC); }
+    else {
+        q = put(s, "VOICES "); q = put_u(q, show_voices); q = put(q, "/8   CPU "); q = put_u(q, show_cpu); put(q, "%");
+        text_c(120, 150, s, C_OFF);
+    }
+}
+static void vis_osc(const anm_patch_t *p)       /* two cycles of the wave, as the engine makes it */
+{
+    int32_t x, py = 0, yc = 84;
+    uint32_t wave = p->engine == ENG_CHIP ? p->cwave : p->swave;
+    cv_rect(10, yc, 220, 1, C_GRID);
+    for (x = 0; x < 220; x++) {
+        uint32_t ph = (uint32_t)x * (0xFFFFFFFFu / 110u);
+        int32_t y = yc - vp_osc(p->engine, wave, p->pw, ph, 0) * 52 / 16384;
+        y = y < 22 ? 22 : y > 146 ? 146 : y;    /* (a thin pulse sits off centre: kept in the frame) */
+        if (x) cv_line(10 + x - 1, py, 10 + x, y, TRACK_COL[sel]);
+        cv_pset(10 + x, y + 1, TRACK_COL[sel]);
+        py = y;
+    }
+}
+
+static int32_t log2_q8(uint64_t v)              /* log2(v), Q8, roughly (the top bit and the next 8): for drawing */
+{
+    int32_t e = 0;
+    if (!v) return -8192;
+    while (v >> 40) { v >>= 8; e += 8; }
+    while (v >> 9) { v >>= 1; e++; }
+    while (v < 256u) { v <<= 1; e--; }
+    return e * 256 + (int32_t)(v - 256u);      /* (log2 - 8: the same offset on both sides of a ratio) */
+}
+static void vis_filter(const anm_patch_t *p)    /* the response, 20 Hz .. 20 kHz, +18 .. -42 dB */
+{
+    int32_t c, py = 0, idx = p->cutoff * 2, k = 131072 - p->reso * 1010;   /* Q16 (as the engine) */
+    int32_t y0 = 24, h = 128;                   /* the plot's top, its height */
+    cv_rect(10, y0 + h * 18 / 60, 220, 1, C_GRID);   /* 0 dB */
+    cv_rect(10 + idx * 219 / 255, y0, 1, h, RGB(50, 50, 60));   /* the cutoff */
+    for (c = 0; c < 220; c++) {
+        int32_t i = c * 255 / 219, xq = (i - idx) * 20 * 256 / 255;   /* log2(w^2), Q8 */
+        int32_t ip = xq >> 8, fr = xq & 255, db, y;
+        int64_t w2, one = 65536, d1, den, num;
+        if (ip > 12) ip = 12, fr = 0;
+        if (ip < -16) ip = -16, fr = 0;
+        w2 = (65536 + (int64_t)fr * (168 + fr * 88 / 256)) ;   /* 2^(fr/256) ~ 1 + f (0.656 + 0.344 f), Q16 */
+        w2 = ip >= 0 ? w2 << ip : w2 >> -ip;
+        d1 = one - w2;
+        den = ((d1 * d1) >> 16) + ((((w2 * k) >> 16) * k) >> 16);   /* (1 - w^2)^2 + w^2 k^2, Q16 */
+        num = p->fmode == FLT_LP ? one : p->fmode == FLT_BP ? (((w2 * k) >> 16) * k) >> 16 : (w2 * w2) >> 16;
+        db = (log2_q8((uint64_t)num + 1) - log2_q8((uint64_t)den + 1)) * 301 / 25600;   /* 10 log10(num / den), dB */
+        db = db > 18 ? 18 : db < -42 ? -42 : db;
+        y = y0 + (18 - db) * h / 60;
+        if (c) cv_line(10 + c - 1, py, 10 + c, y, TRACK_COL[sel]);
+        cv_pset(10 + c, y + 1, TRACK_COL[sel]);
+        py = y;
+    }
+}
+static void vis_env(const uint8_t *e)           /* attack, decay, sustain, release: widths by time, the level by S */
+{
+    int32_t x0 = 12, base = 126, top = 28, wa = 6 + e[0] * 50 / 127, wd = 6 + e[1] * 50 / 127, ws = 50, wr = 6 + e[3] * 50 / 127;
+    int32_t sy = base - (base - top) * e[2] / 127, x1 = x0 + wa, x2 = x1 + wd, x3 = x2 + ws, x4 = x3 + wr, d;
+    uint16_t c = TRACK_COL[sel];
+    cv_rect(x0, base, x4 - x0, 1, C_GRID);
+    for (d = 0; d < 2; d++) {
+        cv_line(x0, base + d, x1, top + d, c);
+        cv_line(x1, top + d, x2, sy + d, c);
+        cv_line(x2, sy + d, x3, sy + d, c);
+        cv_line(x3, sy + d, x4, base + d, c);
+    }
+    text_c((x0 + x1) / 2, base + 6, "A", C_OFF); text_c((x1 + x2) / 2, base + 6, "D", C_OFF);
+    text_c((x2 + x3) / 2, base + 6, "S", C_OFF); text_c((x3 + x4) / 2, base + 6, "R", C_OFF);
+}
+static void draw_visual(void)
+{
+    const anm_patch_t *p = &anm_patch[sel];
+    char s[32], *q;
+    cv_begin(240, VIS_H, C_BLACK);
+    if (page == PG_STEPS) vis_steps();
+    else {
+        q = put(s, "T"); q = put_u(q, sel + 1u); q = put(q, " "); q = put(q, ENG_NAME[p->engine % ENG_N]); q = put(q, " ");
+        put(q, PAGE_NAME[page]);
+        vis_title(s, page == PG_OSC || page == PG_AMP ? "1/2" : "2/2", TRACK_COL[sel]);
+        if (page == PG_OSC) vis_osc(p);
+        else if (page == PG_FILTER) vis_filter(p);
+        else vis_env(page == PG_AMP ? &p->a : &p->fa);
+        text_c(120, 158, "ALGO: SUB / CHIP", C_OFF);
+    }
+    cv_blit(0, VIS_Y);
 }
 
 /* ---- MIDI in while the screen draws */
@@ -248,9 +387,11 @@ static uint32_t white_index(uint32_t k)         /* key 0..26 -> white key 0..15,
     return w;
 }
 
-/* the main loop, one pass at a time: app_main on the FM-1 and the host, the browser calls app_step itself (web/) */
-static uint32_t prev, dirty, t_change, edit, page, sound_drawn = ~0u;   /* page: 0 the steps, 1 SOUND */
-static uint32_t grid_drawn = ~0u, head_drawn = ~0u, cpu_drawn = ~0u, hint_drawn = ~0u, cpu_t;
+static uint32_t sig_str(uint32_t h, const char *s) { while (*s) h = (h ^ (uint8_t)*s++) * 16777619u; return h; }
+static uint32_t sig_bytes(uint32_t h, const uint8_t *b, uint32_t n) { while (n--) h = (h ^ *b++) * 16777619u; return h; }
+
+/* the main loop, one pass at a time: app_main on the FM-1 and the host (a browser can call app_step itself) */
+static uint32_t prev, strip_drawn = 1, vis_drawn = 1;
 static uint8_t held[27];
 
 static void app_init(void)
@@ -266,108 +407,96 @@ static void app_init(void)
 
 static void app_step(void)
 {
-    uint32_t k;
+    uint32_t keys, down, up, rel, b, k, st;
+    int32_t oct, e;
+    uint32_t base;
+    knob_t kn[4];
+    if (mirror_poll()) strip_drawn = vis_drawn = 1;
+    if (backup_poll()) { platform_poll(); return; }
+    platform_poll();
+    clock_poll();
+    oct = (int8_t)set.oct;
+    base = (uint32_t)((int32_t)KEY0 + 12 * oct);
+
+    /* the keys: steps in EDIT, notes otherwise (a key always ends the note it started) */
+    keys = fm1_in.notes;
+    down = keys & ~prev;
+    up = prev & ~keys;
+    prev = keys;
+    for (k = 0; k < 27u; k++) {
+        if (down >> k & 1u) {
+            if (edit && page == PG_STEPS) {
+                uint32_t w = white_index(k);
+                if (w < ANM_STEPS) {
+                    anm_step_t *sp = &anm.trk[sel].step[w];
+                    if (sp->on) sp->on = 0;
+                    else anm_set_step(sel, w, sp->deg, sp->vel ? sp->vel : 100u, sp->gate ? sp->gate : 4u);
+                }
+                held[k] = 0;
+            } else { held[k] = (uint8_t)(base + k); key_note(1, held[k], 100); }
+        }
+        if (up >> k & 1u && held[k]) { key_note(0, held[k], 0); held[k] = 0; }
+    }
+
+    /* the buttons: pages (tap again: the next one of the pair), the transport, the octave */
+    b = fm1_input_edges(&rel);
+    if (b & (1u << BTN_PLAY)) clock_toggle();
+    if (b & (1u << BTN_HOME)) { page = PG_STEPS; edit = 0; }
+    if (b & (1u << BTN_SEQ)) { if (page != PG_STEPS) page = PG_STEPS, edit = 1; else edit ^= 1u; }
+    if (b & (1u << BTN_EDIT)) { page = page == PG_OSC ? PG_FILTER : PG_OSC; edit = 0; }
+    if (b & (1u << BTN_ENV)) { page = page == PG_AMP ? PG_FENV : PG_AMP; edit = 0; }
+    if (b & (1u << BTN_OCT_DOWN) && oct > -2) { set.oct = (uint8_t)(oct - 1); dirty = 1; t_change = fm1_ms; }
+    if (b & (1u << BTN_OCT_UP) && oct < 2) { set.oct = (uint8_t)(oct + 1); dirty = 1; t_change = fm1_ms; }
+    if ((e = fm1_enc_take(ENC_SELECT)) != 0) sel = (uint32_t)cycle((int32_t)sel, e, 4);
+    if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0)  /* the engine (presets, later) */
+        anm_patch[sel].engine = (uint8_t)cycle(anm_patch[sel].engine, e, ENG_N);
+    for (k = 0; k < 4u; k++)
+        if ((e = fm1_enc_take(ENC_KNOB1 + k)) != 0) { knob_turn(k, e); hot_k = k; hot_t = fm1_ms; }
+    midi_ch = set.ch;
+    midi_poll(0);
+
+    /* LEDs: PLAY on the beat, the page's button lit; in step edit the white keys show the steps */
     {
-        uint32_t keys, down, up, rel, b, st, chg = 0;
-        int32_t oct = (int8_t)set.oct, e;
-        uint32_t base = (uint32_t)((int32_t)KEY0 + 12 * oct);
-        if (mirror_poll()) grid_drawn = head_drawn = cpu_drawn = hint_drawn = ~0u;
-        if (backup_poll()) { platform_poll(); return; }
-        platform_poll();
-        clock_poll();
+        static uint32_t beat_seen, beat_t;
+        if (clk_ui_beat != beat_seen) { beat_seen = clk_ui_beat; beat_t = fm1_ms; }
+        fm1_led_key(BTN_PLAY, clk_run && fm1_ms - beat_t > 90u);
+    }
+    fm1_led_key(BTN_SEQ, edit && page == PG_STEPS);
+    fm1_led_key(BTN_EDIT, page == PG_OSC || page == PG_FILTER);
+    fm1_led_key(BTN_ENV, page == PG_AMP || page == PG_FENV);
+    fm1_led_key(BTN_HOME, page == PG_STEPS && !edit);
+    for (k = 0; k < 27u; k++) {
+        uint32_t w = white_index(k), on = 0, glow = 0;
+        if (edit && page == PG_STEPS && w < ANM_STEPS && w < anm.trk[sel].len) {
+            on = clk_run && w == anm_pl[sel].pos;
+            glow = anm.trk[sel].step[w].on;
+        } else on = keys >> k & 1u;
+        fm1_led_key(KEY_LED(k), on);
+        if (!on) fm1_led_key_glow(KEY_LED(k), glow);
+    }
 
-        /* the keys: steps in EDIT, notes otherwise (a key always ends the note it started) */
-        keys = fm1_in.notes;
-        down = keys & ~prev;
-        up = prev & ~keys;
-        prev = keys;
-        for (k = 0; k < 27u; k++) {
-            if (down >> k & 1u) {
-                if (edit) {
-                    uint32_t w = white_index(k);
-                    if (w < ANM_STEPS) {
-                        anm_step_t *s = &anm.trk[sel].step[w];
-                        if (s->on) s->on = 0;
-                        else anm_set_step(sel, w, s->deg, s->vel ? s->vel : 100u, s->gate ? s->gate : 4u);
-                    }
-                    held[k] = 0;
-                } else { held[k] = (uint8_t)(base + k); key_note(1, held[k], 100); }
-            }
-            if (up >> k & 1u && held[k]) { key_note(0, held[k], 0); held[k] = 0; }
-        }
+    /* the screen: only what changed (the strip by its words, the picture by what it shows) */
+    idle_ok = 1;
+    page_knobs(kn);
+    st = sig_str(2166136261u ^ page ^ (hot_k << 4) ^ ((fm1_ms - hot_t < 1500u) << 8), "");
+    for (k = 0; k < 4u; k++) { if (kn[k].label) st = sig_str(st, kn[k].label); st = sig_str(st, kn[k].value); st = (st ^ (uint32_t)kn[k].bar) * 16777619u; }
+    if (st != strip_drawn) { strip_drawn = st; draw_strip(kn); }
+    st = (2166136261u ^ page ^ sel << 3 ^ edit << 5) * 16777619u;
+    st = sig_bytes(st, (const uint8_t *)&anm_patch[sel], sizeof anm_patch[sel]);
+    if (page == PG_STEPS) {
+        st = (st ^ (anm_pl[0].pos | anm_pl[1].pos << 4 | anm_pl[2].pos << 8 | anm_pl[3].pos << 12 | clk_run << 16)) * 16777619u;
+        st = (st ^ (clock_bpm10() | anm.root << 12 | anm.scale << 16)) * 16777619u;
+        for (k = 0; k < ANM_TRACKS; k++) { uint32_t i; for (i = 0; i < ANM_STEPS; i++) st = (st ^ anm.trk[k].step[i].on) * 16777619u; }
+        if (fm1_ms - show_t > 250u) { show_t = fm1_ms; show_voices = vp_active; show_cpu = audio_us * 100u / 5805u; }
+        st = (st ^ show_voices << 8 ^ show_cpu) * 16777619u;
+    }
+    if (st != vis_drawn) { vis_drawn = st; draw_visual(); }
+    idle_ok = 0;
 
-        b = fm1_input_edges(&rel);
-        if (b & (1u << BTN_PLAY)) clock_toggle();
-        if (b & (1u << BTN_SEQ)) { if (page) page = 0, edit = 1; else edit ^= 1u; grid_drawn = ~0u; }
-        if (b & (1u << BTN_EDIT)) { page ^= 1u; edit = 0; grid_drawn = sound_drawn = ~0u; }
-        if (b & (1u << BTN_OCT_DOWN) && oct > -2) { set.oct = (uint8_t)(oct - 1); chg = 1; }
-        if (b & (1u << BTN_OCT_UP) && oct < 2) { set.oct = (uint8_t)(oct + 1); chg = 1; }
-        if ((e = fm1_enc_take(ENC_SELECT)) != 0) sel = (sel + (uint32_t)(e % 4 + 4)) % 4u;
-        if (page == 1u) {                       /* SOUND: the selected track's patch, heard at once */
-            anm_patch_t *p = &anm_patch[sel];
-            if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0) {
-                uint32_t i = (sound_of(p) + (uint32_t)(e % (int32_t)NSOUND + (int32_t)NSOUND)) % NSOUND;
-                p->wave = SOUND[i].wave; p->engine = SOUND[i].engine;   /* (the wave first: the ISR reads both) */
-            }
-            if ((e = fm1_enc_take(ENC_KNOB1)) != 0) knob(&p->cutoff, e);
-            if ((e = fm1_enc_take(ENC_KNOB2)) != 0) knob(&p->reso, e);
-            if ((e = fm1_enc_take(ENC_KNOB3)) != 0) knob(&p->envamt, e);
-            if ((e = fm1_enc_take(ENC_KNOB4)) != 0) { knob(&p->fdecay, e); p->decay = p->fdecay; }   /* (one DECAY: both) */
-        } else {
-            if ((e = fm1_enc_take(ENC_KNOB1)) != 0) {
-                int32_t c = (int32_t)set.tempo + e;
-                set.tempo = (uint8_t)(c < 40 ? 40 : c > 240 ? 240 : c); clk_tempo = set.tempo; chg = 1;
-            }
-            if ((e = fm1_enc_take(ENC_KNOB2)) != 0) {   /* the scale: heard on the next step */
-                set.scale = (uint8_t)(((int32_t)set.scale + e % (int32_t)ANM_NSCALE + (int32_t)ANM_NSCALE) % (int32_t)ANM_NSCALE);
-                anm.scale = set.scale; chg = 1;
-            }
-            if ((e = fm1_enc_take(ENC_KNOB3)) != 0) {
-                set.root = (uint8_t)(((int32_t)set.root + e % 12 + 12) % 12); anm.root = set.root; chg = 1;
-            }
-        }
-        if (chg) { dirty = 1; t_change = fm1_ms; }
-        midi_ch = set.ch;
-        midi_poll(0);
-
-        /* LEDs: PLAY on the beat, SEQ in EDIT; in EDIT the white keys show the steps (the playhead bright) */
-        {
-            static uint32_t beat_seen, beat_t;
-            if (clk_ui_beat != beat_seen) { beat_seen = clk_ui_beat; beat_t = fm1_ms; }
-            fm1_led_key(BTN_PLAY, clk_run && fm1_ms - beat_t > 90u);
-        }
-        fm1_led_key(BTN_SEQ, edit);
-        for (k = 0; k < 27u; k++) {
-            uint32_t w = white_index(k), on = 0, glow = 0;
-            if (edit && w < ANM_STEPS && w < anm.trk[sel].len) {
-                on = clk_run && w == anm_pl[sel].pos;
-                glow = anm.trk[sel].step[w].on;
-            } else if (!edit) on = keys >> k & 1u;
-            fm1_led_key(KEY_LED(k), on);
-            if (!on) fm1_led_key_glow(KEY_LED(k), glow);
-        }
-
-        /* the screen: only what changed */
-        idle_ok = 1;
-        st = anm_pl[0].pos | anm_pl[1].pos << 4 | anm_pl[2].pos << 8 | anm_pl[3].pos << 12 | sel << 16 | edit << 18
-           | clk_run << 19;
-        for (k = 0; k < ANM_TRACKS; k++) {      /* (the steps themselves: a cheap sum of what is on) */
-            uint32_t i;
-            for (i = 0; i < ANM_STEPS; i++) st += (uint32_t)anm.trk[k].step[i].on << ((i + 5u * k) % 12u + 20u);
-        }
-        if (page == 1u) {
-            if ((st = patch_sig(&anm_patch[sel]) ^ sel << 30) != sound_drawn) { sound_drawn = st; draw_sound(); }
-        } else if (st != grid_drawn) { grid_drawn = st; draw_grid(edit); }
-        if ((st = clock_bpm10() | anm.root << 12 | anm.scale << 16 | clk_run << 20) != head_drawn) { head_drawn = st; draw_header(); }
-        if (fm1_ms - cpu_t > 250u && (st = vp_active | audio_us << 4) != cpu_drawn) { cpu_t = fm1_ms; cpu_drawn = st; draw_cpu(); }
-        if ((st = edit | sel << 1 | (uint32_t)(oct + 2) << 3 | page << 6) != hint_drawn) { hint_drawn = st; draw_hint(edit, oct); }
-        idle_ok = 0;
-
-        if (dirty && !vp_active && !clk_run && fm1_ms - t_change > 2000u) {   /* save when silent and stopped */
-            set_check();
-            settings_save(&set, sizeof set);
-            dirty = 0;
-        }
+    if (dirty && !vp_active && !clk_run && fm1_ms - t_change > 2000u) {   /* save when silent and stopped */
+        set_check();
+        settings_save(&set, sizeof set);
+        dirty = 0;
     }
 }
 

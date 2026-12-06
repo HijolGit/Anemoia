@@ -47,7 +47,7 @@ int main(int argc, char **argv)
     anm_patch_t *p = &anm_patch[0];
 
     if (argc > 1 && !strcmp(argv[1], "bench")) {
-        for (v = 0; v < 4; v++) { anm_patch[v] = anm_patch[0]; anm_patch[v].wave = SUBW_PULSE; anm_patch[v].sub = 100; anm_patch[v].noise = 30; anm_patch[v].sustain = 127; }
+        for (v = 0; v < 4; v++) { anm_patch[v] = anm_patch[0]; anm_patch[v].engine = ENG_SUB; anm_patch[v].swave = SUBW_PULSE; anm_patch[v].sub = 100; anm_patch[v].noise = 30; anm_patch[v].s = 127; anm_patch[v].fs = 127; }
         for (v = 0; v < ANM_NV; v++) vp_note_on(v % 4u, 36u + 7u * v, 120, 1);
         bench(1000);                            /* 256 000 frames */
         printf("bench: 8 SUB voices, 256000 frames rendered\n");
@@ -55,26 +55,27 @@ int main(int argc, char **argv)
     }
 
     /* every cutoff and resonance, low and high notes: bounded, and never stuck at the rail */
-    p->engine = ENG_SUB; p->sustain = 127; p->envamt = 127;
+    p->engine = ENG_SUB; p->s = 127; p->envamt = 127;
     for (c = 0; c <= 127; c += 127)
         for (r = 0; r <= 127; r += 127)
-            for (v = 0; v < 2; v++) {
-                p->cutoff = (uint8_t)c; p->reso = (uint8_t)r; p->wave = (uint8_t)v; p->sub = 127; p->noise = 127;
+            for (v = 0; v < SUBW_N + CHIPW_N; v++) {
+                p->cutoff = (uint8_t)c; p->reso = (uint8_t)r; p->sub = 127; p->noise = 127;
+                p->engine = v < SUBW_N ? ENG_SUB : ENG_CHIP; p->swave = (uint8_t)(v % SUBW_N); p->cwave = (uint8_t)((v - SUBW_N) % CHIPW_N);
                 vp_all_off(); render(400, &peak, &rms);
-                vp_note_on(0, v ? 96 : 24, 127, 0);
+                vp_note_on(0, v & 1u ? 96 : 24, 127, 0);
                 render(100, &peak, &rms);
                 CHECK(peak <= 32767, "cutoff %u reso %u: peak %d", c, r, peak);
                 CHECK(rms < 20000, "cutoff %u reso %u wave %u: rms %.0f (stuck?)", c, r, v, rms);
             }
 
     /* the low-pass filters: a saw at A2, the filter closed vs open */
-    *p = anm_patch[1]; p->engine = ENG_SUB; p->wave = SUBW_SAW; p->sub = 0; p->noise = 0; p->reso = 0; p->envamt = 0; p->sustain = 127;
+    *p = anm_patch[1]; p->engine = ENG_SUB; p->swave = SUBW_SAW; p->sub = 0; p->noise = 0; p->reso = 0; p->envamt = 0; p->s = 127; p->fmode = FLT_LP;
     p->cutoff = 10; vp_all_off(); render(400, &peak, &rms); vp_note_on(0, 45, 100, 0); render(50, &peak, &lo);
     p->cutoff = 127; vp_all_off(); render(400, &peak, &rms); vp_note_on(0, 45, 100, 0); render(50, &peak, &hi);
     CHECK(lo < hi / 4, "the filter closed %.0f, open %.0f: not filtering", lo, hi);
 
     /* a release ends the voice */
-    p->release = 20; vp_note_off(0, 45); render(200, &peak, &rms); render(10, &peak, &rms);
+    p->r = 20; vp_note_off(0, 45); render(200, &peak, &rms); render(10, &peak, &rms);
     CHECK(!vp_active && rms < 1, "after the release: %u voices, rms %.1f", vp_active, rms);
 
     /* the pool: 9 held notes on 8 voices, the first one is taken */
@@ -83,7 +84,7 @@ int main(int argc, char **argv)
     for (v = 0, c = 0; v < ANM_NV; v++) c += vp[v].gate && vp[v].note == 60;
     CHECK(c == 0, "the oldest note was not the one taken");
 
-    printf("voices: SUB bounded at every cutoff and resonance, filter closed/open rms %.0f/%.0f, release, stealing%s\n",
+    printf("voices: every wave of SUB and CHIP bounded at every cutoff and resonance, filter closed/open rms %.0f/%.0f, release, stealing%s\n",
            lo, hi, errors ? "" : "  ok");
     return errors ? 1 : 0;
 }

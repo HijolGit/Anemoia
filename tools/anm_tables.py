@@ -28,5 +28,23 @@ out.append("static const uint32_t ANM_ENV_C[128] = {")
 out += ["    " + ", ".join(f"{v}u" for v in c[i:i + 8]) + "," for i in range(0, 128, 8)]
 out.append("};")
 
+hz = [int(round(min(20.0 * 2 ** (2 * i * 10.0 / 255), 0.45 * FS))) for i in range(128)]
+out.append("\n/* what the screen shows: the cutoff knob (0..127, index 2 x knob) in Hz; an envelope time index in ms */")
+out.append("static const uint16_t ANM_CUT_HZ[128] = {")
+out += ["    " + ", ".join(f"{v}" for v in hz[i:i + 16]) + "," for i in range(0, 128, 16)]
+out.append("};")
+ms = [int(round(1000 * 0.001 * 8000 ** (i / 127.0))) for i in range(128)]
+out.append("static const uint16_t ANM_ENV_MS[128] = {")
+out += ["    " + ", ".join(f"{v}" for v in ms[i:i + 16]) + "," for i in range(0, 128, 16)]
+out.append("};")
+pts = []
+for j in range(49):                             # a dial: 270 degrees from down-left (225) clockwise to down-right (-45)
+    a = math.radians(225 - 270 * j / 48)
+    pts.append((int(round(math.cos(a) * 256)), int(round(-math.sin(a) * 256))))
+out.append("\n/* a dial's arc: 49 points from down-left, clockwise, 270 degrees; x, y (screen: y down) times 256 */")
+out.append("static const int16_t ANM_DIAL[49][2] = {")
+out += ["    " + ", ".join(f"{{{x}, {y}}}" for x, y in pts[i:i + 7]) + "," for i in range(0, 49, 7)]
+out.append("};")
+
 open("firmware/src/anm_tables.h", "w").write("\n".join(out) + "\n")
 print("firmware/src/anm_tables.h written")

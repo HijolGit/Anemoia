@@ -11,12 +11,12 @@
  * The sound of each track is its patch (anm_patch[t]): the main loop may change a field at any time (one byte each,
  * read once per chunk).
  *
- * Engines (integers only, the chip has no float):
- *   SUB    subtractive: a saw or a pulse (PWM) with polyBLEP (no aliasing whine), a square one octave down, noise;
- *          a 2-pole state-variable filter (TPT: stable at every cutoff and resonance), low-, band- or high-pass,
- *          with its own decay envelope; the amp envelope (attack, decay, sustain, release).
- *   CHIP   a pulse (50 %, 25 %), a noise (LFSR) or a 4-bit triangle, through the amp envelope: costs next to nothing.
- * Envelopes and the filter's coefficients move once per 16-frame chunk (0.36 ms). */
+ * A voice: an oscillator, a filter, an amp. ALGO picks the oscillator (integers only, the chip has no float):
+ *   SUB    sine, triangle, square, saw, pulse (square, saw and pulse with polyBLEP: no aliasing whine); a square one
+ *          octave down and noise can be mixed in
+ *   CHIP   a triangle quantized to 1, 2, 4 or 8 bits (1 bit is a square; 4 bits the NES's): the grain is the sound
+ * then for both: a 2-pole state-variable filter (TPT: stable at every cutoff and resonance), low-, band- or high-pass,
+ * with its own ADSR; the amp's ADSR. Envelopes and the filter's coefficients move once per 16-frame chunk. */
 #pragma once
 #include <stdint.h>
 #include "anm_tables.h"
@@ -25,36 +25,34 @@
 #define VP_CHUNK 16u
 
 enum { ENG_SUB, ENG_CHIP, ENG_N };
-enum { SUBW_SAW, SUBW_PULSE, SUBW_N };          /* SUB's oscillator */
-enum { WAVE_PULSE50, WAVE_PULSE25, WAVE_NOISE, WAVE_TRI4, WAVE_N };   /* CHIP's */
+enum { SUBW_SINE, SUBW_TRI, SUBW_SQUARE, SUBW_SAW, SUBW_PULSE, SUBW_N };   /* SUB's oscillator */
+enum { CHIPW_1B, CHIPW_2B, CHIPW_4B, CHIPW_8B, CHIPW_N };   /* CHIP's: a triangle at 1, 2, 4 or 8 bits (1 bit: a square) */
 enum { FLT_LP, FLT_BP, FLT_HP, FLT_N };
 
 typedef struct {                                /* a track's sound; every field 0..127 unless said */
-    uint8_t engine;                             /* ENG_... */
-    uint8_t wave;                               /* SUBW_... or WAVE_... */
-    uint8_t pw;                                 /* SUB pulse width: 64 = square, 0 / 127 thin (6 % / 94 %) */
-    uint8_t sub;                                /* SUB: the octave-down square's level */
-    uint8_t noise;                              /* SUB: the noise's level */
-    uint8_t cutoff, reso;                       /* SUB filter */
-    uint8_t fmode;                              /* FLT_... */
-    uint8_t envamt;                             /* how far the filter envelope opens the cutoff */
-    uint8_t fdecay;                             /* the filter envelope's decay time (index: 1 ms .. 8 s) */
-    uint8_t attack, decay, sustain, release;    /* the amp envelope: times (index), the sustain level */
+    uint8_t engine;                             /* ENG_... (ALGO) */
+    uint8_t swave, cwave;                       /* SUB's wave, CHIP's (each engine keeps its own) */
+    uint8_t pw;                                 /* PULSE's width: 64 = square, 0 / 127 thin (6 % / 94 %) */
+    uint8_t sub, noise;                         /* SUB: the octave-down square's level, the noise's */
+    uint8_t fmode, cutoff, reso, envamt;        /* the filter (both engines): type, cutoff, resonance, how far its
+                                                 * envelope opens it */
+    uint8_t a, d, s, r;                         /* the amp envelope: times (index: 1 ms .. 8 s), the sustain level */
+    uint8_t fa, fd, fs, fr;                     /* the filter's envelope, the same way */
 } anm_patch_t;
 
 static anm_patch_t anm_patch[ANM_TRACKS] = {
-    /* T1: an acid-ish bass, T2: a pulse lead, T3: chip noise ticks, T4: chip triangle */
-    {ENG_SUB, SUBW_SAW, 64, 70, 0, 30, 95, FLT_LP, 85, 40, 0, 50, 70, 30},
-    {ENG_SUB, SUBW_PULSE, 40, 0, 0, 62, 40, FLT_LP, 45, 55, 4, 60, 80, 45},
-    {ENG_CHIP, WAVE_NOISE, 64, 0, 0, 127, 0, FLT_LP, 0, 0, 0, 30, 0, 20},
-    {ENG_CHIP, WAVE_TRI4, 64, 0, 0, 127, 0, FLT_LP, 0, 0, 2, 70, 90, 50},
+    /* T1 an acid-ish bass, T2 a pulse lead, T3 chip ticks (1 bit, high), T4 a chip triangle (4 bit, the NES's) */
+    {ENG_SUB, SUBW_SAW, CHIPW_4B, 40, 70, 0, FLT_LP, 30, 95, 85, 0, 50, 70, 30, 0, 40, 0, 30},
+    {ENG_SUB, SUBW_PULSE, CHIPW_4B, 40, 0, 0, FLT_LP, 62, 40, 45, 4, 60, 80, 45, 2, 55, 20, 45},
+    {ENG_CHIP, SUBW_SAW, CHIPW_1B, 40, 0, 0, FLT_HP, 90, 20, 0, 0, 30, 0, 20, 0, 30, 0, 20},
+    {ENG_CHIP, SUBW_SAW, CHIPW_4B, 40, 0, 0, FLT_LP, 127, 0, 0, 2, 70, 90, 50, 0, 40, 0, 40},
 };
 
 typedef struct {
     uint32_t ph, inc, sub_ph, lfsr, age;
     int32_t amp, peak, fenv;                    /* Q15 */
     int32_t ic1, ic2;                           /* the filter's state */
-    uint8_t track, note, gate, stage;           /* stage: 0 attack, 1 decay / sustain (release: !gate) */
+    uint8_t track, note, gate, stage, fstage;   /* stages: 0 attack, 1 decay / sustain (release: !gate) */
 } anm_voice_t;
 
 static anm_voice_t vp[ANM_NV];
@@ -89,8 +87,7 @@ static void vp_note_on(uint32_t t, uint32_t note, uint32_t vel, uint32_t poly)  
     vp[pick].note = (uint8_t)note;
     vp[pick].inc = VP_INC_C9[note % 12u] >> (10u - note / 12u);
     vp[pick].peak = (int32_t)vel * 64;          /* 127 -> 8128 */
-    vp[pick].fenv = 32767;                      /* the filter envelope: open, then its decay */
-    vp[pick].stage = 0;
+    vp[pick].stage = vp[pick].fstage = 0;       /* both envelopes attack again (from where they are: no click) */
     vp[pick].age = ++vp_ages;
     if (!vp[pick].lfsr) vp[pick].lfsr = 0xACE1u + pick * 7919u;
     vp[pick].gate = 1;
@@ -131,59 +128,34 @@ static void vp_drain(void)                      /* audio interrupt */
     }
 }
 
-/* ---- the amp envelope, once per chunk; 0 = the voice is done */
-static int vp_env(anm_voice_t *x, const anm_patch_t *p)
+/* ---- an ADSR, once per chunk: *lvl moves towards its stage's target. 0 = released to silence */
+static int vp_adsr(int32_t *lvl, uint8_t *stage, uint32_t gate, int32_t peak, uint32_t A, uint32_t D, uint32_t S, uint32_t R)
 {
-    int32_t target;
-    uint32_t c;
-    if (x->gate && x->stage == 0) {             /* attack: towards 1.25 x the peak, stops at the peak (a soft knee) */
-        c = ANM_ENV_C[p->attack & 127u];
-        target = x->peak + (x->peak >> 2);
-        x->amp += (int32_t)(((int64_t)(target - x->amp) * c) >> 16) + 1;
-        if (x->amp >= x->peak) { x->amp = x->peak; x->stage = 1; }
-    } else if (x->gate) {                       /* decay to the sustain */
-        c = ANM_ENV_C[p->decay & 127u];
-        target = (int32_t)(((int64_t)x->peak * p->sustain) >> 7);
-        x->amp += (int32_t)(((int64_t)(target - x->amp) * c) >> 16);
+    int32_t target, l = *lvl;
+    if (gate && *stage == 0) {                  /* attack: towards 1.25 x the peak, stops at the peak (a soft knee) */
+        target = peak + (peak >> 2);
+        l += (int32_t)(((int64_t)(target - l) * ANM_ENV_C[A & 127u]) >> 16) + 1;
+        if (l >= peak) { l = peak; *stage = 1; }
+    } else if (gate) {                          /* decay to the sustain */
+        target = (int32_t)(((int64_t)peak * S) >> 7);
+        l += (int32_t)(((int64_t)(target - l) * ANM_ENV_C[D & 127u]) >> 16);
     } else {                                    /* release */
-        c = ANM_ENV_C[p->release & 127u];
-        x->amp -= (int32_t)(((int64_t)x->amp * c) >> 16) + 1;
-        if (x->amp < 8) { x->amp = 0; return 0; }
+        l -= (int32_t)(((int64_t)l * ANM_ENV_C[R & 127u]) >> 16) + 1;
+        if (l < 8) { *lvl = 0; return 0; }
     }
+    *lvl = l;
     return 1;
 }
 
-/* ---- CHIP */
-static void vp_chip(anm_voice_t *x, const anm_patch_t *p, int32_t *out, uint32_t n)
+/* ---- the oscillators */
+static int32_t vp_sine(uint32_t ph)             /* a full cycle over 2^32 -> -32767..32767 (dinghy.c's refined parabola) */
 {
-    uint32_t i, ph = x->ph, inc = x->inc, lfsr = x->lfsr, wave = p->wave;
-    int32_t a = x->amp;
-    for (i = 0; i < n; i++) {
-        uint32_t before = ph;
-        int32_t s;
-        ph += inc;
-        switch (wave) {
-        case WAVE_PULSE25: s = ph < 0x40000000u ? 32767 : -32767; break;
-        case WAVE_NOISE:
-            if (ph < before) lfsr = (lfsr >> 1) ^ (-(lfsr & 1u) & 0xB400u);   /* a step per cycle: the note sets the rate */
-            s = lfsr & 1u ? 32767 : -32767;
-            break;
-        case WAVE_TRI4: {
-            uint32_t q = ph >> 27;              /* 0..31 */
-            q = q < 16u ? q : 31u - q;          /* 0..15..0: 16 steps, the NES's grain */
-            s = (int32_t)q * 4369 - 32767;
-            break;
-        }
-        default: s = ph < 0x80000000u ? 32767 : -32767;
-        }
-        s = (s * a) >> 15;
-        out[2u * i] += s;
-        out[2u * i + 1u] += s;
-    }
-    x->ph = ph; x->lfsr = lfsr;
+    int32_t x = (int32_t)ph >> 16, ax = x < 0 ? -x : x, y, ay;
+    y = (x * (32768 - ax)) >> 13;
+    ay = y < 0 ? -y : y;
+    y += ((((y * ay) >> 15) - y) * 7373) >> 15;
+    return y > 32767 ? 32767 : y < -32767 ? -32767 : y;
 }
-
-/* ---- SUB */
 static int32_t vp_blep(uint32_t ph, uint32_t inc)   /* polyBLEP at a saw's wrap (ph = 0), Q15: near it only (VP_BLEP) */
 {
     uint32_t d = inc >> 16, x;
@@ -202,15 +174,39 @@ static int32_t vp_blep(uint32_t ph, uint32_t inc)   /* polyBLEP at a saw's wrap 
     }
     return 0;
 }
-
 #define VP_BLEP(ph, inc) ((ph) < (inc) || (ph) > 0u - (inc) ? vp_blep((ph), (inc)) : 0)   /* (most samples: one compare) */
-#define SVF_LIM 3000000                         /* the filter's state bound (a resonance cannot run away) */
-static void vp_sub(anm_voice_t *x, const anm_patch_t *p, int32_t *out, uint32_t n)
+
+/* one sample of a wave at phase ph, +-16384 (the screen draws the same, inc = 0: no smoothing) */
+static int32_t vp_osc(uint32_t engine, uint32_t wave, uint32_t pw, uint32_t ph, uint32_t inc)
 {
-    uint32_t i, ph = x->ph, inc = x->inc, sph = x->sub_ph, lfsr = x->lfsr;
-    uint32_t pwph = 0x80000000u + ((uint32_t)p->pw - 64u) * 0x01C00000u;   /* the pulse's second edge: 6 %..94 % */
-    int32_t a = x->amp, ic1 = x->ic1, ic2 = x->ic2, idx;
-    int32_t sub_a = (8192 * p->sub * 129) >> 14, noi_l = p->noise * 100, pulse = p->wave == SUBW_PULSE, mode = p->fmode;
+    int32_t s;
+    if (engine == ENG_CHIP) {                   /* a triangle, quantized to 1, 2, 4 or 8 bits */
+        static const uint8_t BITS[CHIPW_N] = {1, 2, 4, 8};
+        uint32_t b = BITS[wave % CHIPW_N], tri = ph < 0x80000000u ? ph << 1 : ~(ph << 1);   /* 0 .. 2^32 - 1 .. 0 */
+        uint32_t q = tri >> (32u - b), steps = (1u << b) - 1u;
+        return b == 1u ? (q ? 16384 : -16384) : (int32_t)(q * 32768u / steps) - 16384;
+    }
+    switch (wave) {
+    case SUBW_SINE: return vp_sine(ph) >> 1;
+    case SUBW_TRI: { uint32_t t = ph < 0x80000000u ? ph : ~ph; return (int32_t)(t >> 16) - 16384; }   /* (0..2^31: +-16384) */
+    case SUBW_SAW: return (int32_t)(ph >> 17) - 16384 - (VP_BLEP(ph, inc) >> 1);
+    default: {                                  /* SQUARE, PULSE: a saw minus a shifted saw */
+        uint32_t q = ph + (wave == SUBW_SQUARE ? 0x80000000u : 0x80000000u + (pw - 64u) * 0x01C00000u);
+        s = (int32_t)(ph >> 17) - 16384 - (VP_BLEP(ph, inc) >> 1);
+        s -= (int32_t)(q >> 17) - 16384 - (VP_BLEP(q, inc) >> 1);
+        return s;                               /* (+-16384 for the square; a thin pulse sits off centre) */
+    }
+    }
+}
+
+/* ---- a voice: the oscillator (+ SUB's sub-octave and noise), the filter, the amp */
+#define SVF_LIM 3000000                         /* the filter's state bound (a resonance cannot run away) */
+static void vp_voice(anm_voice_t *x, const anm_patch_t *p, int32_t *out, uint32_t n)
+{
+    uint32_t i, ph = x->ph, inc = x->inc, sph = x->sub_ph, lfsr = x->lfsr, eng = p->engine;
+    uint32_t wave = eng == ENG_CHIP ? p->cwave : p->swave, pw = p->pw;
+    int32_t a = x->amp, ic1 = x->ic1, ic2 = x->ic2, idx, mode = p->fmode;
+    int32_t sub_a = eng == ENG_SUB ? (8192 * p->sub * 129) >> 14 : 0, noi_l = eng == ENG_SUB ? p->noise * 100 : 0;
     uint32_t g, k, den, h, a2, a3;
 
     /* the cutoff now: the knob, the filter envelope, half the keyboard (2.1 index steps a semitone: 1 a semitone) */
@@ -226,14 +222,8 @@ static void vp_sub(anm_voice_t *x, const anm_patch_t *p, int32_t *out, uint32_t 
     for (i = 0; i < n; i++) {
         int32_t s, v1, v2, v3, y;
         ph += inc;
-        sph += inc >> 1;
-        s = (int32_t)(ph >> 17) - 16384 - (VP_BLEP(ph, inc) >> 1);   /* the saw, +-16384 */
-        if (pulse) {                            /* a saw minus a shifted saw = a pulse of width pw */
-            uint32_t q = ph + pwph;
-            s -= (int32_t)(q >> 17) - 16384 - (VP_BLEP(q, inc) >> 1);
-            s >>= 1;
-        }
-        s += sph & 0x80000000u ? -sub_a : sub_a;
+        s = vp_osc(eng, wave, pw, ph, inc);
+        if (sub_a) { sph += inc >> 1; s += sph & 0x80000000u ? -sub_a : sub_a; }
         if (noi_l) { lfsr = lfsr * 1664525u + 1013904223u; s += (((int32_t)lfsr >> 18) * noi_l) >> 13; }
         /* the TPT state-variable filter (Zavalishin): v1 band, v2 low */
         v3 = s - ic2;
@@ -242,7 +232,7 @@ static void vp_sub(anm_voice_t *x, const anm_patch_t *p, int32_t *out, uint32_t 
         ic1 = 2 * v1 - ic1;
         ic2 = 2 * v2 - ic2;
         y = mode == FLT_LP ? v2 : mode == FLT_BP ? v1 : s - (int32_t)(((int64_t)k * v1) >> 16) - v2;
-        y = (int32_t)(((int64_t)y * a) >> 14);  /* (the amp: x 2, the saw sits at half scale) */
+        y = (int32_t)(((int64_t)y * a) >> 14);  /* (the amp: x 2, the waves sit at half scale) */
         y = y > 32767 ? 32767 : y < -32767 ? -32767 : y;   /* (a screaming resonance stays one voice loud) */
         out[2u * i] += y;
         out[2u * i + 1u] += y;
@@ -263,10 +253,9 @@ static void vp_render(int32_t *out, uint32_t n)
         active++;
         for (i = 0; i < n; i += VP_CHUNK) {
             uint32_t m = n - i < VP_CHUNK ? n - i : VP_CHUNK;
-            if (!vp_env(x, p)) break;
-            x->fenv -= (int32_t)(((int64_t)x->fenv * ANM_ENV_C[p->fdecay & 127u]) >> 16);
-            if (p->engine == ENG_SUB) vp_sub(x, p, out + 2u * i, m);
-            else vp_chip(x, p, out + 2u * i, m);
+            if (!vp_adsr(&x->amp, &x->stage, x->gate, x->peak, p->a, p->d, p->s, p->r)) break;
+            vp_adsr(&x->fenv, &x->fstage, x->gate, 32767, p->fa, p->fd, p->fs, p->fr);
+            vp_voice(x, p, out + 2u * i, m);
         }
     }
     vp_active = active;
