@@ -6,7 +6,8 @@
  *   The screen, as SLOOP's: the four KNOBs' dials, labels and values on top; the page's picture under them.
  *   PLAY       starts / stops the four tracks (our tempo; a MIDI clock coming in leads)
  *   SELECT     turned: the track (T1..T4)          ALGO  turned: the track's engine, SUB or CHIP
- *   HOME       the STEPS page: KNOB 1 tempo, 2 scale, 3 root
+ *   HOME       the STEPS page: KNOB 1 tempo, 2 scale, 3 root; on it, HOME again: the sunset (anm_scene.h), its
+ *              trees in a wind that follows the tempo (HOME again, or any page: back)
  *   SEQ        the STEPS page, step edit on / off: the 16 white keys are the selected track's steps (tap = on / off)
  *   EDIT       tap 1: OSC (KNOB 1 the wave: SUB sine, triangle, square, saw, pulse; CHIP 1, 2, 4, 8 bit)
  *              tap 2: FILTER (KNOB 1 type LP / BP / HP, 2 cutoff, 3 resonance, 4 how far its envelope opens it)
@@ -22,7 +23,7 @@ static void clock_rt(uint32_t st);
 #define LCD_IDLE app_idle                       /* while the screen's DMA runs: MIDI in (platform.c) */
 #define MIDI_RT_HOOK(st) clock_rt(st)           /* clock and transport as they arrive: kit_clock.h */
 #define LCD_MIRROR 1                            /* what is painted also goes to FM-1 Mirror: kit_mirror.h */
-#define CV_MAX (240u * 176u)                    /* the visual (the screen under the dials) in one canvas */
+#define CV_MAX (240u * 240u)                    /* a whole screen: the sunset (anm_scene.h) */
 #define APP_NAME "ANEMOIA"
 #include "platform.c"
 
@@ -34,6 +35,7 @@ static void vp_note_off(uint32_t t, uint32_t note);
 #define ANM_NOTE_OFF(t, note) vp_note_off((t), (note))
 #include "anm_core.h"
 #include "anm_voice.h"
+#include "anm_scene.h"                         /* the sunset (HOME twice) */
 static void vp_note_on_mono(uint32_t t, uint32_t note, uint32_t vel)
 {
 #if defined(DINGHY_HOST) && !defined(DINGHY_WEB)
@@ -115,19 +117,23 @@ static void set_check(void)
 
 /* ---- the screen, as SLOOP lays it out: the four knobs on top (a dial, a label, a value: 62 px), the picture under
  * them (176 px). Each page says what its knobs are (page_knobs) and draws its picture (draw_visual) */
-#define C_OFF RGB(90, 90, 90)
-#define C_TXT RGB(200, 200, 200)
-#define C_GRID RGB(40, 40, 40)
-#define C_EDIT RGB(60, 48, 90)
-#define C_ACC RGB(180, 140, 255)
+/* the palette: a dusk (the sunset's colours, anm_scene.h): plum for black, cream for white, mauve for grey */
+#define C_BG RGB(21, 12, 26)
+#define C_OFF RGB(122, 96, 128)
+#define C_TXT RGB(240, 216, 200)
+#define C_HOT RGB(255, 236, 214)
+#define C_GRID RGB(46, 32, 54)
+#define C_EDIT RGB(58, 36, 72)
+#define C_SEL RGB(36, 23, 48)
+#define C_ACC RGB(255, 170, 128)
 #define KEY0 53u                                /* key 0 = F3 */
 #define STRIP_H 62
 #define VIS_Y 64
 #define VIS_H 176
 static int black(uint32_t note) { return (0x54Au >> (note % 12u)) & 1u; }
 static const char *const NOTE_NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-static const uint16_t TRACK_COL[4] = {RGB(255, 150, 90), RGB(180, 140, 255), RGB(110, 210, 200), RGB(240, 210, 110)};
-static const uint16_t KNOB_COL[4] = {RGB(60, 140, 230), RGB(70, 200, 110), RGB(240, 200, 40), RGB(255, 140, 40)};   /* SLOOP's */
+static const uint16_t TRACK_COL[4] = {RGB(255, 138, 106), RGB(184, 150, 224), RGB(240, 154, 184), RGB(255, 207, 122)};   /* coral, lilac, rose, gold */
+static const uint16_t KNOB_COL[4] = {RGB(168, 138, 224), RGB(232, 138, 168), RGB(255, 170, 128), RGB(255, 210, 122)};   /* (SLOOP's four, at dusk) */
 
 static char *put(char *p, const char *a) { while (*a) *p++ = *a++; *p = 0; return p; }
 static char *put_u(char *p, uint32_t v)
@@ -151,15 +157,15 @@ static void put_hz(char *p, uint32_t hz)        /* 440Hz, 2.4k, 12k */
     else { p = put_u(p, hz / 1000u); put(p, "k"); }
 }
 
-enum { PG_STEPS, PG_OSC, PG_FILTER, PG_AMP, PG_FENV, PG_N };
-static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "FILTER", "AMP ENV", "FILTER ENV"};
+enum { PG_STEPS, PG_OSC, PG_FILTER, PG_AMP, PG_FENV, PG_SCENE, PG_N };
+static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "FILTER", "AMP ENV", "FILTER ENV", ""};
 static const char *const SUBW_NAME[SUBW_N] = {"SINE", "TRI", "SQUARE", "SAW", "PULSE"};
 static const char *const CHIPW_NAME[CHIPW_N] = {"1 BIT", "2 BIT", "4 BIT", "8 BIT"};
 static const char *const FLT_NAME[FLT_N] = {"LP", "BP", "HP"};
 static const char *const ENG_NAME[ENG_N] = {"SUB", "CHIP"};
 
 typedef struct { const char *label; char value[10]; int32_t bar; } knob_t;   /* bar 0..127, -1: a choice (no dial) */
-static uint32_t page, edit;
+static uint32_t page = PG_SCENE, edit, boot_title = 1;   /* power-on: the sunset with the name, then the steps */
 static uint32_t show_voices, show_cpu, show_t;  /* the CPU line, refreshed 4 times a second */
 
 static void page_knobs(knob_t k[4])             /* what the four knobs are on this page, and their values now */
@@ -229,13 +235,13 @@ static void dial(int32_t cx, int32_t cy, int32_t r, int32_t val, uint16_t c)   /
                                                  * to the value, a needle */
 {
     int32_t j, lit = val * 48 / 127;
-    uint16_t dim = RGB(45, 45, 52);
+    uint16_t dim = RGB(58, 40, 68);
     for (j = 0; j < 49; j++) {
         int32_t x = cx + ANM_DIAL[j][0] * r / 256, y = cy + ANM_DIAL[j][1] * r / 256;
         cv_rect(x - 1, y - 1, 3, 3, j <= lit ? c : dim);
     }
-    cv_line(cx, cy, cx + ANM_DIAL[lit][0] * (r - 4) / 256, cy + ANM_DIAL[lit][1] * (r - 4) / 256, C_WHITE);
-    cv_line(cx + 1, cy, cx + 1 + ANM_DIAL[lit][0] * (r - 4) / 256, cy + ANM_DIAL[lit][1] * (r - 4) / 256, C_WHITE);
+    cv_line(cx, cy, cx + ANM_DIAL[lit][0] * (r - 4) / 256, cy + ANM_DIAL[lit][1] * (r - 4) / 256, C_HOT);
+    cv_line(cx + 1, cy, cx + 1 + ANM_DIAL[lit][0] * (r - 4) / 256, cy + ANM_DIAL[lit][1] * (r - 4) / 256, C_HOT);
 }
 static void text_c(int32_t cx, int32_t y, const char *s, uint16_t c) { cv_text(cx - text_w(&FONT_S, s) / 2, y, &FONT_S, s, c); }
 
@@ -243,7 +249,7 @@ static uint32_t hot_k = 9, hot_t;               /* the knob turned last, and whe
 static void draw_strip(const knob_t k[4])
 {
     uint32_t i;
-    cv_begin(240, STRIP_H, C_BLACK);
+    cv_begin(240, STRIP_H, C_BG);
     for (i = 0; i < 4u; i++) {
         int32_t cx = 30 + 60 * (int32_t)i;
         uint32_t hot = i == hot_k && fm1_ms - hot_t < 1500u;
@@ -251,9 +257,9 @@ static void draw_strip(const knob_t k[4])
         if (k[i].bar >= 0) dial(cx, 14, 12, k[i].bar, KNOB_COL[i]);
         else { cv_rect(cx - 12, 4, 24, 3, KNOB_COL[i]); cv_rect(cx - 12, 21, 24, 3, KNOB_COL[i]); }   /* (a choice: two bars) */
         text_c(cx, 28, k[i].label, C_OFF);
-        text_c(cx, 44, k[i].value, hot ? C_WHITE : C_TXT);
+        text_c(cx, 44, k[i].value, hot ? C_ACC : C_TXT);
     }
-    cv_rect(0, STRIP_H - 1, 240, 1, RGB(30, 30, 30));
+    cv_rect(0, STRIP_H - 1, 240, 1, C_GRID);
     cv_blit(0, 0);
 }
 
@@ -275,12 +281,12 @@ static void vis_steps(void)
         int32_t y = 26 + (int32_t)t * 30;
         uint32_t len = k->len ? k->len : 1u, pos = anm_pl[t].pos;
         char lab[3] = {'T', (char)('1' + t), 0};
-        if (t == sel) cv_rect(0, y - 4, 240, 28, edit ? C_EDIT : RGB(28, 28, 28));
-        cv_text(4, y + 2, &FONT_S, lab, t == sel ? C_WHITE : C_OFF);
+        if (t == sel) cv_rect(0, y - 4, 240, 28, edit ? C_EDIT : C_SEL);
+        cv_text(4, y + 2, &FONT_S, lab, t == sel ? TRACK_COL[t] : C_OFF);
         for (i = 0; i < ANM_STEPS && i < len; i++) {
             int32_t x = 28 + (int32_t)i * 13;
             uint16_t col = k->step[i].on ? TRACK_COL[t] : C_GRID;
-            if (clk_run && i == pos) col = k->step[i].on ? C_WHITE : C_OFF;
+            if (clk_run && i == pos) col = k->step[i].on ? C_HOT : C_OFF;
             cv_rect(x, y + (i % 4u ? 3 : 0), 11, i % 4u ? 14 : 20, col);
         }
     }
@@ -354,11 +360,24 @@ static void vis_env(const uint8_t *e)           /* attack, decay, sustain, relea
     text_c((x0 + x1) / 2, base + 6, "A", C_OFF); text_c((x1 + x2) / 2, base + 6, "D", C_OFF);
     text_c((x2 + x3) / 2, base + 6, "S", C_OFF); text_c((x3 + x4) / 2, base + 6, "R", C_OFF);
 }
+static void vis_bg(void)                        /* the plum, warming towards the bottom: a horizon's glow, dithered */
+{
+    static const uint16_t G[4] = {C_BG, RGB(30, 16, 34), RGB(42, 22, 42), RGB(58, 30, 50)};
+    int32_t x, y;
+    for (y = VIS_H - 64; y < VIS_H; y++) {
+        int32_t q = (y - (VIS_H - 64)) * 3 * 256 / 64, b = q >> 8;
+        for (x = 0; x < 240; x++) {
+            int32_t c = b + (b < 3 && (q & 255) > BAYER4[y & 3][x & 3] * 16 + 8);
+            if (c) cv_pset(x, y, G[c]);
+        }
+    }
+}
 static void draw_visual(void)
 {
     const anm_patch_t *p = &anm_patch[sel];
     char s[32], *q;
-    cv_begin(240, VIS_H, C_BLACK);
+    cv_begin(240, VIS_H, C_BG);
+    vis_bg();
     if (page == PG_STEPS) vis_steps();
     else {
         q = put(s, "T"); q = put_u(q, sel + 1u); q = put(q, " "); q = put(q, ENG_NAME[p->engine % ENG_N]); q = put(q, " ");
@@ -391,7 +410,7 @@ static uint32_t sig_str(uint32_t h, const char *s) { while (*s) h = (h ^ (uint8_
 static uint32_t sig_bytes(uint32_t h, const uint8_t *b, uint32_t n) { while (n--) h = (h ^ *b++) * 16777619u; return h; }
 
 /* the main loop, one pass at a time: app_main on the FM-1 and the host (a browser can call app_step itself) */
-static uint32_t prev, strip_drawn = 1, vis_drawn = 1;
+static uint32_t prev, strip_drawn = 1, vis_drawn = 1, scene_shown;
 static uint8_t held[27];
 
 static void app_init(void)
@@ -402,7 +421,7 @@ static void app_init(void)
     anm.root = set.root; anm.scale = set.scale;
     midi_ch = set.ch;
     clk_tempo = set.tempo;
-    lcd_fill(0, 0, 240, 240, C_BLACK);
+    lcd_fill(0, 0, 240, 240, C_BG);
 }
 
 static void app_step(void)
@@ -441,7 +460,8 @@ static void app_step(void)
     /* the buttons: pages (tap again: the next one of the pair), the transport, the octave */
     b = fm1_input_edges(&rel);
     if (b & (1u << BTN_PLAY)) clock_toggle();
-    if (b & (1u << BTN_HOME)) { page = PG_STEPS; edit = 0; }
+    if (b & ~(1u << BTN_PLAY | 1u << BTN_OCT_DOWN | 1u << BTN_OCT_UP)) boot_title = 0;   /* (a page asked for: no more title) */
+    if (b & (1u << BTN_HOME)) { page = page == PG_STEPS && !edit ? PG_SCENE : PG_STEPS; edit = 0; }
     if (b & (1u << BTN_SEQ)) { if (page != PG_STEPS) page = PG_STEPS, edit = 1; else edit ^= 1u; }
     if (b & (1u << BTN_EDIT)) { page = page == PG_OSC ? PG_FILTER : PG_OSC; edit = 0; }
     if (b & (1u << BTN_ENV)) { page = page == PG_AMP ? PG_FENV : PG_AMP; edit = 0; }
@@ -475,6 +495,23 @@ static void app_step(void)
         if (!on) fm1_led_key_glow(KEY_LED(k), glow);
     }
 
+    if (dirty && !vp_active && !clk_run && fm1_ms - t_change > 2000u) {   /* save when silent and stopped */
+        set_check();
+        settings_save(&set, sizeof set);
+        dirty = 0;
+    }
+    if (boot_title && fm1_ms > 2500u) { boot_title = 0; if (page == PG_SCENE) page = PG_STEPS; }
+    if (page == PG_SCENE) {                     /* the sunset: 15 frames a second, the whole screen */
+        static uint32_t frame_t;
+        idle_ok = 1;
+        if (fm1_ms - frame_t >= 66u) { frame_t = fm1_ms; scene_frame(clk_tempo, clk_run, clk_ui_beat, boot_title ? APP_NAME : 0); }
+        idle_ok = 0;
+        strip_drawn = vis_drawn = 1;            /* (back from it: everything drawn again) */
+        scene_shown = 1;
+        return;
+    }
+    if (scene_shown) { scene_shown = 0; lcd_fill(0, 0, 240, 240, C_BG); }   /* (no sky left between the strips) */
+
     /* the screen: only what changed (the strip by its words, the picture by what it shows) */
     idle_ok = 1;
     page_knobs(kn);
@@ -493,11 +530,6 @@ static void app_step(void)
     if (st != vis_drawn) { vis_drawn = st; draw_visual(); }
     idle_ok = 0;
 
-    if (dirty && !vp_active && !clk_run && fm1_ms - t_change > 2000u) {   /* save when silent and stopped */
-        set_check();
-        settings_save(&set, sizeof set);
-        dirty = 0;
-    }
 }
 
 static void app_main(void)

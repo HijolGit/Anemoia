@@ -1,0 +1,16 @@
+# Anemoia: the sunset at power-on (with the name), the steps, HOME again: the sunset in the wind, playing
+800 shot
+2000 btn 12
+2800 shot
+3000 btn 8
+3500 shot
+3550 shot
+3600 shot
+3700 shot
+3800 shot
+4000 shot
+4250 shot
+4500 shot
+5000 btn 8
+5200 shot
+5500 end

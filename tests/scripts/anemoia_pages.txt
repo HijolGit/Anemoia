@@ -1,37 +1,38 @@
 # Anemoia's pages: STEPS, OSC (each SUB wave), FILTER, AMP ENV, FILTER ENV, CHIP's waves; T1 playing throughout
+# (from 3 s: the sunset with the name shows first)
 100 btn 12
-1000 shot
-1200 btn 6
-1300 enc 2 -3
-1400 shot
-1600 enc 2 1
-1700 shot
-1900 enc 2 1
-2000 shot
-2200 enc 2 1
-2300 shot
-2500 enc 2 1
-2600 shot
-2800 btn 6
-2900 enc 4 10
-3000 enc 3 -10
-3100 shot
-3300 enc 2 1
+3000 shot
+3200 btn 6
+3300 enc 2 -3
 3400 shot
 3600 enc 2 1
 3700 shot
 3900 enc 2 1
-4000 btn 4
-4100 shot
-4300 btn 4
-4400 shot
-4600 enc 1 1
-4700 btn 6
-4800 shot
-5000 enc 2 1
+4000 shot
+4200 enc 2 1
+4300 shot
+4500 enc 2 1
+4600 shot
+4800 btn 6
+4900 enc 4 10
+5000 enc 3 -10
 5100 shot
 5300 enc 2 1
 5400 shot
-6500 btn 8
-6600 shot
-7000 end
+5600 enc 2 1
+5700 shot
+5900 enc 2 1
+6000 btn 4
+6100 shot
+6300 btn 4
+6400 shot
+6600 enc 1 1
+6700 btn 6
+6800 shot
+7000 enc 2 1
+7100 shot
+7300 enc 2 1
+7400 shot
+8500 btn 8
+8600 shot
+9000 end
