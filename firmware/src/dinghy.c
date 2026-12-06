@@ -31,13 +31,24 @@ static void vp_note_off(uint32_t t, uint32_t note);
 #define ANM_NOTE_OFF(t, note) vp_note_off((t), (note))
 #include "anm_core.h"
 #include "anm_voice.h"
-static void vp_note_on_mono(uint32_t t, uint32_t note, uint32_t vel) { vp_note_on(t, note, vel, vp_poly[t]); }
-
-static void app_tick(uint32_t tick, uint32_t ofs)  /* 24 a quarter, in the ISR (ofs: the frame; v0 plays it at the
-                                                 * block's start, up to 5.8 ms early: to refine) */
+static void vp_note_on_mono(uint32_t t, uint32_t note, uint32_t vel)
 {
-    (void)ofs;
-    anm_tick(tick);
+#ifdef DINGHY_HOST
+    static int trace = -1;
+    if (trace < 0) trace = getenv("ANM_TRACE") != 0;
+    if (trace) printf("NOTE frame %u track %u note %u\n", vp_frames, t, note);   /* (tests/timing_test.py) */
+#endif
+    vp_note_on(t, note, vel, vp_poly[t]);
+}
+
+/* 24 a quarter, in the ISR, with the frame of this block where the tick falls. The ticks are kept, and the block is
+ * rendered in pieces between them: each step starts on its own sample, not at the block's start */
+#define TICKQ 32u
+static uint32_t tickq_t[TICKQ], tickq_ofs[TICKQ], tickq_n;
+static void app_tick(uint32_t tick, uint32_t ofs)
+{
+    if (tickq_n < TICKQ) { tickq_t[tickq_n] = tick; tickq_ofs[tickq_n] = ofs; tickq_n++; }
+    else anm_tick(tick);                        /* (more than 32 ticks in one block: does not happen; in time anyway) */
 }
 #define CLOCK_TICK(tick, ofs) app_tick(tick, ofs)
 #include "kit_clock.h"
@@ -67,11 +78,18 @@ static void app_audio(int32_t *out, uint32_t n)
     uint32_t t0 = AUDIO_T0();
     int32_t vol;
     uint32_t i;
+    uint32_t at = 0, q;
     vp_drain();                                 /* the keys and MIDI since the last block */
-    clock_audio(n);                             /* the transport: its ticks run the sequencer */
+    tickq_n = 0;
+    clock_audio(n);                             /* the transport: the ticks of this block, with their frames */
     if (was_running && !clk_run) anm_stop();    /* stopped: the held notes end */
     was_running = clk_run;
-    vp_render(out, n);
+    for (q = 0; q < tickq_n; q++) {             /* render up to each tick, then let it play its steps */
+        uint32_t ofs = tickq_ofs[q] < n ? tickq_ofs[q] : n;
+        if (ofs > at) { vp_render(out + 2u * at, ofs - at); at = ofs; }
+        anm_tick(tickq_t[q]);
+    }
+    if (at < n) vp_render(out + 2u * at, n - at);
     vol = midi_vol_q15();
     if (vol < 32767)
         for (i = 0; i < 2u * n; i++) out[i] = (out[i] * vol) >> 15;

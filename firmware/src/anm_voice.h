@@ -29,7 +29,8 @@ static uint32_t vp_ages;
 static uint8_t vp_poly[ANM_TRACKS];             /* the sequencer: 1 the track plays chords (CHORD), 0 mono; the keyboard
                                                  * always plays chords */
 static uint8_t vp_wave[ANM_TRACKS] = {WAVE_PULSE50, WAVE_PULSE25, WAVE_NOISE, WAVE_TRI4};
-static volatile uint32_t vp_active;             /* voices sounding after the last block (the screen shows it) */
+static volatile uint32_t vp_active;
+static uint32_t vp_frames;                      /* frames rendered since power-on (the tests time the notes by it) */             /* voices sounding after the last block (the screen shows it) */
 
 static const uint32_t VP_INC_C9[12] = {         /* MIDI 120..131; lower octaves shift right (from dinghy.c) */
     815363807u, 863847862u, 915214929u, 969636441u, 1027294024u, 1088380105u,
@@ -142,4 +143,5 @@ static void vp_render(int32_t *out, uint32_t n)
         }
     }
     vp_active = active;
+    vp_frames += n;
 }
