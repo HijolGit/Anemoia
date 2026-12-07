@@ -4,26 +4,26 @@
  * birds going home, motes in the last light. The wind follows the tempo: the trees sway one cycle every two beats,
  * and while the transport runs each beat sends a gust through them (the bar's first a stronger one).
  *
- * The still parts are drawn once into scene_bg (in the pool), each frame copies it and draws what moves over it.
- * Needs CV_MAX = 240 x 240 (the canvas: a whole screen) and vp_sine() (anm_voice.h). Integers only. */
+ * The still parts are drawn once into scene_bg, 4 bits a pixel (an index into SC_PAL: 28.8 KB, a quarter of a full
+ * colour screen); each frame expands it into the canvas and draws what moves over it. Needs CV_MAX = 240 x 240 (the
+ * canvas: a whole screen) and vp_sine() (anm_voice.h). Integers only. */
 #pragma once
 #include <stdint.h>
 
 #define SC_W 240
 #define SC_H 240
-static uint16_t scene_bg[SC_W * SC_H] __attribute__((section(".pool")));   /* (swapped as the canvas: copied as is) */
+static uint8_t scene_bg[SC_W * SC_H / 2] __attribute__((section(".pool")));   /* two pixels a byte: SC_PAL indices */
+static uint16_t scene_pal_sw[16];               /* SC_PAL as the canvas stores it (byte-swapped) */
 static uint32_t scene_ready, scene_ph, scene_ms, scene_beat_seen;
 static int32_t scene_gust;                      /* Q15, decays */
 
-/* the dusk's colours */
-static const uint16_t SKY[8] = {RGB(91, 74, 120), RGB(117, 92, 140), RGB(147, 112, 160), RGB(176, 136, 170),
-                                RGB(204, 159, 176), RGB(227, 182, 182), RGB(242, 203, 187), RGB(251, 224, 198)};
-#define SC_FAR RGB(112, 80, 112)
-#define SC_FAR2 RGB(86, 60, 92)
-#define SC_MID RGB(58, 38, 64)
-#define SC_CLIFF RGB(36, 22, 42)
+/* the background's colours by index (0..7: the sky), then the far ridges, the wood, the cliff, its rim */
+enum { SCI_FAR = 8, SCI_FAR2, SCI_MID, SCI_CLIFF, SCI_RIM };
+static const uint16_t SC_PAL[16] = {RGB(91, 74, 120), RGB(117, 92, 140), RGB(147, 112, 160), RGB(176, 136, 170),
+                                    RGB(204, 159, 176), RGB(227, 182, 182), RGB(242, 203, 187), RGB(251, 224, 198),
+                                    RGB(112, 80, 112), RGB(86, 60, 92), RGB(58, 38, 64), RGB(36, 22, 42),
+                                    RGB(122, 74, 92), 0, 0, 0};
 #define SC_FG RGB(22, 12, 26)
-#define SC_RIM RGB(122, 74, 92)
 #define SC_BIRD RGB(70, 50, 82)
 #define SC_MOTE RGB(255, 214, 170)
 
@@ -37,12 +37,15 @@ static uint32_t sc_hash(uint32_t a)             /* a fixed scatter: the same eac
 static int32_t sc_sin(uint32_t ph) { return vp_sine(ph); }          /* Q15 */
 static int32_t sc_cos(uint32_t ph) { return vp_sine(ph + 0x40000000u); }
 
-static inline void bg_pset(int32_t x, int32_t y, uint16_t c)
+static inline void bg_pset(int32_t x, int32_t y, uint32_t c)   /* c: an SC_PAL index */
 {
-    if ((uint32_t)x < SC_W && (uint32_t)y < SC_H) scene_bg[y * SC_W + x] = swap16(c);
+    if ((uint32_t)x < SC_W && (uint32_t)y < SC_H) {
+        uint8_t *b = &scene_bg[(y * SC_W + x) >> 1];
+        *b = x & 1 ? (uint8_t)((*b & 0x0Fu) | c << 4) : (uint8_t)((*b & 0xF0u) | c);
+    }
 }
-static void bg_vline(int32_t x, int32_t y0, int32_t y1, uint16_t c) { for (; y0 < y1; y0++) bg_pset(x, y0, c); }
-static void bg_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
+static void bg_vline(int32_t x, int32_t y0, int32_t y1, uint32_t c) { for (; y0 < y1; y0++) bg_pset(x, y0, c); }
+static void bg_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint32_t c)
 {
     int32_t dx = x1 > x0 ? x1 - x0 : x0 - x1, dy = y1 > y0 ? y0 - y1 : y1 - y0, sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
     int32_t err = dx + dy;
@@ -102,36 +105,37 @@ static void scene_build(void)                   /* the still picture, once */
             q = v * 7;                          /* Q8: the colour and how far to the next */
             b = q >> 8;
             if (b < 7 && (q & 255) > BAYER4[y & 3][x & 3] * 16 + 8) b++;
-            scene_bg[y * SC_W + x] = swap16(SKY[b]);
+            bg_pset(x, y, (uint32_t)b);
         }
     for (x = 0; x < SC_W; x++) {                /* the far ridge: low, rolling, blue-mauve */
         int32_t top = 168 - (int32_t)((sc_sin((uint32_t)x * 0x01400000u) * 6) >> 15) - (int32_t)(sc_hash((uint32_t)x / 2u) % 3u);
-        bg_vline(x, top, SC_H, SC_FAR);
+        bg_vline(x, top, SC_H, SCI_FAR);
         top += 10 + (int32_t)((sc_sin((uint32_t)x * 0x02200000u + 0x30000000u) * 4) >> 15);
-        bg_vline(x, top, SC_H, SC_FAR2);
+        bg_vline(x, top, SC_H, SCI_FAR2);
     }
     for (i = 0; i < 10; i++) {                  /* the bare wood on the right, behind the cliff: a trunk, then its crown */
         int32_t bx = 156 + i * 9 + (int32_t)(sc_hash((uint32_t)i + 40u) % 7u), ty = 196 - (int32_t)(sc_hash((uint32_t)i + 8u) % 14u);
-        bg_vline(bx, ty, SC_H, SC_MID); bg_vline(bx + 1, ty, SC_H, SC_MID);
+        bg_vline(bx, ty, SC_H, SCI_MID); bg_vline(bx + 1, ty, SC_H, SCI_MID);
         sc_branch(bx, ty, 0u - 0x00800000u + (sc_hash((uint32_t)i) & 0x00FFFFFFu), 22 + (int32_t)(sc_hash((uint32_t)i + 5u) % 12u),
-                  6, (uint32_t)i * 977u + 3u, 0, SC_MID, 1);
+                  6, (uint32_t)i * 977u + 3u, 0, SCI_MID, 1);
     }
     for (x = 150; x < SC_W; x++)                /* (the wood's floor: dark) */
-        bg_vline(x, 206 + (int32_t)(sc_hash((uint32_t)x) % 4u), SC_H, SC_MID);
+        bg_vline(x, 206 + (int32_t)(sc_hash((uint32_t)x) % 4u), SC_H, SCI_MID);
     for (x = 0; x < SC_W; x++) {                /* the cliff, a lit rim along its top (the glow is behind it) */
         int32_t t = cliff_top(x);
         if (t >= SC_H) continue;
-        bg_vline(x, t, SC_H, SC_CLIFF);
-        if (x > 60 && x < 158) bg_pset(x, t, SC_RIM);
+        bg_vline(x, t, SC_H, SCI_CLIFF);
+        if (x > 60 && x < 158) bg_pset(x, t, SCI_RIM);
     }
     for (x = 0; x < 64; x += 5) {               /* the pines along the hill, small with distance */
         int32_t t = cliff_top(x), h = 8 + (int32_t)(sc_hash((uint32_t)x + 300u) % 8u), r;
         for (r = 0; r < h; r++) {
             int32_t w = (r + 1) * 3 / 5 + (r % 3 == 2 ? 1 : 0);
             int32_t xx;
-            for (xx = -w / 2; xx <= w / 2; xx++) bg_pset(x + 2 + xx, t - h + r, SC_CLIFF);
+            for (xx = -w / 2; xx <= w / 2; xx++) bg_pset(x + 2 + xx, t - h + r, SCI_CLIFF);
         }
     }
+    for (i = 0; i < 16; i++) scene_pal_sw[i] = swap16(SC_PAL[i]);
     scene_ready = 1;
 }
 
@@ -170,7 +174,11 @@ static void scene_frame(uint32_t bpm, uint32_t running, uint32_t beat, const cha
 
     lcd_sync();
     cv_w = SC_W; cv_h = SC_H;
-    memcpy(cv_px, scene_bg, sizeof scene_bg);
+    for (i = 0; i < SC_W * SC_H / 2u; i++) {    /* the background, expanded: two pixels a byte */
+        uint32_t b = scene_bg[i];
+        cv_px[2u * i] = scene_pal_sw[b & 15u];
+        cv_px[2u * i + 1u] = scene_pal_sw[b >> 4];
+    }
     for (i = 0; i < 3u; i++) {                  /* birds going home, right to left, wings up and down */
         uint32_t t = fm1_ms / 40u + i * 97u;
         int32_t x = 260 - (int32_t)((t + i * 61u) % 320u), y = 34 + (int32_t)i * 14 + (int32_t)(sc_sin(t * 0x00800000u) * 3 / 32768);
@@ -190,7 +198,7 @@ static void scene_frame(uint32_t bpm, uint32_t running, uint32_t beat, const cha
     if (title) {                                /* (at power-on: the name, low in the dark) */
         int32_t w = text_w(&FONT_L, title), x = 120 - w / 2;
         cv_text(x + 2, 196, &FONT_L, title, RGB(10, 5, 12));
-        cv_text(x, 194, &FONT_L, title, SKY[7]);
+        cv_text(x, 194, &FONT_L, title, SC_PAL[7]);
     }
     cv_blit(0, 0);
 }
