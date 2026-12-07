@@ -2,10 +2,10 @@
 
 Every Anemoia release. The packages and their build attestations are on the
 [releases page](https://github.com/HijolGit/Anemoia/releases); how to install: the
-[download page](https://hijolgit.github.io/Anemoia/). Identity: FM-1_94Y for release 0.Y.
+[download page](https://hijolgit.github.io/Anemoia/). Identity: FM-1_94Y for release X.Y.
 (Dinghy's own history, the platform underneath: [docs/DINGHY-CHANGELOG.md](docs/DINGHY-CHANGELOG.md).)
 
-## 0.1 – 2026-12-07
+## 1.0 – 2026-12-07
 
 The first release: tried on an FM-1 (with m-bootloader, installed with M-Flasher), 40 % of the CPU at its busiest.
 
@@ -18,4 +18,4 @@ The first release: tried on an FM-1 (with m-bootloader, installed with M-Flasher
   LOFI, GAMEBOY); 10 voices; a resonant filter and two envelopes; **27 presets**; DIST, CHORUS, REVERB, DELAY on sends
 - **8 projects** and an **autosave**: back where you were at power-on
 - **SETUP** (HOME held): 8 palettes, a 5 x 7 pixel face or a smooth one, the scene (SUNSET, CAMPFIRE), the CPU meter
-- **Install**: `anemoia.fwsc` (the FM-1). Projects saved by the development builds before 0.1 are not read.
+- **Install**: `anemoia.fwsc` (the FM-1). Projects saved by the development builds before 1.0 are not read.
