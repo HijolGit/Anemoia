@@ -41,6 +41,7 @@ budget, so it never crackles.
 | FX | 1: the selected track's sends (DIST, CHORUS, REVERB, DELAY); 2: the effects (DRIVE, SIZE, the delay's TIME and FEEDBACK) |
 | REC | tapped: the REC page (tap again: out). MODE STEP: each key is written at the cursor, which moves on (OCT− back, OCT+ a rest; KNOB 2 the cursor, 3 the gate). MODE LIVE: what you play goes in on the track's SEQ DIV, as long as you hold it; stopped, the first key starts PLAY and the recording. Held: clears the track, after a warning |
 | ARP | 1: the arpeggiator of the selected track over the keys held (OFF, UP, DOWN, UP-DN, RANDOM, PLAYED; RATE; OCTAVES 1-3; LATCH); 2: EVOLVE (EVERY OFF/1/2/4/8/16 bars, AMOUNT that changes then, GRAVITY back to what you set); 3: ANSWER (ON/OFF, LISTEN: the KEYS or T1-T4, VARY, FADE). Listening to a track, ANSWER plays its last bar a bar later, strayed by VARY; a phrase played on its keys (a bar of silence ends it) is answered FADE times, softer each time |
+| (always) | the music as it is is kept by itself (once stopped and silent, 2 s after a change) and comes back at power-on |
 | SAVE | the 8 projects, as SLOOP's: a white key 1-8 tapped loads it (the music goes on in time), held a second saves into it (the sound drops out ~50 ms while the flash sector is erased); SAVE again: home |
 | GLO tapped | GLOBAL: the MIDI channel, SYNC AUTO / INTERNAL |
 | GLO held | mute / solo, as SLOOP: white keys 1-4 mute T1..T4, keys 5-8 solo them |

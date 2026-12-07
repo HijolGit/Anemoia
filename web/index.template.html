@@ -104,7 +104,7 @@ let ex, mem, fbView, ringView, ringFrames, readPos = 0, keysMask = 0, mouseKey =
 function u8(b64) { const s = atob(b64), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
 
 /* the projects and settings live on in this browser (localStorage): written back after each save */
-const STORE_KEY = "anemoia-store-v1";
+const STORE_KEY = "anemoia-store-v2";   // (v2: the autosave too)
 let storeGen = 0;
 function storeLoad() {
   try {

@@ -42,6 +42,7 @@
  *              changes then, 3 GRAVITY: how much goes back to what it was); tap 3: ANSWER (KNOB 1 OFF / ON, the track's
  *              mode; 2 LISTEN: the KEYS or T1..T4; 3 VARY; 4 FADE: how many answers to a phrase of the keys). A phrase
  *              played on the keys of an ANSWER track (a bar without a key ends it) is answered, whatever it listens to
+ *   (always)   the music as it is is kept by itself (stopped, silent, 2 s after a change) and comes back at power-on
  *   SAVE       the 8 PROJECTS, as SLOOP's: a white key 1..8 tapped loads that project (in time, the music goes on),
  *              held a second saves into it (the sound drops out ~50 ms: a flash sector erased); SAVE again: back
  *              (a project: the four tracks, their sounds and presets, the mixer, the sends and the effects, the tempo,
@@ -1348,18 +1349,35 @@ static void proj_scan(void)                     /* power-on: which projects are 
     for (i = 0; i < NPROJ; i++)
         if (!blob_load(i, &proj_io, sizeof proj_io) && proj_io.ver == PROJ_VER) proj_note(i);
 }
-static void proj_save(uint32_t i)
+static void proj_fill(proj_t *o)                 /* the music as it is now, into a project */
 {
     uint32_t t, f;
-    proj_io.ver = PROJ_VER; proj_io.tempo = set.tempo;
-    proj_io.fx[0] = fxp.drive; proj_io.fx[1] = fxp.size; proj_io.fx[2] = fxp.dtime; proj_io.fx[3] = fxp.dfb;
-    proj_io.song = anm;
+    o->ver = PROJ_VER; o->tempo = set.tempo;
+    o->fx[0] = fxp.drive; o->fx[1] = fxp.size; o->fx[2] = fxp.dtime; o->fx[3] = fxp.dfb;
+    o->song = anm;
     for (t = 0; t < ANM_TRACKS; t++) {
-        proj_io.patch[t] = anm_patch[t];
-        proj_io.level[t] = vp_level[t]; proj_io.pan[t] = vp_pan[t];
-        for (f = 0; f < FX_N; f++) proj_io.send[t][f] = vp_send[t][f];
-        proj_io.pre_idx[t] = pre_idx[t]; proj_io.pre_mod[t] = pre_mod[t];
+        o->patch[t] = anm_patch[t];
+        o->level[t] = vp_level[t]; o->pan[t] = vp_pan[t];
+        for (f = 0; f < FX_N; f++) o->send[t][f] = vp_send[t][f];
+        o->pre_idx[t] = pre_idx[t]; o->pre_mod[t] = pre_mod[t];
     }
+}
+/* ---- the autosave: the music as it is, kept in flash (slot 0, apart from the 8 projects) once it changed and the
+ * FM-1 is stopped and silent (a save erases flash: the sound would drop out); at power-on, it is where we start again */
+#define AUTO_SLOT 0u
+static struct { proj_t p; uint8_t cur, sel, rsv[2]; } auto_io;
+static uint32_t auto_hash, auto_new, auto_t, auto_chk_t, auto_pending;
+static uint32_t auto_sum(void)                  /* (the music now, as a hash) */
+{
+    const uint8_t *b = (const uint8_t *)&auto_io;
+    uint32_t h = 2166136261u, n = sizeof auto_io;
+    while (n--) h = (h ^ *b++) * 16777619u;
+    return h;
+}
+static void auto_fill(void) { proj_fill(&auto_io.p); auto_io.cur = (uint8_t)proj_cur; auto_io.sel = (uint8_t)sel; }
+static void proj_save(uint32_t i)
+{
+    proj_fill(&proj_io);
     if (blob_save(i, &proj_io, sizeof proj_io)) { proj_msg = "NOT SAVED: FLASH"; }
     else { proj_note(i); proj_cur = i; proj_msg = "SAVED"; }
     proj_msg_t = fm1_ms;
@@ -1450,6 +1468,16 @@ static void app_init(void)
     clk_tempo = set.tempo;
     clock_set_sync(set.sync);
     proj_scan();                                /* which of the 8 projects are saved */
+    if (!slot_load(AUTO_SLOT, &auto_io, sizeof auto_io) && auto_io.p.ver == PROJ_VER) {   /* where we were */
+        proj_io = auto_io.p;
+        set.tempo = proj_io.tempo < 40u || proj_io.tempo > 240u ? 120u : proj_io.tempo; clk_tempo = set.tempo;
+        set.root = proj_io.song.root % 12u; set.scale = proj_io.song.scale % ANM_NSCALE;
+        proj_io.song.root = set.root; proj_io.song.scale = set.scale;
+        proj_take();                            /* (the interrupt is not running yet) */
+        proj_cur = auto_io.cur < NPROJ ? auto_io.cur : 0xFFu;
+        sel = auto_io.sel < ANM_TRACKS ? auto_io.sel : 0u;
+    }
+    auto_fill(); auto_hash = auto_sum();        /* (as it is now: nothing to save yet) */
     lcd_fill(0, 0, 240, 240, C_BG);
 }
 
@@ -1671,6 +1699,18 @@ static void app_step(void)
         if (!on) fm1_led_key_glow(KEY_LED(k), glow);
     }
 
+    if (fm1_ms - auto_chk_t > 500u && !proj_req) {   /* the autosave: has the music changed? */
+        uint32_t h;
+        auto_chk_t = fm1_ms;
+        auto_fill(); h = auto_sum();
+        if (h != auto_hash && h != auto_new) { auto_new = h; auto_t = fm1_ms; auto_pending = 1; }
+    }
+    if (auto_pending && !vp_active && !clk_run && !keys && fm1_ms - auto_t > 2000u && !proj_req) {   /* stopped and
+                                                 * silent two seconds after the last change: kept */
+        auto_fill();
+        if (!slot_save(AUTO_SLOT, &auto_io, sizeof auto_io)) auto_hash = auto_sum();
+        auto_pending = 0; auto_new = 0;
+    }
     if (dirty && !vp_active && !clk_run && fm1_ms - t_change > 2000u) {   /* save when silent and stopped */
         set_check();
         settings_save(&set, sizeof set);

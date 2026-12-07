@@ -74,7 +74,8 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 /* storage in memory; the page keeps the settings and the blobs (the projects) in the browser's localStorage:
  * web_store() / web_store_len() are them, one block; web_store_gen() counts the saves (the page copies after one) */
 #include "store.h"
-static struct { uint8_t set[SECTOR_MAX + 4], blob[NBLOB][SECTOR_MAX + 4]; } host_st;
+static struct { uint8_t set[SECTOR_MAX + 4], blob[NBLOB][SECTOR_MAX + 4], slot0[SECTOR_MAX + 4]; } host_st;   /* (slot 0: the
+                                                 * autosave, a sector's worth kept) */
 #define host_set host_st.set
 #define host_blob host_st.blob
 static uint8_t host_slot[NSLOT][SLOT_MAX + 4];
@@ -97,8 +98,8 @@ static int settings_load(void *p, uint32_t n) { return host_load(host_set, SECTO
 static int settings_save(const void *p, uint32_t n) { return host_save(host_set, SECTOR_MAX, p, n); }
 static int blob_load(uint32_t i, void *p, uint32_t n) { return i < NBLOB ? host_load(host_blob[i], SECTOR_MAX, p, n) : -1; }
 static int blob_save(uint32_t i, const void *p, uint32_t n) { return i < NBLOB ? host_save(host_blob[i], SECTOR_MAX, p, n) : -1; }
-static int slot_load(uint32_t i, void *p, uint32_t n) { return i < NSLOT ? host_load(host_slot[i], SLOT_MAX, p, n) : -1; }
-static int slot_save(uint32_t i, const void *p, uint32_t n) { return i < NSLOT ? host_save(host_slot[i], SLOT_MAX, p, n) : -1; }
+static int slot_load(uint32_t i, void *p, uint32_t n) { return !i ? host_load(host_st.slot0, SECTOR_MAX, p, n) : i < NSLOT ? host_load(host_slot[i], SLOT_MAX, p, n) : -1; }
+static int slot_save(uint32_t i, const void *p, uint32_t n) { return !i ? host_save(host_st.slot0, SECTOR_MAX, p, n) : i < NSLOT ? host_save(host_slot[i], SLOT_MAX, p, n) : -1; }
 
 static uint8_t mq[64][3];
 static uint32_t mq_w, mq_r;
