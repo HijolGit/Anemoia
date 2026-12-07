@@ -9,7 +9,8 @@
  *   PRESETS    the presets (later)       Every list (scale, root, engine, wave, type, track) stops at its ends.
  *   SEL        the SCALE page: KNOB 1 the scale, 2 the root (all tracks share them)
  *   HOME       the home screen, as Tessera's: each track a square of 4 x 4 steps, its volume a bar under it
- *              (KNOB 1 the selected track's volume, 2 the SWING of all, 3 the track's PAN; SELECT: the tempo);
+ *              (KNOB 1 the selected track's volume, 2 its OCTAVE, 3 the SWING of all, 4 the track's PAN; SELECT:
+ *              the tempo);
  *              HOME again: the sunset (anm_scene.h), its
  *              trees in a wind that follows the tempo (HOME again, or any page: back)
  *   SEQ        tap 1: the track's SEQ page: KNOB 1 MODE (STEP or TURING); TURING: KNOB 2 CHANGE (0 locked .. a coin),
@@ -224,10 +225,15 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
     switch (page) {
     case PG_STEPS:
         k[0].label = "VOLUME"; put_u(k[0].value, (uint32_t)vp_level[sel] * 100u / 127u); k[0].bar = vp_level[sel];
-        k[1].label = "SWING"; put(put_u(k[1].value, 50u + anm.swing * 25u / 127u), "%"); k[1].bar = anm.swing;   /* (all tracks) */
-        k[2].label = "PAN"; k[2].bar = vp_pan[sel];
-        if (vp_pan[sel] == 64u) put(k[2].value, "C");
-        else { char *w = put(k[2].value, vp_pan[sel] < 64u ? "L" : "R"); put_u(w, vp_pan[sel] < 64u ? 64u - vp_pan[sel] : vp_pan[sel] - 64u); }
+        {                                       /* the track's octave: -3 .. +3 */
+            int32_t o = anm.trk[sel].oct;
+            k[1].label = "OCTAVE"; k[1].bar = (o + 3) * 127 / 6;
+            if (o > 0) put_u(put(k[1].value, "+"), (uint32_t)o); else if (o < 0) put_u(put(k[1].value, "-"), (uint32_t)-o); else put(k[1].value, "0");
+        }
+        k[2].label = "SWING"; put(put_u(k[2].value, 50u + anm.swing * 25u / 127u), "%"); k[2].bar = anm.swing;   /* (all tracks) */
+        k[3].label = "PAN"; k[3].bar = vp_pan[sel];
+        if (vp_pan[sel] == 64u) put(k[3].value, "C");
+        else { char *w = put(k[3].value, vp_pan[sel] < 64u ? "L" : "R"); put_u(w, vp_pan[sel] < 64u ? 64u - vp_pan[sel] : vp_pan[sel] - 64u); }
         break;
     case PG_SCALE:                              /* SEL: the scale all the tracks share */
         k[0].label = "SCALE"; put(k[0].value, ANM_SCALE_NAME[anm.scale % ANM_NSCALE]);
@@ -279,8 +285,9 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
     switch (page) {
     case PG_STEPS:
         if (i == 0u) vp_level[sel] = (uint8_t)clamp127(vp_level[sel] + 2 * e);   /* the selected track's volume */
-        if (i == 1u) anm.swing = (uint8_t)clamp127(anm.swing + 2 * e);           /* the swing, all tracks */
-        if (i == 2u) vp_pan[sel] = (uint8_t)clamp127(vp_pan[sel] + 2 * e);         /* the selected track's pan */
+        if (i == 1u) anm.trk[sel].oct = (int8_t)(step_in(anm.trk[sel].oct + 3, e, 7) - 3);   /* its octave, -3 .. +3 */
+        if (i == 2u) anm.swing = (uint8_t)clamp127(anm.swing + 2 * e);           /* the swing, all tracks */
+        if (i == 3u) vp_pan[sel] = (uint8_t)clamp127(vp_pan[sel] + 2 * e);         /* the selected track's pan */
         break;
     case PG_SCALE:
         if (i == 0u) { set.scale = (uint8_t)step_in(set.scale, e, ANM_NSCALE); anm.scale = set.scale; }

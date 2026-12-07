@@ -20,9 +20,9 @@ worst = max(abs((f - frames[0]) - round((f - frames[0]) / step) * step) for f in
 print(f"timing: {len(frames)} notes over 6 s, 16th = {step:.2f} frames, worst {worst:.1f} frames off the 16th grid", "ok" if worst <= 1 else "FAIL")
 if worst > 1: sys.exit(1)
 
-# the swing at its most (KNOB 2 on the home screen, all the way): every second 16th half a step late, on its sample
+# the swing at its most (KNOB 3 on the home screen, all the way): every second 16th half a step late, on its sample
 script2 = "build/host/timing_swing.txt"
-open(script2, "w").write("100 btn 8\n150 enc 3 64\n200 btn 12\n6200 btn 12\n6500 end\n")
+open(script2, "w").write("100 btn 8\n150 enc 4 64\n200 btn 12\n6200 btn 12\n6500 end\n")
 out = subprocess.run([exe, "build/host/timing_swing", script2], env=dict(os.environ, ANM_TRACE="1"),
                      capture_output=True, text=True, check=True).stdout
 fr2 = [int(l.split()[2]) for l in out.splitlines() if l.startswith("NOTE")]
