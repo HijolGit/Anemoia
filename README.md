@@ -16,6 +16,7 @@ budget, so it never crackles.
 - steps land on their own sample, the swing's late ones too; one pool of 8 voices shared by the tracks, stolen oldest first
 - **SUB**: sine, triangle, square, saw, pulse (polyBLEP), a sub-octave, noise; **CHIP**: a triangle at 1, 2, 4 or
   8 bits; for both: a 2-pole LP / BP / HP filter and two ADSRs (amp, filter)
+- four effects on sends, computed once for all tracks: DIST, CHORUS, REVERB, DELAY (synced to the tempo)
 - a home screen as Tessera's: each track a 4 x 4 square of steps with its volume under it; mute and solo from the keys
 - every list (scale, root, engine, wave, filter type, track) stops at its ends
 - SLOOP's screen layout: the four knobs on top, the page's picture below; a dusk palette;
@@ -34,6 +35,7 @@ budget, so it never crackles.
 | SEQ | 1: the track's mode, STEP or TURING (CHANGE, RANGE, DENSITY); 2: STEPS, KNOB 1 the division (1/4 .. 1/32, triplets), the 16 white keys are the steps |
 | EDIT | 1: OSC (KNOB 1 engine SUB / CHIP, KNOB 2 wave); 2: FILTER (type, cutoff, resonance, envelope) |
 | ENV | 1: the amp's ADSR; 2: the filter's |
+| FX | 1: the selected track's sends (DIST, CHORUS, REVERB, DELAY); 2: the effects (DRIVE, SIZE, the delay's TIME and FEEDBACK) |
 | GLO tapped | GLOBAL: the MIDI channel, SYNC AUTO / INTERNAL |
 | GLO held | mute / solo, as SLOOP: white keys 1-4 mute T1..T4, keys 5-8 solo them |
 | keys | play the selected track (chords too) |

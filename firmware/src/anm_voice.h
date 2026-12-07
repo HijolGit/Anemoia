@@ -209,9 +209,7 @@ static void vp_voice(anm_voice_t *x, const anm_patch_t *p, int32_t *out, uint32_
     uint32_t i, ph = x->ph, inc = x->inc, sph = x->sub_ph, lfsr = x->lfsr, eng = p->engine;
     uint32_t wave = eng == ENG_CHIP ? p->cwave : p->swave, pw = p->pw;
     int32_t a = (x->amp * vp_level[x->track % ANM_TRACKS]) >> 7, ic1 = x->ic1, ic2 = x->ic2, idx, mode = p->fmode;
-    uint32_t peak = 0, pan = vp_pan[x->track % ANM_TRACKS];
-    int32_t gl = pan <= 64u ? 128 : (int32_t)(127u - pan) * 2, gr = pan >= 64u ? 128 : (int32_t)pan * 2;   /* (a balance: the
-                                                 * centre loses nothing) */
+
     int32_t sub_a = eng == ENG_SUB ? (8192 * p->sub * 129) >> 14 : 0, noi_l = eng == ENG_SUB ? p->noise * 100 : 0;
     uint32_t g, k, den, h, a2, a3;
 
@@ -240,32 +238,56 @@ static void vp_voice(anm_voice_t *x, const anm_patch_t *p, int32_t *out, uint32_
         y = mode == FLT_LP ? v2 : mode == FLT_BP ? v1 : s - (int32_t)(((int64_t)k * v1) >> 16) - v2;
         y = (int32_t)(((int64_t)y * a) >> 14);  /* (the amp: x 2, the waves sit at half scale) */
         y = y > 32767 ? 32767 : y < -32767 ? -32767 : y;   /* (a screaming resonance stays one voice loud) */
-        if ((uint32_t)(y < 0 ? -y : y) > peak) peak = (uint32_t)(y < 0 ? -y : y);
-        out[2u * i] += (y * gl) >> 7;
-        out[2u * i + 1u] += (y * gr) >> 7;
+        out[i] += y;                            /* (mono, into its track's buffer: vp_render pans, sends) */
     }
     if (ic1 > SVF_LIM) ic1 = SVF_LIM; else if (ic1 < -SVF_LIM) ic1 = -SVF_LIM;   /* (once a chunk: a resonance cannot */
     if (ic2 > SVF_LIM) ic2 = SVF_LIM; else if (ic2 < -SVF_LIM) ic2 = -SVF_LIM;   /* run away, 16 frames cannot overflow) */
     x->ph = ph; x->sub_ph = sph; x->lfsr = lfsr; x->ic1 = ic1; x->ic2 = ic2;
-    if (peak > vp_meter[x->track % ANM_TRACKS]) vp_meter[x->track % ANM_TRACKS] = peak;   /* (the MIXER's meter) */
 }
 
+/* the voices into their tracks' buffers (mono), then each track panned into the output and sent to the effects'
+ * buses (anm_fx.h): the pan and the sends cost per track, not per voice */
+static int32_t vp_tb[ANM_TRACKS][256];          /* (a block is 256 frames at most) */
+static uint32_t vp_tb_dirty = 0xFu;             /* bit t: vp_tb[t] may hold a sound (else zeros) */
+static void fx_render(int32_t *out, uint32_t n);
+static void fx_sends(int32_t tb[][256], uint32_t used, uint32_t n);
 static void vp_render(int32_t *out, uint32_t n)
 {
-    uint32_t v, i, active = 0;
+    uint32_t v, i, t, active = 0, used = 0;
+    if (n > 256u) n = 256u;
     for (v = 0; v < ANM_NV; v++) {
         anm_voice_t *x = &vp[v];
         const anm_patch_t *p = &anm_patch[x->track % ANM_TRACKS];
         if (!x->gate && !x->amp)
             continue;                           /* silent: costs nothing */
         active++;
+        t = x->track % ANM_TRACKS;
+        if (!(used >> t & 1u)) { used |= 1u << t; for (i = 0; i < n; i++) vp_tb[t][i] = 0; }
         for (i = 0; i < n; i += VP_CHUNK) {
             uint32_t m = n - i < VP_CHUNK ? n - i : VP_CHUNK;
             if (!vp_adsr(&x->amp, &x->stage, x->gate, x->peak, p->a, p->d, p->s, p->r)) break;
             vp_adsr(&x->fenv, &x->fstage, x->gate, 32767, p->fa, p->fd, p->fs, p->fr);
-            vp_voice(x, p, out + 2u * i, m);
+            vp_voice(x, p, vp_tb[t] + i, m);
         }
     }
+    for (t = 0; t < ANM_TRACKS; t++) {          /* each track that sounds: panned (a balance: the centre loses nothing) */
+        uint32_t pan = vp_pan[t], peak = 0;
+        int32_t gl = pan <= 64u ? 128 : (int32_t)(127u - pan) * 2, gr = pan >= 64u ? 128 : (int32_t)pan * 2;
+        const int32_t *tb = vp_tb[t];
+        if (!(used >> t & 1u)) continue;
+        for (i = 0; i < n; i++) {
+            int32_t y = tb[i];
+            out[2u * i] += (y * gl) >> 7;
+            out[2u * i + 1u] += (y * gr) >> 7;
+            if ((uint32_t)(y < 0 ? -y : y) > peak) peak = (uint32_t)(y < 0 ? -y : y);
+        }
+        if (peak > vp_meter[t]) vp_meter[t] = peak;
+    }
+    for (t = 0; t < ANM_TRACKS; t++)            /* (a silent track's buffer: zeros, for the sends' one pass) */
+        if (!(used >> t & 1u) && vp_tb_dirty >> t & 1u) { for (i = 0; i < n; i++) vp_tb[t][i] = 0; }
+    vp_tb_dirty = used;
+    fx_sends(vp_tb, used, n);
+    fx_render(out, n);                          /* the effects, once for all the tracks: their returns into the output */
     vp_active = active;
     vp_frames += n;
 }

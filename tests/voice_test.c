@@ -9,6 +9,7 @@
 #include <stdint.h>
 #define ANM_TRACKS 4u
 #include "anm_voice.h"
+#include "anm_fx.h"
 static void unused(void) { (void)vp_poly; (void)unused; }
 
 static uint32_t errors;
@@ -48,9 +49,10 @@ int main(int argc, char **argv)
 
     if (argc > 1 && !strcmp(argv[1], "bench")) {
         for (v = 0; v < 4; v++) { anm_patch[v] = anm_patch[0]; anm_patch[v].engine = ENG_SUB; anm_patch[v].swave = SUBW_PULSE; anm_patch[v].sub = 100; anm_patch[v].noise = 30; anm_patch[v].s = 127; anm_patch[v].fs = 127; }
+        for (v = 0; v < 4; v++) { vp_send[v][0] = vp_send[v][1] = vp_send[v][2] = vp_send[v][3] = 60; }   /* (all four effects at work) */
         for (v = 0; v < ANM_NV; v++) vp_note_on(v % 4u, 36u + 7u * v, 120, 1);
         bench(1000);                            /* 256 000 frames */
-        printf("bench: 8 SUB voices, 256000 frames rendered\n");
+        printf("bench: 8 SUB voices, 4 tracks into all 4 effects, 256000 frames rendered\n");
         return 0;
     }
 
@@ -84,7 +86,24 @@ int main(int argc, char **argv)
     for (v = 0, c = 0; v < ANM_NV; v++) c += vp[v].gate && vp[v].note == 60;
     CHECK(c == 0, "the oldest note was not the one taken");
 
-    printf("voices: every wave of SUB and CHIP bounded at every cutoff and resonance, filter closed/open rms %.0f/%.0f, release, stealing%s\n",
+    {                                           /* the effects, all the way: every send, the biggest reverb, the longest
+                                                   feedback, the most drive: loud, bounded, and silent again after */
+        uint32_t f, tt;
+        for (tt = 0; tt < 4; tt++) for (f = 0; f < FX_N; f++) vp_send[tt][f] = 127;
+        fxp.drive = 127; fxp.size = 127; fxp.dfb = 127; fxp.dtime = 3;
+        fx_dly_frames = 22050;
+        *p = anm_patch[0]; p->engine = ENG_SUB; p->swave = SUBW_SAW; p->s = 127; p->r = 10;
+        vp_all_off(); render(800, &peak, &rms);
+        for (v = 0; v < 4; v++) vp_note_on(v, 40 + 7 * v, 127, 1);
+        render(170, &peak, &rms);
+        CHECK(rms > 2000, "the effects all the way: too quiet (rms %.0f)", rms);
+        vp_all_off();
+        render(4000, &peak, &rms);              /* ~23 s: the longest feedback takes its time */
+        render(100, &peak, &rms);
+        CHECK(rms < 8, "the effects ring on after 23 s: rms %.1f (voices %u, ds %d dly %d rvf %d %d %d %d)", rms, vp_active, ds_lp, dly_lp, rv_f[0], rv_f[1], rv_f[2], rv_f[3]);
+        for (tt = 0; tt < 4; tt++) for (f = 0; f < FX_N; f++) vp_send[tt][f] = 0;
+    }
+    printf("voices: every wave of SUB and CHIP bounded at every cutoff and resonance, filter closed/open rms %.0f/%.0f, release, stealing, the effects die away%s\n",
            lo, hi, errors ? "" : "  ok");
     return errors ? 1 : 0;
 }

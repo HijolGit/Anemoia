@@ -20,6 +20,8 @@
  *              pulse; CHIP a triangle at 1, 2, 4 or 8 bits)
  *              tap 2: FILTER (KNOB 1 type LP / BP / HP, 2 cutoff, 3 resonance, 4 how far its envelope opens it)
  *   ENV        tap 1: the AMP envelope, tap 2: the FILTER's (KNOB 1..4: attack, decay, sustain, release)
+ *   FX         tap 1: the selected track's SENDS (KNOB 1..4: DIST, CHORUS, REVERB, DELAY); tap 2: the effects
+ *              (DRIVE, the reverb's SIZE, the delay's TIME in note values and its FEEDBACK)
  *   GLO        tapped: GLOBAL (KNOB 1 the MIDI channel, 2 SYNC AUTO / INTERNAL; tapped again: back)
  *              held: MUTE / SOLO, as SLOOP's: white keys 1-4 mute T1..T4, keys 5-8 solo them (no notes meanwhile)
  *   keys       play the selected track (chords too), and go out over USB-MIDI; OCT- OCT+ their octave
@@ -47,6 +49,7 @@ static void note_later(uint32_t t, uint32_t note, uint32_t vel, uint32_t q8);
 #define ANM_NOTE_ON_LATER(t, note, vel, q8) note_later((t), (note), (vel), (q8))
 #include "anm_core.h"
 #include "anm_voice.h"
+#include "anm_fx.h"                            /* the effects: DIST, CHORUS, REVERB, DELAY on sends */
 #include "anm_scene.h"                         /* the sunset (HOME twice) */
 static void vp_note_on_mono(uint32_t t, uint32_t note, uint32_t vel)
 {
@@ -201,8 +204,8 @@ static void put_hz(char *p, uint32_t hz)        /* 440Hz, 2.4k, 12k */
     else { p = put_u(p, hz / 1000u); put(p, "k"); }
 }
 
-enum { PG_STEPS, PG_OSC, PG_FILTER, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SEQ, PG_SEQ2, PG_SCENE, PG_N };
-static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "FILTER", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "SEQ", "STEPS", ""};
+enum { PG_STEPS, PG_OSC, PG_FILTER, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SEQ, PG_SEQ2, PG_FX, PG_FX2, PG_SCENE, PG_N };
+static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "FILTER", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "SEQ", "STEPS", "SENDS", "FX", ""};
 static const char *const SUBW_NAME[SUBW_N] = {"SINE", "TRI", "SQUARE", "SAW", "PULSE"};
 static const char *const CHIPW_NAME[CHIPW_N] = {"1-BIT", "2-BIT", "4-BIT", "8-BIT"};
 static const char *const FLT_NAME[FLT_N] = {"LP", "BP", "HP"};
@@ -240,6 +243,15 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
     case PG_SCALE:                              /* SEL: the scale all the tracks share */
         k[0].label = "SCALE"; put(k[0].value, ANM_SCALE_NAME[anm.scale % ANM_NSCALE]);
         k[1].label = "ROOT"; put(k[1].value, NOTE_NAME[anm.root % 12u]);
+        break;
+    case PG_FX:                                 /* FX 1/2: the selected track's four sends */
+        for (i = 0; i < FX_N; i++) { k[i].label = FX_NAME[i]; put_u(k[i].value, vp_send[sel][i] * 100u / 127u); k[i].bar = vp_send[sel][i]; }
+        break;
+    case PG_FX2:                                /* FX 2/2: the effects themselves (all tracks) */
+        k[0].label = "DRIVE"; put_u(k[0].value, fxp.drive * 100u / 127u); k[0].bar = fxp.drive;
+        k[1].label = "SIZE"; put_u(k[1].value, fxp.size * 100u / 127u); k[1].bar = fxp.size;
+        k[2].label = "TIME"; put(k[2].value, FX_DT_NAME[fxp.dtime % FX_NDT]);
+        k[3].label = "FEEDBK"; put_u(k[3].value, fxp.dfb * 100u / 127u); k[3].bar = fxp.dfb;
         break;
     case PG_SEQ2:                               /* SEQ 2/2: the track's division; the white keys edit its steps */
         k[0].label = "DIV"; put(k[0].value, DIV_NAME[div_index(anm.trk[sel].div)]);
@@ -295,6 +307,15 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
         if (i == 0u) { set.scale = (uint8_t)step_in(set.scale, e, ANM_NSCALE); anm.scale = set.scale; }
         if (i == 1u) { set.root = (uint8_t)step_in(set.root, e, 12); anm.root = set.root; }
         dirty = 1; t_change = fm1_ms;
+        break;
+    case PG_FX:
+        vp_send[sel][i] = (uint8_t)clamp127(vp_send[sel][i] + 2 * e);
+        break;
+    case PG_FX2:
+        if (i == 0u) fxp.drive = (uint8_t)clamp127(fxp.drive + 2 * e);
+        if (i == 1u) fxp.size = (uint8_t)clamp127(fxp.size + 2 * e);
+        if (i == 2u) fxp.dtime = (uint8_t)step_in(fxp.dtime, e, FX_NDT);
+        if (i == 3u) fxp.dfb = (uint8_t)clamp127(fxp.dfb + 2 * e);
         break;
     case PG_SEQ2:
         if (i == 0u) anm.trk[sel].div = DIV_TICKS[step_in((int32_t)div_index(anm.trk[sel].div), e, NDIV)];
@@ -597,6 +618,54 @@ static void vis_seq(void)                       /* SEQ: TURING's register and wh
     }
     vis_tracks();
 }
+static void vis_fx(void)                        /* FX 1/2: the sends, track by track (the selected one bright); 2/2: the
+                                                 * effects drawn: the clip's curve, the reverb's size, the delay's echoes */
+{
+    uint32_t t, f;
+    char s[24], *q;
+    if (page == PG_FX) {
+        q = put(s, "T"); q = put_u(q, sel + 1u); put(q, " SENDS");
+        vis_title(s, "1/2", TRACK_COL[sel]);
+        for (f = 0; f < FX_N; f++) text_c(64 + (int32_t)f * 46, 26, f == 0 ? "DST" : f == 1 ? "CHO" : f == 2 ? "REV" : "DLY", C_OFF);
+        for (t = 0; t < 4u; t++) {
+            int32_t y = 48 + (int32_t)t * 24;
+            char lab[3] = {'T', (char)('1' + t), 0};
+            if (t == sel) cv_rect(0, y - 3, 240, 22, C_SEL);
+            cv_text(8, y, &FONT_S, lab, t == sel ? TRACK_COL[t] : C_OFF);
+            for (f = 0; f < FX_N; f++) {
+                int32_t x = 46 + (int32_t)f * 46, w = vp_send[t][f] * 36 / 127;
+                cv_rect(x, y + 6, 36, 4, C_GRID);
+                if (w) cv_rect(x, y + 5, w, 6, t == sel ? TRACK_COL[t] : C_OFF);
+            }
+        }
+        vis_tracks();
+        return;
+    }
+    vis_title("FX", "2/2", C_ACC);
+    {                                           /* the clip: in to out, the drive bending it */
+        int32_t x, py = 0, gain = 1 + fxp.drive / 8;
+        cv_rect(14, 30, 96, 96, C_GRID); cv_rect(15, 31, 94, 94, C_BG);
+        for (x = 0; x < 94; x++) {
+            int32_t v = (x - 47) * 32767 / 47 * gain, y;
+            v = v > 32767 ? 32767 : v < -32767 ? -32767 : v;
+            v = v - (((v * v) >> 15) * v) / 98304;
+            y = 78 - v * 44 / 32767;
+            if (x) cv_line(15 + x - 1, py, 15 + x, y, C_ACC);
+            py = y;
+        }
+        text_c(62, 130, "DIST", C_OFF);
+    }
+    {                                           /* the delay: an echo a step of its time, each darker (the feedback) */
+        int32_t e, x = 130, a = 90, step = FX_DT_16THS[fxp.dtime % FX_NDT] * 6;
+        for (e = 0; e < 8 && x < 232 && a > 4; e++) {
+            cv_rect(x, 126 - a, 5, a, e ? RGB(184, 150, 224) : C_TXT);
+            x += step; a = a * (fxp.dfb * 86 / 127) / 100;
+        }
+        text_c(180, 130, "DELAY", C_OFF);
+    }
+    q = put(s, "REVERB SIZE "); put_u(q, fxp.size * 100u / 127u);
+    text_c(120, 150, s, C_OFF);
+}
 static void draw_visual(void)
 {
     const anm_patch_t *p = &anm_patch[sel];
@@ -609,6 +678,7 @@ static void draw_visual(void)
         if (page == PG_GLOBAL) { vis_global(); cv_blit(0, VIS_Y); return; }
         if (page == PG_SCALE) { vis_scale(); cv_blit(0, VIS_Y); return; }
         if (page == PG_SEQ || page == PG_SEQ2) { vis_seq(); cv_blit(0, VIS_Y); return; }
+        if (page == PG_FX || page == PG_FX2) { vis_fx(); cv_blit(0, VIS_Y); return; }
         q = put(s, "T"); q = put_u(q, sel + 1u); q = put(q, " "); q = put(q, ENG_NAME[p->engine % ENG_N]); q = put(q, " ");
         put(q, PAGE_NAME[page]);
         vis_title(s, page == PG_OSC || page == PG_AMP ? "1/2" : "2/2", TRACK_COL[sel]);
@@ -705,6 +775,7 @@ static void app_step(void)
         edit = 0;
     }
     if (b & (1u << BTN_SEL)) { page = PG_SCALE; edit = 0; }   /* SEL: the scale and the root */
+    if (b & (1u << BTN_FX)) { page = page == PG_FX ? PG_FX2 : PG_FX; edit = 0; }   /* FX: the sends; again: the effects */
     if (b & (1u << BTN_EDIT)) { page = page == PG_OSC ? PG_FILTER : PG_OSC; edit = 0; }
     if (b & (1u << BTN_ENV)) { page = page == PG_AMP ? PG_FENV : PG_AMP; edit = 0; }
     if (b & (1u << BTN_OCT_DOWN) && oct > -2) { set.oct = (uint8_t)(oct - 1); dirty = 1; t_change = fm1_ms; }
@@ -718,6 +789,7 @@ static void app_step(void)
         else if (page == PG_OSC || page == PG_FILTER) page = e > 0 ? PG_FILTER : PG_OSC;
         else if (page == PG_AMP || page == PG_FENV) page = e > 0 ? PG_FENV : PG_AMP;
         else if (page == PG_SEQ || page == PG_SEQ2) page = e > 0 ? PG_SEQ2 : PG_SEQ;
+        else if (page == PG_FX || page == PG_FX2) page = e > 0 ? PG_FX2 : PG_FX;
         else if (page == PG_SCENE && !boot_title) {   /* the scenes: SUNSET, CAMPFIRE */
             set.scene = (uint8_t)step_in(set.scene, e, SCENE_N); scene_label_t = fm1_ms; dirty = 1; t_change = fm1_ms;
         }
@@ -732,6 +804,7 @@ static void app_step(void)
         if ((e = fm1_enc_take(ENC_KNOB1 + k)) != 0) { knob_turn(k, e); hot_k = k; hot_t = fm1_ms; }
     midi_ch = set.ch;
     midi_poll(0);
+    fx_tempo(clk_q ? clk_q : 2646000u / (clk_tempo ? clk_tempo : 120u));   /* (the delay follows the tempo) */
 
     /* LEDs: PLAY on the beat, the page's button lit; in step edit the white keys show the steps */
     {
@@ -741,6 +814,7 @@ static void app_step(void)
     }
     fm1_led_key(BTN_SEQ, page == PG_SEQ || page == PG_SEQ2);
     fm1_led_key(BTN_SEL, page == PG_SCALE);
+    fm1_led_key(BTN_FX, page == PG_FX || page == PG_FX2);
     fm1_led_key(BTN_EDIT, page == PG_OSC || page == PG_FILTER);
     fm1_led_key(BTN_ENV, page == PG_AMP || page == PG_FENV);
     fm1_led_key(BTN_HOME, page == PG_STEPS);
@@ -790,6 +864,7 @@ static void app_step(void)
           ^ (uint32_t)(glo_down && (glo_used || fm1_ms - glo_t >= 300u)) << 16) * 16777619u;
     st = sig_bytes(st, (const uint8_t *)&anm_patch[sel], sizeof anm_patch[sel]);
     if (page == PG_GLOBAL) st = (st ^ set.ch ^ (uint32_t)set.sync << 5) * 16777619u;
+    if (page == PG_FX || page == PG_FX2) { st = sig_bytes(st, &vp_send[0][0], sizeof vp_send); st = sig_bytes(st, (const uint8_t *)&fxp, sizeof fxp); }
     if (page == PG_SEQ || page == PG_SEQ2 || page == PG_SCALE) {
         st = (st ^ anm_pl[sel].pos ^ clk_run << 5 ^ anm.root << 8 ^ anm.scale << 12) * 16777619u;
         st = sig_bytes(st, (const uint8_t *)&anm.trk[sel], sizeof anm.trk[sel]);
