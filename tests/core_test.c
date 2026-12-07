@@ -77,6 +77,32 @@ int main(int argc, char **argv)
         anm_stop();
         for (t = 0; t < 4; t++) for (n = 0; n < 128; n++) CHECK(!held[t][n], "TURING: track %u note %u still held", t, n);
     }
-    printf("core: %u events over %u bars, hash %08x; TURING locks, drifts, thins%s\n", ANM_EVENTS, bars, ANM_HASH, errors ? "" : "  ok");
+    {                                           /* CHORD: POP in A minor, a bar each, held: Am, Em, F, Dm (degrees 1 5 6 4), as triads */
+        static const uint8_t WANT[4][3] = {{69, 72, 76}, {76, 79, 83}, {77, 81, 84}, {74, 77, 81}};
+        uint32_t c, v, kinds;
+        anm_init();
+        anm.trk[1].mode = ANM_MODE_CHORD; anm.trk[1].prog = ANM_PROG_POP; anm.trk[1].bars = 1; anm.trk[1].hit = ANM_HIT_HOLD;
+        anm.trk[0].mute = anm.trk[2].mute = anm.trk[3].mute = 1;
+        for (now_tick = 0; now_tick < 4u * 96u; now_tick++) {
+            anm_tick(now_tick);
+            if (now_tick % 96u == 1u) {
+                c = now_tick / 96u;
+                CHECK(anm_pl[1].nheld == 3, "CHORD bar %u: %u notes, want 3", c, anm_pl[1].nheld);
+                for (v = 0; v < 3; v++) CHECK(anm_pl[1].held[v] == WANT[c][v], "CHORD bar %u note %u = %u, want %u", c, v, anm_pl[1].held[v], WANT[c][v]);
+            }
+        }
+        anm_stop();
+        for (kinds = 0; kinds < ANM_NCHRD; kinds++)   /* every kind and voicing: bounded, no note twice, ends */
+            for (v = 0; v < ANM_NVOIC; v++) {
+                anm.chrd = (uint8_t)kinds; anm.voic = (uint8_t)v;
+                for (c = 0; c < ANM_NHIT; c++) {
+                    anm.trk[1].hit = (uint8_t)c;
+                    for (now_tick = 0; now_tick < 2u * 96u; now_tick++) anm_tick(now_tick);
+                    anm_stop();
+                }
+            }
+        for (t = 0; t < 4; t++) for (n = 0; n < 128; n++) CHECK(!held[t][n], "CHORD: track %u note %u still held", t, n);
+    }
+    printf("core: %u events over %u bars, hash %08x; TURING locks, drifts, thins; CHORD's progressions%s\n", ANM_EVENTS, bars, ANM_HASH, errors ? "" : "  ok");
     return errors ? 1 : 0;
 }

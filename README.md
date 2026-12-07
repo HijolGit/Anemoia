@@ -11,7 +11,7 @@ budget, so it never crackles.
 
 ## What it does today
 
-- 4 tracks of 16 steps, one scale and root for all
+- 4 tracks of 4 to 64 steps, one scale and root for all; each plays its steps, TURING or CHORDS (progressions, after Tessera's)
 - **TURING** on any track: a looping shift register that locks or drifts (CHANGE, RANGE, DENSITY)
 - steps land on their own sample, the swing's late ones too; one pool of 8 voices shared by the tracks, stolen oldest first
 - **SUB**: sine, triangle, square, saw, pulse (polyBLEP), a sub-octave, noise; **CHIP**: a triangle at 1, 2, 4 or
@@ -31,8 +31,8 @@ budget, so it never crackles.
 | ALGO | the track (T1..T4) |
 | PRESETS | the sound bank: turned, the next of 14 SUB sounds on the selected track, heard at once; its page lists them (KNOB 1..4: WAVE, CUTOFF, ATTACK, RELEASE; a * once bent) |
 | HOME | home: the four tracks (KNOB 1 the selected track's volume, 2 its octave (-1 .. +1), 3 the swing, 4 its pan; SELECT the tempo); again: a scene, SELECT picks SUNSET or CAMPFIRE |
-| SEL | the scale and the root (its notes and intervals shown on a keyboard) |
-| SEQ | 1: the track's mode, STEP or TURING (CHANGE, RANGE, DENSITY); 2: STEPS, KNOB 1 the division (1/4 .. 1/32, triplets), KNOB 2 the number of STEPS of a STEP track (4, 8, 16, 32, 64: longer, the loop is copied into the new empty steps), KNOB 3 the PAGE of 16, the 16 white keys are the page's steps; TURING loops over at most 16 |
+| SEL | 1: the scale and the root (its notes and intervals shown on a keyboard); 2: CHORD, for the CHORDS tracks: CHRD the kind (DIA3, DIA7: the scale's triads or sevenths; MAJ, MIN, DOM7, MAJ7, MIN7, SUS4, POW) and VOIC the voicing (CLOSE, OPEN, INV1, INV2, +OCT) |
+| SEQ | 1: the track's mode, STEP, TURING (CHANGE, RANGE, DENSITY) or CHORDS, after Tessera's (PROG: POP, 50S, 2-5-1, CIRCLE, TWO, DRONE, WALK; BARS a chord: 1/2, 1, 2, 4; HIT: HOLD, BEAT, STEP on the track's steps, OFFBEAT); 2: STEPS, KNOB 1 the division (1/4 .. 1/32, triplets), KNOB 2 the number of STEPS of a STEP track (4, 8, 16, 32, 64: longer, the loop is copied into the new empty steps), KNOB 3 the PAGE of 16, the 16 white keys are the page's steps; TURING loops over at most 16 |
 | EDIT | 1: OSC (KNOB 1 engine SUB / CHIP, KNOB 2 wave); 2: MIX, SUB only (SUB octave, NOISE, PW for PULSE); 3: FILTER (type, cutoff, resonance, envelope) |
 | ENV | 1: the amp's ADSR; 2: the filter's |
 | FX | 1: the selected track's sends (DIST, CHORUS, REVERB, DELAY); 2: the effects (DRIVE, SIZE, the delay's TIME and FEEDBACK) |
