@@ -1,67 +1,105 @@
 <p align="center"><img src="assets/logo.png" width="128" alt="Anemoia"></p>
 
-# Anemoia
+<h1 align="center">Anemoia</h1>
 
-A light generative firmware for the **M-VAVE FM-1**: four tracks, one shared scale, light sound engines (SUB
-subtractive, CHIP), and an interface meant never to be daunting. In the spirit of Tessera, lighter: a fixed voice
-budget, so it never crackles.
+<p align="center"><b>A light generative firmware for the M-VAVE FM-1</b><br>
+four tracks, one shared scale, generators that play and evolve on their own,<br>
+light engines on a fixed voice budget, and a pixel-art dusk to look at while it plays.</p>
 
-**Status: in development, not yet tried on an FM-1.** Play it in the browser: `sh web/build.sh` →
-`build/web/index.html` (the firmware itself, compiled to WebAssembly).
+<p align="center">
+<a href="https://hijolgit.github.io/Anemoia/"><b>Download and install</b></a> ·
+<a href="https://hijolgit.github.io/Anemoia/sim/"><b>Try it in your browser</b></a> ·
+<a href="https://github.com/HijolGit/Anemoia/releases/latest">Latest release</a>
+</p>
 
-## What it does today
+<p align="center">
+<img src="docs/media/sunset.gif" width="300" alt="SUNSET: a pine on a cliff, a banded sun, the wind on the tempo">
+<img src="docs/media/campfire.gif" width="300" alt="CAMPFIRE: a fire by a lake at night, a tent, a guitar, smoke and fireflies">
+</p>
 
-- 4 tracks of 4 to 64 steps, one scale and root for all; each plays its steps, TURING, CHORDS (progressions), ATLAS (a map of drum patterns), MARKOV (a walk over the scale), ANSWER (a call and response) or BALLS (balls in a box, a note where one hits a wall), after Tessera's; an arpeggiator and EVOLVE on every track
-- **TURING** on any track: a looping shift register that locks or drifts (CHANGE, RANGE, DENSITY)
-- steps land on their own sample, the swing's late ones too; one pool of 10 voices shared by the tracks, stolen oldest first
-- **SUB**: sine, triangle, square, saw, pulse (polyBLEP), a sub-octave, noise; **CHIP**: a triangle at 1, 2, 4 or
-  8 bits; for both: a 2-pole LP / BP / HP filter and two ADSRs (amp, filter)
-- **FM**: Felucca's four-operator DIGITAL (8 algorithms, ratios, an index with its own decay, feedback), with presets
-  (RHODES, WURLI, CLAV, MARIMBA, KALIMBA, TUBE BELL, FM BASS..)
-- **DRUM**: five kits of 16 sounds on the white keys F3..G5, SLOOP's layout (KICK, KICK 2, SNARE, CLAP, HAT, OPEN HAT,
-  PEDAL, RIM, SNARE 2, LOW TOM, HI TOM, CRASH, RIDE, SHAKER, CONGA, COWBELL; a black key: the white on its left):
-  808, 909, LOFI and GAMEBOY synthesised (SLOOP's drum engine and kits), ACOUSTIC sampled (VCSL, CC0)
-- four effects on sends, computed once for all tracks: DIST, CHORUS, REVERB, DELAY (synced to the tempo)
-- a home screen as Tessera's: each track a 4 x 4 square of steps with its volume under it; mute and solo from the keys
-- every list (scale, root, engine, wave, filter type, track) stops at its ends
-- SLOOP's screen layout: the four knobs on top, the page's picture below; a dusk palette;
-  HOME twice: a pixel-art scene (a sunset, or a campfire by a lake at night) whose wind follows the tempo
+*Anemoia: nostalgia for a time you have never known.*
+
+## What it is
+
+In the spirit of [Tessera](https://github.com/Rastapopolix/tessera), lighter: each of the four tracks plays its own
+steps or a generator, all in one scale; EVOLVE changes them a little as they go and ANSWER lets one track reply to
+another. Ten voices are shared by the tracks and never more: it does not crackle (40 % of the CPU at its busiest,
+measured on an FM-1). The interface keeps SLOOP's way: four knobs on top, a picture below, a tap or a hold on a button,
+nothing to confirm, every list stopping at its ends.
+
+<p align="center">
+<img src="docs/media/home.png" width="240" alt="Home: four tracks, Tessera's squares">
+<img src="docs/media/atlas.png" width="240" alt="ATLAS: a map of drum patterns">
+<img src="docs/media/chords.png" width="240" alt="CHORDS: a progression">
+</p>
+<p align="center">
+<img src="docs/media/balls.png" width="240" alt="BALLS: balls in a box">
+<img src="docs/media/answer.png" width="240" alt="ANSWER: one track answers another">
+<img src="docs/media/fm.png" width="240" alt="FM: four operators">
+</p>
+<p align="center">
+<img src="docs/media/kit.png" width="240" alt="DRUM: 16 sounds on the white keys">
+<img src="docs/media/setup.png" width="240" alt="SETUP: pastel palettes">
+<img src="docs/media/paper.png" width="240" alt="The PAPER palette">
+</p>
+
+## Inside
+
+- **Generators** (SEQ → MODE), after Tessera's: **STEP**; **TURING** (a looping shift register that locks or drifts);
+  **CHORDS** (progressions from the scale: POP, 50S, 2-5-1, CIRCLE, TWO, DRONE, WALK; struck HOLD, BEAT, STEP or
+  OFFBEAT); **ATLAS** (a map of nine drum patterns, X / Y / DENS, toms on the near misses, RANDOM); **MARKOV** (a walk
+  over the scale); **BALLS** (balls in a box, a note where one hits a wall); **ANSWER** (a call and response)
+- **ARP** on every track (UP, DOWN, UP-DN, RANDOM, PLAYED; rate, octaves, latch), **EVOLVE** (every 1..16 bars, an
+  amount of the track changes; gravity brings it back), **ANSWER** (listens to the keys or to another track)
+- **4 to 64 steps** a track; step and live **recording**; the **swing**; mute and solo
+- **Engines**: **SUB** (sine, triangle, square, saw, pulse; a sub-octave, noise), **CHIP** (a triangle at 1, 2, 4, 8
+  bits), **FM** (Felucca's four operators, eight algorithms), each through a resonant filter and two envelopes;
+  **DRUM**: five kits of 16 sounds on the white keys, SLOOP's layout: 808, 909, LOFI, GAMEBOY (synthesised) and
+  ACOUSTIC (sampled)
+- **27 sound presets** (SUB and FM), **4 send effects** (DIST, CHORUS, REVERB, DELAY on the tempo)
+- **8 projects**, and an **autosave**: you find the music where you left it at power-on
+- **Looks**: 8 palettes (7 pastel inks on the dark, one on warm paper), a 5 x 7 pixel face, two scenes whose wind
+  follows the tempo
+
+## Install
+
+On the [download page](https://hijolgit.github.io/Anemoia/): the firmware, `anemoia.fwsc`, and how to install it
+(with m-bootloader and M-Flasher, or over USB with `tools/fm1_install.py`), how to come back if something goes
+wrong, and to the official firmware. Installing any firmware is at your own risk.
 
 ## Controls
 
 | | |
 | --- | --- |
 | PLAY | start / stop |
-| SELECT | on the steps page: the tempo; in a menu (EDIT, ENV, SEQ): its panels, 1/2 and 2/2 |
+| SELECT | on the home page: the tempo; in a menu: its panels (1/2, 2/2 ..) |
 | ALGO | the track (T1..T4) |
-| PRESETS | on a DRUM track: the kit (808, 909, ACOUSTIC, LOFI, GAMEBOY); otherwise the sound bank: turned, the next of 14 SUB sounds on the selected track, heard at once; its page lists them (KNOB 1..4: WAVE, CUTOFF, ATTACK, RELEASE; a * once bent) |
-| HOME | home: the four tracks (KNOB 1 the selected track's volume, 2 its octave (-1 .. +1), 3 the swing, 4 its pan; SELECT the tempo); again: a scene, SELECT picks SUNSET or CAMPFIRE |
-| SEL | 1: the scale and the root (its notes and intervals shown on a keyboard); 2: CHORD, for the CHORDS tracks: CHRD the kind (DIA3, DIA7: the scale's triads or sevenths; MAJ, MIN, DOM7, MAJ7, MIN7, SUS4, POW) and VOIC the voicing (CLOSE, OPEN, INV1, INV2, +OCT) |
-| SEQ | 1: the track's mode, STEP, TURING (CHANGE, RANGE, DENSITY) or CHORDS, after Tessera's (PROG: POP, 50S, 2-5-1, CIRCLE, TWO, DRONE, WALK; BARS a chord: 1/2, 1, 2, 4; HIT: HOLD, BEAT, STEP on the track's steps, OFFBEAT) MARKOV (LEAP, DENS, SPAN), BALLS (SPEED, ANGLE, BALLS 1-4), ANSWER (as ARP 3) or ATLAS (X, Y on a map of nine drum patterns, DENS: kick, snare, hat, and toms on the near misses; 2: RANDOM bends the map anew each step); 2: STEPS, KNOB 1 the division (1/4 .. 1/32, triplets), KNOB 2 the number of STEPS of a STEP track (4, 8, 16, 32, 64: longer, the loop is copied into the new empty steps), KNOB 3 the PAGE of 16, the 16 white keys are the page's steps; TURING loops over at most 16 |
-| EDIT | 1: OSC (KNOB 1 engine SUB / CHIP / DRUM, KNOB 2 wave, or the kit); 2: MIX, SUB only (SUB octave, NOISE, PW for PULSE); 3: FILTER (type, cutoff, resonance, envelope) |
+| PRESETS | the sound bank for the selected track, heard at once (a DRUM track: its kit) |
+| HOME | home: the four tracks (KNOB 1 volume, 2 octave, 3 swing, 4 pan); again: a scene. **Held: SETUP** (palette, text, scene, CPU meter) |
+| SEL | 1: the scale and the root; 2: the chords' kind and voicing (CHORDS tracks) |
+| SEQ | 1: the track's MODE and its generator's knobs; 2: the division, the number of steps, the page; the white keys are the steps |
+| EDIT | 1: OSC (engine; wave, kit or algorithm); 2: MIX (SUB) or OPS (FM); 3: FILTER |
 | ENV | 1: the amp's ADSR; 2: the filter's |
-| FX | 1: the selected track's sends (DIST, CHORUS, REVERB, DELAY); 2: the effects (DRIVE, SIZE, the delay's TIME and FEEDBACK) |
-| REC | tapped: the REC page (tap again: out). MODE STEP: each key is written at the cursor, which moves on (OCT− back, OCT+ a rest; KNOB 2 the cursor, 3 the gate). MODE LIVE: what you play goes in on the track's SEQ DIV, as long as you hold it; stopped, the first key starts PLAY and the recording. Held: clears the track, after a warning |
-| ARP | 1: the arpeggiator of the selected track over the keys held (OFF, UP, DOWN, UP-DN, RANDOM, PLAYED; RATE; OCTAVES 1-3; LATCH); 2: EVOLVE (EVERY OFF/1/2/4/8/16 bars, AMOUNT that changes then, GRAVITY back to what you set); 3: ANSWER (ON/OFF, LISTEN: the KEYS or T1-T4, VARY, FADE). Listening to a track, ANSWER plays its last bar a bar later, strayed by VARY; a phrase played on its keys (a bar of silence ends it) is answered FADE times, softer each time |
-| HOME held | SETUP: the PALETTE (DUSK, EMBER, SAKURA, LILAC, MINT, SEA, LEMON, PAPER), the TEXT (PIXEL 5 x 7 or SMOOTH), the SCENE, the CPU meter |
-| (always) | the music as it is is kept by itself (once stopped and silent, 2 s after a change) and comes back at power-on |
-| SAVE | the 8 projects, as SLOOP's: a white key 1-8 tapped loads it (the music goes on in time), held a second saves into it (the sound drops out ~50 ms while the flash sector is erased); SAVE again: home |
-| GLO tapped | GLOBAL: the MIDI channel, SYNC AUTO / INTERNAL |
-| GLO held | mute / solo, as SLOOP: white keys 1-4 mute T1..T4, keys 5-8 solo them |
-| keys | play the selected track (chords too) |
+| FX | 1: the track's sends; 2: the effects |
+| ARP | 1: the arpeggiator; 2: EVOLVE; 3: ANSWER (whom it LISTENs to, VARY, FADE) |
+| REC | tapped: STEP or LIVE recording (stopped, LIVE waits for the first key); held: clear the track, after a warning |
+| SAVE | 8 projects: a white key tapped loads, held one second saves |
+| GLO | tapped: MIDI channel, sync; held: white keys 1-4 mute, 5-8 solo |
+| keys | play the selected track |
 
 ## Build, test
 
-The firmware builds on GitHub (Actions → *release* → *Run workflow*): the `.fwsc` is in the artifacts.
-Locally (Linux): the host simulator `sh tests/run_host.sh tests/scripts/anemoia_pages.txt` → `build/host/` (the
-sound as WAV, the screen as PNG); the tests `sh tests/run_tests.sh`; the web simulator `sh web/build.sh`.
+The firmware builds on GitHub (Actions → *release*); a tag `vX.Y` publishes a release. Locally (Linux): the host
+simulator `sh tests/run_host.sh tests/scripts/anemoia_pages.txt` → `build/host/` (the sound as WAV, the screen as
+pictures), the tests `sh tests/run_tests.sh`, the web simulator `sh web/build.sh`. The rules of the chip and of
+the platform: [docs/DINGHY.md](docs/DINGHY.md), [docs/RULES.md](docs/RULES.md).
 
 ## Credits
 
 Anemoia is built on [Dinghy](https://github.com/zvenson/dinghy) (zvenson), itself on Felucca (Leo Kuroshita,
-Hügelton Instruments) and SLOOP (isod89): the platform (updates, USB, MIDI, screen, storage) is theirs
-([docs/DINGHY.md](docs/DINGHY.md)). The screen follows SLOOP's layout; the generators to come draw on
-[Tessera](https://github.com/Rastapopolix/tessera) (Rastapopolix); ATLAS after Tessera's, itself after Mutable Instruments' Grids
-(Emilie Gillet), with Anemoia's own patterns. The DRUM engine and its synthesised kits are SLOOP's (`drum_synth.c`,
-`tools/sloop/gen_drumkits.py`); the ACOUSTIC kit's samples are VCSL's (Versilian Studios, CC0), as SLOOP ships them
-([assets/drums-cc0/ATTRIBUTION.txt](assets/drums-cc0/ATTRIBUTION.txt)). GPL-3.0-only.
+Hügelton Instruments) and SLOOP (isod89): the platform (updates, USB, MIDI, screen, storage) is theirs. Its
+generators follow [Tessera](https://github.com/Rastapopolix/tessera)'s (Rastapopolix); ATLAS after Tessera's, itself
+after Mutable Instruments' Grids (Emilie Gillet), with Anemoia's own patterns. The FM engine is Felucca's DIGITAL;
+the DRUM engine and its synthesised kits are SLOOP's (`tools/sloop/`); the ACOUSTIC kit's samples are VCSL's
+(Versilian Studios, CC0), as SLOOP ships them ([assets/drums-cc0/ATTRIBUTION.txt](assets/drums-cc0/ATTRIBUTION.txt)).
+Made with Claude. GPL-3.0-only.

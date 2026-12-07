@@ -58,7 +58,9 @@ jobs:
           BOARD=smk37 MODEL=mke sh build.sh --release "$V"
           sh build.sh --release "$V"
           ls -l build/dinghy-"$V"*.fwsc
-          (cd build && sha256sum dinghy-"$V"*.fwsc > SHA256SUMS)
+          cp build/dinghy-"$V".fwsc build/anemoia-"$V".fwsc          # Anemoia: the FM-1's, by its own name
+          cp build/dinghy-"$V".fwsc build/anemoia.fwsc               # (and unversioned: releases/latest/download/anemoia.fwsc)
+          (cd build && sha256sum anemoia-"$V".fwsc anemoia.fwsc > SHA256SUMS)
 
       - uses: actions/upload-artifact@v4
         with:
@@ -70,7 +72,7 @@ jobs:
         if: github.ref_type == 'tag'
         uses: actions/attest-build-provenance@v2
         with:
-          subject-path: build/dinghy-[0-9]*.fwsc
+          subject-path: build/anemoia*.fwsc
 
       - name: Release notes from CHANGELOG.md (tags only)
         if: github.ref_type == 'tag'
@@ -86,6 +88,7 @@ jobs:
         with:
           body_path: build/NOTES.md
           files: |
-            build/dinghy-[0-9]*.fwsc
+            build/anemoia-[0-9]*.fwsc
+            build/anemoia.fwsc
             build/SHA256SUMS
           generate_release_notes: true

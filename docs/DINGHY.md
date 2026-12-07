@@ -32,7 +32,7 @@ rest. The smallest boat of the family, after the felucca and the sloop.
 > AUTO / INTERNAL, our own tempo with PLAY and tap tempo, pitch bend, the mod wheel, sustain, CC 7, all notes off,
 > program change, FM-1 Mirror, the backup over SysEx, VIBE LINK; the GLOBAL page in `dinghy.c` uses them all. That code
 > runs on the device in OberVave; Dinghy 0.6 is tested on the host (all of `tests/run_tests.sh`) and built for all
-> boards so far. See [CHANGELOG.md](CHANGELOG.md).
+> boards so far. See [DINGHY-CHANGELOG.md](DINGHY-CHANGELOG.md).
 > 0.5 runs on newer FM-1s too: their flash chip, the UC25HQ80 (0xB36014), beside the Puya (0x856014);
 > before, a firmware built on Dinghy saved to RAM only on them. Dinghy's platform runs on the FM-1 in VIBE FM Link
 > (zvenson/vibe-link), tested there on 7.11.2026. 0.3 was tested on the FM-1: the install, MIDI in (pitch exact, 4 voices), USB audio at

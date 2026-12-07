@@ -60,4 +60,4 @@ The first FM-1s look exactly as before with it.
 ## Credit
 
 Found and measured by **Jake Handy** for h1 (0.3.1, "Panel setup in M-VAVE's order and clock on newer FM-1s").
-In Dinghy since 0.6.1 ([CHANGELOG](../CHANGELOG.md)).
+In Dinghy since 0.6.1 ([CHANGELOG](DINGHY-CHANGELOG.md)).
