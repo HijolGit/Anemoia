@@ -27,6 +27,10 @@
  *              (DRIVE, the reverb's SIZE, the delay's TIME in note values and its FEEDBACK)
  *   GLO        tapped: GLOBAL (KNOB 1 the MIDI channel, 2 SYNC AUTO / INTERNAL; tapped again: back)
  *              held: MUTE / SOLO, as SLOOP's: white keys 1-4 mute T1..T4, keys 5-8 solo them (no notes meanwhile)
+ *   SAVE       the 8 PROJECTS, as SLOOP's: a white key 1..8 tapped loads that project (in time, the music goes on),
+ *              held a second saves into it (the sound drops out ~50 ms: a flash sector erased); SAVE again: back
+ *              (a project: the four tracks, their sounds and presets, the mixer, the sends and the effects, the tempo,
+ *              the scale and the root)
  *   keys       play the selected track (chords too), and go out over USB-MIDI; OCT- OCT+ their octave
  *   MASTER     the volume          MIDI in  notes play the selected track; a MIDI clock runs the transport
  * Every knob is heard at once: nothing to confirm.
@@ -118,12 +122,46 @@ static volatile uint32_t audio_us;              /* the last block's render time,
 #define AUDIO_US(t0) ((fm1_ticks() - (t0)) / FM1_TICKS_PER_US)
 #endif
 
+/* ---- the PROJECTS: 8, one 4 KB flash sector each (blob_*). A load is handed to the audio interrupt (proj_req): it
+ * takes the new song between two blocks, so the sequencer never reads half of one and half of another */
+#define PROJ_VER 1u
+#define NPROJ 8u
+typedef struct {
+    uint8_t ver, tempo, fx[4];
+    anm_song_t song;                            /* the four tracks, the swing, the scale, the root, the mutes, the solos */
+    anm_patch_t patch[ANM_TRACKS];
+    uint8_t level[ANM_TRACKS], pan[ANM_TRACKS], send[ANM_TRACKS][FX_N], pre_idx[ANM_TRACKS], pre_mod[ANM_TRACKS];
+} proj_t;
+_Static_assert(sizeof(proj_t) <= SECTOR_MAX, "a project fits a sector");
+static proj_t proj_io;                          /* read into, written from (the main loop's) */
+static volatile uint32_t proj_req;              /* 1: proj_io waits for the interrupt to take it */
+static uint32_t proj_used, proj_cur = 0xFFu;    /* bit i: project i saved; the one loaded or saved last */
+static uint8_t proj_tempo[NPROJ], proj_root[NPROJ], proj_scale[NPROJ];   /* (the page shows them) */
+static uint8_t pre_idx[ANM_TRACKS] = {0xFF, 0xFF, 0xFF, 0xFF};   /* each track's preset (0xFF: its own sound, the demo's) */
+static uint8_t pre_mod[ANM_TRACKS];             /* ...bent since (a knob of OSC, FILTER, ENV or PRESETS turned) */
+static void proj_take(void)                     /* (in the interrupt) the loaded project becomes the music: the notes
+                                                 * playing end, the steps go on from where the beat is */
+{
+    uint32_t t, f;
+    anm_stop(); pend_n = 0;
+    anm = proj_io.song;
+    for (t = 0; t < ANM_TRACKS; t++) {
+        anm_patch[t] = proj_io.patch[t];
+        vp_level[t] = proj_io.level[t]; vp_pan[t] = proj_io.pan[t];
+        for (f = 0; f < FX_N; f++) vp_send[t][f] = proj_io.send[t][f];
+        pre_idx[t] = proj_io.pre_idx[t]; pre_mod[t] = proj_io.pre_mod[t];
+    }
+    fxp.drive = proj_io.fx[0]; fxp.size = proj_io.fx[1]; fxp.dtime = proj_io.fx[2] % FX_NDT; fxp.dfb = proj_io.fx[3];
+    proj_req = 0;
+}
+
 static void app_audio(int32_t *out, uint32_t n)
 {
     uint32_t t0 = AUDIO_T0();
     int32_t vol;
     uint32_t i;
     uint32_t at = 0, q = 0, base;
+    if (proj_req) proj_take();                  /* a project loaded: between two blocks */
     vp_drain();                                 /* the keys and MIDI since the last block */
     tickq_n = 0;
     clock_audio(n);                             /* the transport: the ticks of this block, with their frames */
@@ -208,8 +246,8 @@ static void put_hz(char *p, uint32_t hz)        /* 440Hz, 2.4k, 12k */
     else { p = put_u(p, hz / 1000u); put(p, "k"); }
 }
 
-enum { PG_STEPS, PG_OSC, PG_MIX, PG_FILTER, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SEQ, PG_SEQ2, PG_FX, PG_FX2, PG_PRESET, PG_SCENE, PG_N };
-static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "MIX", "FILTER", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "SEQ", "STEPS", "SENDS", "FX", "PRESETS", ""};
+enum { PG_STEPS, PG_OSC, PG_MIX, PG_FILTER, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SEQ, PG_SEQ2, PG_FX, PG_FX2, PG_PRESET, PG_SAVE, PG_SCENE, PG_N };
+static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "MIX", "FILTER", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "SEQ", "STEPS", "SENDS", "FX", "PRESETS", "PROJECTS", ""};
 static const char *const SUBW_NAME[SUBW_N] = {"SINE", "TRI", "SQUARE", "SAW", "PULSE"};
 static const char *const CHIPW_NAME[CHIPW_N] = {"1-BIT", "2-BIT", "4-BIT", "8-BIT"};
 static const char *const FLT_NAME[FLT_N] = {"LP", "BP", "HP"};
@@ -224,9 +262,7 @@ static uint32_t div_index(uint32_t d) { uint32_t i; for (i = 0; i < NDIV; i++) i
 static uint32_t glo_down, glo_used, glo_t;     /* GLO: held since glo_t; a key used meanwhile (then no tap) */
 static uint32_t scene_label_t = 0xFFFF0000u;    /* SELECT turned on a scene: when (its name shows a moment) */
 static uint32_t page = PG_SCENE, edit, boot_title = 1;   /* power-on: the sunset with the name, then the steps */
-static uint32_t show_voices, show_cpu, show_t;
-static uint8_t pre_idx[ANM_TRACKS] = {0xFF, 0xFF, 0xFF, 0xFF};   /* each track's preset (0xFF: its own sound, the demo's) */
-static uint8_t pre_mod[ANM_TRACKS];             /* ...bent since (a knob of OSC, FILTER, ENV or PRESETS turned) */  /* the CPU line, refreshed 4 times a second */
+static uint32_t show_voices, show_cpu, show_t;  /* the CPU line, refreshed 4 times a second */
 
 static void page_knobs(knob_t k[4])             /* what the four knobs are on this page, and their values now */
 {
@@ -272,6 +308,8 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
         }
         break;
     }
+    case PG_SAVE:                               /* (the projects: no knobs) */
+        break;
     case PG_PRESET:                             /* PRESETS: the sound chosen, and four knobs to bend it */
         k[0].label = "WAVE";
         put(k[0].value, p->engine == ENG_CHIP ? CHIPW_NAME[p->cwave % CHIPW_N] : SUBW_NAME[p->swave % SUBW_N]);
@@ -742,6 +780,7 @@ static void vis_presets(void)                   /* PRESETS: the bank as a list, 
     }
     vis_tracks();
 }
+static void vis_projects(void);
 static void draw_visual(void)
 {
     const anm_patch_t *p = &anm_patch[sel];
@@ -756,6 +795,7 @@ static void draw_visual(void)
         if (page == PG_SEQ || page == PG_SEQ2) { vis_seq(); cv_blit(0, VIS_Y); return; }
         if (page == PG_FX || page == PG_FX2) { vis_fx(); cv_blit(0, VIS_Y); return; }
         if (page == PG_PRESET) { vis_presets(); cv_blit(0, VIS_Y); return; }
+        if (page == PG_SAVE) { vis_projects(); cv_blit(0, VIS_Y); return; }
         q = put(s, "T"); q = put_u(q, sel + 1u); q = put(q, " "); q = put(q, ENG_NAME[p->engine % ENG_N]); q = put(q, " ");
         put(q, PAGE_NAME[page]);
         vis_title(s, page == PG_OSC ? "1/3" : page == PG_MIX ? "2/3" : page == PG_FILTER ? "3/3" : page == PG_AMP ? "1/2" : "2/2", TRACK_COL[sel]);
@@ -783,6 +823,75 @@ static uint32_t white_index(uint32_t k)         /* key 0..26 -> white key 0..15,
     return w;
 }
 
+/* ---- the PROJECTS page's work (the main loop's) */
+static const char *proj_msg;                    /* "LOADED", "SAVED", ...: shows a moment */
+static uint32_t proj_msg_t = 0xFFFF0000u, proj_key = 0xFFu, proj_key_t, proj_key_done;   /* the key held, since, saved */
+static void proj_note(uint32_t i)               /* the page's summary of project i, from proj_io */
+{
+    proj_used |= 1u << i;
+    proj_tempo[i] = proj_io.tempo; proj_root[i] = proj_io.song.root; proj_scale[i] = proj_io.song.scale;
+}
+static void proj_scan(void)                     /* power-on: which projects are there */
+{
+    uint32_t i;
+    for (i = 0; i < NPROJ; i++)
+        if (!blob_load(i, &proj_io, sizeof proj_io) && proj_io.ver == PROJ_VER) proj_note(i);
+}
+static void proj_save(uint32_t i)
+{
+    uint32_t t, f;
+    proj_io.ver = PROJ_VER; proj_io.tempo = set.tempo;
+    proj_io.fx[0] = fxp.drive; proj_io.fx[1] = fxp.size; proj_io.fx[2] = fxp.dtime; proj_io.fx[3] = fxp.dfb;
+    proj_io.song = anm;
+    for (t = 0; t < ANM_TRACKS; t++) {
+        proj_io.patch[t] = anm_patch[t];
+        proj_io.level[t] = vp_level[t]; proj_io.pan[t] = vp_pan[t];
+        for (f = 0; f < FX_N; f++) proj_io.send[t][f] = vp_send[t][f];
+        proj_io.pre_idx[t] = pre_idx[t]; proj_io.pre_mod[t] = pre_mod[t];
+    }
+    if (blob_save(i, &proj_io, sizeof proj_io)) { proj_msg = "NOT SAVED: FLASH"; }
+    else { proj_note(i); proj_cur = i; proj_msg = "SAVED"; }
+    proj_msg_t = fm1_ms;
+}
+static void proj_load(uint32_t i)
+{
+    if (!(proj_used >> i & 1u)) { proj_msg = "EMPTY: HOLD TO SAVE"; proj_msg_t = fm1_ms; return; }
+    if (proj_req) return;                       /* (the last one not taken yet) */
+    if (blob_load(i, &proj_io, sizeof proj_io) || proj_io.ver != PROJ_VER) { proj_msg = "CANNOT READ IT"; proj_msg_t = fm1_ms; return; }
+    set.tempo = proj_io.tempo < 40u || proj_io.tempo > 240u ? 120u : proj_io.tempo; clk_tempo = set.tempo;
+    set.root = proj_io.song.root % 12u; set.scale = proj_io.song.scale % ANM_NSCALE;
+    proj_io.song.root = set.root; proj_io.song.scale = set.scale;
+    dirty = 1; t_change = fm1_ms;
+    proj_req = 1;                               /* the interrupt takes it at its next block */
+    proj_cur = i; proj_msg = "LOADED"; proj_msg_t = fm1_ms;
+}
+static const char *const SCALE_SHORT[ANM_NSCALE] = {"MAJ", "MIN", "DOR", "PN-", "PN+", "CHR"};
+static void vis_projects(void)                  /* SAVE: the 8 projects as the white keys 1..8, two rows of four */
+{
+    uint32_t i;
+    char s[24], *q;
+    vis_title("PROJECTS", proj_cur < NPROJ ? (q = put(s, "P"), put_u(q, proj_cur + 1u), s) : 0, C_ACC);
+    for (i = 0; i < NPROJ; i++) {
+        int32_t x = 10 + (int32_t)(i % 4u) * 56, y = 24 + (int32_t)(i / 4u) * 58, used = proj_used >> i & 1u;
+        uint16_t c = used ? TRACK_COL[i % 4u] : C_OFF;
+        if (i == proj_cur) cv_rect(x - 2, y - 2, 52, 54, C_ACC);
+        cv_rect(x, y, 48, 50, used ? C_SEL : C_GRID);
+        q = put(s, "P"); put_u(q, i + 1u);
+        text_c(x + 24, y + 4, s, c);
+        if (used) {
+            q = put_u(s, proj_tempo[i]); text_c(x + 24, y + 20, s, C_TXT);
+            q = put(s, NOTE_NAME[proj_root[i] % 12u]); q = put(q, " "); put(q, SCALE_SHORT[proj_scale[i] % ANM_NSCALE]);
+            text_c(x + 24, y + 34, s, C_OFF);   /* (A MIN, C# DOR: the cell is narrow) */
+        } else text_c(x + 24, y + 24, "-", C_OFF);
+        if (i == proj_key && !proj_key_done) {  /* held: the bar fills to the save */
+            uint32_t w = (fm1_ms - proj_key_t) * 48u / 1000u;
+            cv_rect(x, y + 47, (int32_t)(w > 48u ? 48u : w), 3, C_ACC);
+        }
+    }
+    if (fm1_ms - proj_msg_t < 1500u && proj_msg) text_c(120, 142, proj_msg, C_ACC);
+    else text_c(120, 142, "TAP A KEY 1-8: LOAD   HOLD: SAVE", C_OFF);
+}
+
 static uint32_t sig_str(uint32_t h, const char *s) { while (*s) h = (h ^ (uint8_t)*s++) * 16777619u; return h; }
 static uint32_t sig_bytes(uint32_t h, const uint8_t *b, uint32_t n) { while (n--) h = (h ^ *b++) * 16777619u; return h; }
 
@@ -799,6 +908,7 @@ static void app_init(void)
     midi_ch = set.ch;
     clk_tempo = set.tempo;
     clock_set_sync(set.sync);
+    proj_scan();                                /* which of the 8 projects are saved */
     lcd_fill(0, 0, 240, 240, C_BG);
 }
 
@@ -831,6 +941,10 @@ static void app_step(void)
                 else if (w < 8u) anm.solo ^= (uint8_t)(1u << (w - 4u));
                 glo_used = 1;
                 held[k] = 0;
+            } else if (page == PG_SAVE) {       /* the projects: a white key 1..8 (tap: load, held: save) */
+                uint32_t w = white_index(k);
+                if (w < NPROJ) { proj_key = w; proj_key_t = fm1_ms; proj_key_done = 0; }
+                held[k] = 0;
             } else if (page == PG_SEQ2) {
                 uint32_t w = white_index(k);
                 if (w < ANM_STEPS) {
@@ -841,7 +955,15 @@ static void app_step(void)
                 held[k] = 0;
             } else { held[k] = (uint8_t)(base + k); key_note(1, held[k], 100); }
         }
+        if (up >> k & 1u && white_index(k) == proj_key) {   /* the project key let go: before the second, a load */
+            if (!proj_key_done && page == PG_SAVE) proj_load(proj_key);
+            proj_key = 0xFFu;
+        }
         if (up >> k & 1u && held[k]) { key_note(0, held[k], 0); held[k] = 0; }
+    }
+    if (proj_key < NPROJ && !proj_key_done && fm1_ms - proj_key_t >= 1000u) {   /* held a second: saved there */
+        proj_key_done = 1;
+        if (page == PG_SAVE) proj_save(proj_key);
     }
 
     /* the buttons: pages (tap again: the next one of the pair), the transport, the octave */
@@ -852,7 +974,10 @@ static void app_step(void)
         page = page == PG_SEQ ? PG_SEQ2 : PG_SEQ;
         edit = 0;
     }
-    if (b & (1u << BTN_SEL)) { page = PG_SCALE; edit = 0; }   /* SEL: the scale and the root */
+    if (b & (1u << BTN_SEL)) { page = PG_SCALE; edit = 0; }
+    if (b & (1u << BTN_SAVE)) {                 /* SAVE: the projects; again: back home */
+        page = page == PG_SAVE ? PG_STEPS : PG_SAVE; edit = 0; proj_key = 0xFFu;
+    }   /* SEL: the scale and the root */
     if (b & (1u << BTN_FX)) { page = page == PG_FX ? PG_FX2 : PG_FX; edit = 0; }   /* FX: the sends; again: the effects */
     if (b & (1u << BTN_EDIT)) { page = page == PG_OSC ? PG_MIX : page == PG_MIX ? PG_FILTER : PG_OSC; edit = 0; }   /* OSC, MIX, FILTER, OSC.. */
     if (b & (1u << BTN_ENV)) { page = page == PG_AMP ? PG_FENV : PG_AMP; edit = 0; }
@@ -907,11 +1032,14 @@ static void app_step(void)
     fm1_led_key(BTN_ENV, page == PG_AMP || page == PG_FENV);
     fm1_led_key(BTN_HOME, page == PG_STEPS);
     fm1_led_key(BTN_GLO, page == PG_GLOBAL || glo_down);
+    fm1_led_key(BTN_SAVE, page == PG_SAVE);
     for (k = 0; k < 27u; k++) {
         uint32_t w = white_index(k), on = 0, glow = 0;
         if (glo_down) {                         /* the mutes (keys 1-4) and the solos (5-8): lit when on */
             if (w < 4u) { on = anm.trk[w].mute; glow = 1; }
             else if (w < 8u) { on = anm.solo >> (w - 4u) & 1u; glow = 1; }
+        } else if (page == PG_SAVE && w < NPROJ) {   /* the projects: the saved ones glow, the current one lit */
+            on = w == proj_cur || w == proj_key; glow = proj_used >> w & 1u;
         } else if (page == PG_SEQ2 && w < ANM_STEPS && w < anm.trk[sel].len) {
             on = clk_run && w == anm_pl[sel].pos;
             glow = anm.trk[sel].step[w].on;
@@ -952,6 +1080,9 @@ static void app_step(void)
           ^ (uint32_t)(glo_down && (glo_used || fm1_ms - glo_t >= 300u)) << 16) * 16777619u;
     st = sig_bytes(st, (const uint8_t *)&anm_patch[sel], sizeof anm_patch[sel]);
     st = sig_bytes(st, pre_idx, ANM_TRACKS); st = sig_bytes(st, pre_mod, ANM_TRACKS);
+    if (page == PG_SAVE)
+        st = (st ^ proj_used ^ proj_cur << 8 ^ (proj_key < NPROJ && !proj_key_done ? (fm1_ms - proj_key_t) / 40u + 1u : 0u) << 12
+              ^ (uint32_t)(fm1_ms - proj_msg_t < 1500u) << 24) * 16777619u;
     if (page == PG_GLOBAL) st = (st ^ set.ch ^ (uint32_t)set.sync << 5) * 16777619u;
     if (page == PG_FX || page == PG_FX2) { st = sig_bytes(st, &vp_send[0][0], sizeof vp_send); st = sig_bytes(st, (const uint8_t *)&fxp, sizeof fxp); }
     if (page == PG_SEQ || page == PG_SEQ2 || page == PG_SCALE) {

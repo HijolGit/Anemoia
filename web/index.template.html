@@ -85,7 +85,7 @@
   <b>Knobs</b>: drag up / down, or the wheel, or click their left / right half (one detent). ·
   <b>Computer keys</b>: A W S E D F T G Y H U J K O L P = C4 → D#5, Z / X = OCT− / OCT+, Space = PLAY,
   Enter = HOME, Tab = EDIT, 1-8 = the first eight white keys, Shift = GLO (hold Shift + 1-8: mute / solo) ·
-  <b>PRESETS</b> (drag or wheel): the sound bank for the selected track. <b>Pages</b>: HOME (the four tracks: KNOB 1 volume, 2 octave, 3 swing, 4 pan; again: a scene, SELECT = SUNSET / CAMPFIRE), SEL (scale, root), SEQ (mode: STEP / TURING; again: the division and step edit), EDIT (OSC: engine and wave / MIX: sub, noise, pulse width / FILTER),
+  <b>SAVE</b>: the 8 projects (a key 1-8 tapped: load, held 1 s: save; kept in this browser). <b>PRESETS</b> (drag or wheel): the sound bank for the selected track. <b>Pages</b>: HOME (the four tracks: KNOB 1 volume, 2 octave, 3 swing, 4 pan; again: a scene, SELECT = SUNSET / CAMPFIRE), SEL (scale, root), SEQ (mode: STEP / TURING; again: the division and step edit), EDIT (OSC: engine and wave / MIX: sub, noise, pulse width / FILTER),
   ENV (amp / filter), FX (the sends / the effects), GLO tapped (GLOBAL), GLO held + white keys 1-4 / 5-8 (mute / solo);
   SELECT = the tempo on the steps page, the menu's panels elsewhere; ALGO = the track.
 </div>
@@ -103,10 +103,36 @@ let ex, mem, fbView, ringView, ringFrames, readPos = 0, keysMask = 0, mouseKey =
 
 function u8(b64) { const s = atob(b64), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
 
+/* the projects and settings live on in this browser (localStorage): written back after each save */
+const STORE_KEY = "anemoia-store-v1";
+let storeGen = 0;
+function storeLoad() {
+  try {
+    const b = localStorage.getItem(STORE_KEY);
+    if (!b) return;
+    const a = u8(b), n = ex.web_store_len();
+    if (a.length === n) new Uint8Array(ex.memory.buffer, ex.web_store(), n).set(a);
+  } catch (e) { /* (no storage here: the projects last as long as the page) */ }
+}
+function storeSave() {
+  const g = ex.web_store_gen();
+  if (g === storeGen) return;
+  storeGen = g;
+  try {
+    const a = new Uint8Array(ex.memory.buffer, ex.web_store(), ex.web_store_len());
+    let s = "";
+    for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192));
+    localStorage.setItem(STORE_KEY, btoa(s));
+  } catch (e) { }
+}
+
 async function boot() {
   const { instance } = await WebAssembly.instantiate(u8(WASM_B64), {});
   ex = instance.exports;
+  storeLoad();
   ex.web_init();
+  storeGen = ex.web_store_gen();
+  setInterval(storeSave, 500);
   ex.web_master(+document.getElementById("master").value);
   ringFrames = ex.web_audio_frames();
   readPos = ex.web_audio_w();

@@ -36,6 +36,7 @@ budget, so it never crackles.
 | EDIT | 1: OSC (KNOB 1 engine SUB / CHIP, KNOB 2 wave); 2: MIX, SUB only (SUB octave, NOISE, PW for PULSE); 3: FILTER (type, cutoff, resonance, envelope) |
 | ENV | 1: the amp's ADSR; 2: the filter's |
 | FX | 1: the selected track's sends (DIST, CHORUS, REVERB, DELAY); 2: the effects (DRIVE, SIZE, the delay's TIME and FEEDBACK) |
+| SAVE | the 8 projects, as SLOOP's: a white key 1-8 tapped loads it (the music goes on in time), held a second saves into it (the sound drops out ~50 ms while the flash sector is erased); SAVE again: home |
 | GLO tapped | GLOBAL: the MIDI channel, SYNC AUTO / INTERNAL |
 | GLO held | mute / solo, as SLOOP: white keys 1-4 mute T1..T4, keys 5-8 solo them |
 | keys | play the selected track (chords too) |

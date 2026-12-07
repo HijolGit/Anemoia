@@ -71,9 +71,14 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 #endif
 #include "gfx.c"
 
-/* storage in memory (lost when the page closes) */
+/* storage in memory; the page keeps the settings and the blobs (the projects) in the browser's localStorage:
+ * web_store() / web_store_len() are them, one block; web_store_gen() counts the saves (the page copies after one) */
 #include "store.h"
-static uint8_t host_set[SECTOR_MAX + 4], host_blob[NBLOB][SECTOR_MAX + 4], host_slot[NSLOT][SLOT_MAX + 4];
+static struct { uint8_t set[SECTOR_MAX + 4], blob[NBLOB][SECTOR_MAX + 4]; } host_st;
+#define host_set host_st.set
+#define host_blob host_st.blob
+static uint8_t host_slot[NSLOT][SLOT_MAX + 4];
+static uint32_t host_gen;
 static int host_load(uint8_t *a, uint32_t max, void *p, uint32_t n)
 {
     if (!a[0] || n > max || (uint32_t)(a[1] | a[2] << 8 | a[3] << 16) != n) return -1;
@@ -85,6 +90,7 @@ static int host_save(uint8_t *a, uint32_t max, const void *p, uint32_t n)
     if (n > max) return -1;
     a[0] = 1; a[1] = (uint8_t)n; a[2] = (uint8_t)(n >> 8); a[3] = (uint8_t)(n >> 16);
     memcpy(a + 4, p, n);
+    host_gen++;
     return 0;
 }
 static int settings_load(void *p, uint32_t n) { return host_load(host_set, SECTOR_MAX, p, n); }
@@ -138,6 +144,9 @@ static void platform_poll(void)                 /* one call = one millisecond */
 
 /* ---- what the page calls */
 EXPORT(web_init) void web_init(void) { app_init(); }
+EXPORT(web_store) uint8_t *web_store(void) { return (uint8_t *)&host_st; }
+EXPORT(web_store_len) uint32_t web_store_len(void) { return sizeof host_st; }
+EXPORT(web_store_gen) uint32_t web_store_gen(void) { return host_gen; }
 static uint32_t web_held, web_tap;              /* keys held; keys pressed since the app last looked (a quick tap
                                                  * between two passes still counts: down for one pass) */
 EXPORT(web_run) void web_run(uint32_t ms)
