@@ -31,7 +31,10 @@
 #define ANM_TURING_MAX 16u                      /* TURING: a register of at most 16 bits */
 #define ANM_PPQN 24u
 
-enum { ANM_MODE_STEP, ANM_MODE_TURING, ANM_MODE_CHORD, ANM_MODE_ATLAS, ANM_NMODE };   /* (ARP, EUCLID, MARKOV, ANSWER to come) */
+enum { ANM_MODE_STEP, ANM_MODE_TURING, ANM_MODE_CHORD, ANM_MODE_ATLAS, ANM_MODE_MARKOV, ANM_MODE_ANSWER, ANM_NMODE };   /* (EUCLID to come) */
+#define ANM_BAR 96u                             /* ticks a bar (4 quarters of 24) */
+static const uint8_t ANM_EVERY_BARS[6] = {0, 1, 2, 4, 8, 16};   /* EVOLVE's EVERY: OFF, 1 .. 16 bars */
+#define ANM_ANS_MAX 16u                         /* ANSWER: the notes of a phrase, at most */
 
 /* the drums (a track whose sound is the DRUM engine): a scale degree is one of the 16 sounds, as the white keys from F3
  * lay them out (SLOOP's): KICK, KICK 2, SNARE, CLAP, HAT, OPEN HAT, PEDAL, RIM, SNARE 2, LOW TOM, HI TOM, CRASH, RIDE,
@@ -94,6 +97,13 @@ typedef struct {
     uint8_t ax, ay, adens;                      /* ATLAS: the point on the map (0..127 each), the density */
     uint8_t arand;                              /* ATLAS: RANDOM, 0..127: how far each step's intensity is pushed about,
                                                  * anew each time round (0: the map as it is) */
+    uint8_t mleap, mdens, mspan;                /* MARKOV: how far a step may leap (0..127), how many play, 1..3 octaves */
+    uint8_t eevery, eamount, egrav;             /* EVOLVE (ARP 2/3): every OFF/1/2/4/8/16 bars (an index), how much
+                                                 * changes, how often it goes back to what it was (0..127) */
+    uint8_t alisten, avary, afade;              /* ANSWER: whom it listens to (0 the keys, 1..4 T1..T4), how much each
+                                                 * answer strays (0..127), how many answers to a phrase of the keys */
+    uint8_t arp, arprate, arpoct, arplatch, prevmode;   /* ARP (ARP 1/3): ANM_ARP_..., a DIV index, 1..3 octaves, latch;
+                                                 * prevmode: the mode ANSWER was switched on from (ARP 3/3) */
     uint8_t drum;                               /* 1: the track's sound is the DRUM engine (kept so by the firmware) */
 } anm_track_t;
 
@@ -115,12 +125,28 @@ typedef struct {
     uint32_t gate_left;                         /* ticks until the held notes end, 0 = none held */
     uint8_t held[ANM_CHORD_MAX], nheld;         /* the notes held (one, or a chord's) */
     uint8_t chord;                              /* CHORD: which chord of the progression sounds (the screen shows it) */
+    uint32_t mk_sig;                            /* MARKOV: the knobs its phrase (gen_on, gen_deg) was walked with */
+    /* EVOLVE: where it goes back to (GRAVITY): the track as last set by hand (taken at the first change after an edit) */
+    uint8_t evo_dirty, home_x, home_y;
+    uint16_t home_reg;
+    anm_step_t home[ANM_STEPS];
+    /* ANSWER: the phrase it answers (ticks from its start, scale degrees, velocities), its length, where it began, the
+     * round; the keys' phrase rounds left (0: it answers the track it listens to, bar after bar) */
+    uint16_t ans_pos[ANM_ANS_MAX];
+    int8_t ans_deg[ANM_ANS_MAX];
+    uint8_t ans_vel[ANM_ANS_MAX], ans_n, ans_round, ans_keys;
+    uint32_t ans_len, ans_start;
+    /* what this track played in the bar going on, for the tracks that listen to it (ticks into the bar, degrees) */
+    uint8_t cap_pos[ANM_ANS_MAX], cap_vel[ANM_ANS_MAX], cap_n;
+    int8_t cap_deg[ANM_ANS_MAX];
     uint8_t skip;                               /* REC: step skip-1 was just played by hand: not again this time round */
 } anm_play_t;
 
 static anm_song_t anm;
 static anm_play_t anm_pl[ANM_TRACKS];
-static const char *const ANM_MODE_NAME[ANM_NMODE] = {"STEP", "TURING", "CHORDS", "ATLAS"};
+static const char *const ANM_MODE_NAME[ANM_NMODE] = {"STEP", "TURING", "CHORDS", "ATLAS", "MARKOV", "ANSWER"};
+/* ANSWER, a phrase from the keys: the main loop builds it (ms), the interrupt takes it at its next bar */
+static struct { volatile uint8_t ready; uint8_t t, n; uint16_t pos[ANM_ANS_MAX]; int8_t deg[ANM_ANS_MAX]; uint8_t vel[ANM_ANS_MAX]; uint32_t len; } anm_seed;
 static const char ANM_ATLAS_MAP[9][ANM_AT_NPART][17] = {   /* [y * 3 + x]: x from straight to broken, y from sparse to busy */
     {"9000000090000000", "0000000000000000", "0090009000900090"},   /* (0,0) a pulse */
     {"9000000030500000", "0000000090000000", "7050705070507050"},   /* (1,0) half time */
@@ -359,9 +385,156 @@ static int anm_turing(uint32_t t, uint32_t len, int32_t *deg, uint32_t *vel)
     return g < (uint32_t)k->density * 2u + 2u;
 }
 
+/* MARKOV: a random walk over the scale, walked once from the track's seed (its register) into gen_on / gen_deg: the
+ * phrase loops until a knob moves (or EVOLVE changes it). LEAP 0: a step at most to a neighbour; 127: anywhere in
+ * SPAN; DENS: how many steps play */
+static void anm_markov_walk(uint32_t t, uint32_t from)
+{
+    anm_track_t *k = &anm.trk[t];
+    uint32_t len = anm_len(t), n = ANM_SCALE_N[anm.scale < ANM_NSCALE ? anm.scale : 0u], top, i;
+    int32_t d = from ? anm_pl[t].gen_deg[from - 1u] : 0;
+    top = n * (k->mspan ? (k->mspan > 3u ? 3u : k->mspan) : 1u);
+    if (!from) anm_pl[t].rng = 0x51ED270Bu ^ (uint32_t)k->reg * 2654435761u ^ t;   /* (the same seed, the same walk) */
+    for (i = from; i < len; i++) {
+        uint32_t r = anm_dice(t);
+        if ((r & 127u) < k->mleap) d = (int32_t)(anm_dice(t) % (top + 1u));   /* a leap */
+        else d += (int32_t)((r >> 7) % 3u) - 1;   /* a neighbour, or stay */
+        if (d < 0) d = 1;
+        if (d > (int32_t)top) d = (int32_t)top - 1;
+        anm_pl[t].gen_deg[i] = (int8_t)d;
+        anm_pl[t].gen_on[i] = (uint8_t)((anm_dice(t) & 127u) < (uint32_t)k->mdens);
+    }
+}
+
+/* a note this track starts at tick: kept for the tracks that listen to it (ANSWER) */
+static void anm_hear(uint32_t t, uint32_t tick, int32_t deg, uint32_t vel)
+{
+    anm_play_t *p = &anm_pl[t];
+    if (p->cap_n < ANM_ANS_MAX) {
+        p->cap_pos[p->cap_n] = (uint8_t)(tick % ANM_BAR); p->cap_deg[p->cap_n] = (int8_t)deg; p->cap_vel[p->cap_n] = (uint8_t)vel;
+        p->cap_n++;
+    }
+}
+
+/* ANSWER, at a bar line: a phrase of the keys waiting starts; else, listening to a track, the bar it just played */
+static void anm_answer_bar(uint32_t t, uint32_t tick)
+{
+    anm_track_t *k = &anm.trk[t];
+    anm_play_t *p = &anm_pl[t];
+    uint32_t i;
+    if (anm_seed.ready && anm_seed.t == t) {    /* the keys' phrase: answered AFADE times, each further, softer */
+        for (i = 0; i < anm_seed.n; i++) { p->ans_pos[i] = anm_seed.pos[i]; p->ans_deg[i] = anm_seed.deg[i]; p->ans_vel[i] = anm_seed.vel[i]; }
+        p->ans_n = anm_seed.n; p->ans_len = anm_seed.len; p->ans_start = tick; p->ans_round = 0;
+        p->ans_keys = (uint8_t)(k->afade ? k->afade : 1u);
+        anm_seed.ready = 0;
+        return;
+    }
+    if (p->ans_keys) return;                    /* (still answering the keys) */
+    if (k->alisten >= 1u && k->alisten <= ANM_TRACKS && k->alisten - 1u != t) {   /* the bar the track just played */
+        const anm_play_t *src = &anm_pl[k->alisten - 1u];
+        for (i = 0; i < src->cap_n; i++) { p->ans_pos[i] = src->cap_pos[i]; p->ans_deg[i] = src->cap_deg[i]; p->ans_vel[i] = src->cap_vel[i]; }
+        p->ans_n = src->cap_n; p->ans_len = ANM_BAR; p->ans_start = tick; p->ans_round = 1;
+    } else p->ans_n = 0;
+}
+
+/* ANSWER, one tick: the phrase's notes due now, each perhaps strayed (a degree or two, an octave, left out) */
+static void anm_answer_tick(uint32_t t, uint32_t tick)
+{
+    anm_track_t *k = &anm.trk[t];
+    anm_play_t *p = &anm_pl[t];
+    uint32_t len = anm_len(t), div = k->div ? k->div : 6u, rel, i, nh = 0;
+    if (tick % div == 0u) { p->pos = tick / div % len; p->gen_on[p->pos] = 0; }
+    if (!p->ans_n || !p->ans_len) return;
+    rel = tick - p->ans_start;
+    if (rel && rel % p->ans_len == 0u && p->ans_keys) {   /* a round of the keys' answers ends */
+        if (++p->ans_round >= p->ans_keys) { p->ans_n = 0; p->ans_keys = 0; return; }
+    }
+    rel %= p->ans_len;
+    if (k->mute || (anm.solo && !(anm.solo >> t & 1u))) return;
+    for (i = 0; i < p->ans_n && nh < ANM_CHORD_MAX; i++) {
+        uint32_t vel, stray = (uint32_t)k->avary * (1u + p->ans_round) / 2u, r;
+        int32_t d;
+        if (p->ans_pos[i] != rel) continue;
+        if (!nh) anm_release(t);
+        d = p->ans_deg[i];
+        r = anm_dice(t);
+        if ((r & 255u) < stray) {               /* strays: */
+            uint32_t w = r >> 8 & 7u;
+            if (w == 0u) continue;              /* left out */
+            d += w < 4u ? (int32_t)(w & 1u ? 1 : -1) : w < 6u ? (int32_t)(w & 1u ? 2 : -2) : (w & 1u ? 7 : -7);
+        }
+        vel = p->ans_vel[i] ? p->ans_vel[i] : 90u;
+        if (p->ans_keys) vel = vel * (uint32_t)(p->ans_keys - p->ans_round) / p->ans_keys;   /* (softer each time) */
+        else vel = vel * 7u / 8u;
+        if (vel < 8u) vel = 8u;
+        p->held[nh] = (uint8_t)anm_note(t, d);
+        if (nh && p->held[nh] == p->held[nh - 1u]) continue;
+        ANM_NOTE_ON(t, p->held[nh], vel);
+        nh++;
+        p->gen_on[p->pos] = 1; p->gen_deg[p->pos] = (int8_t)d;
+    }
+    if (nh) { p->nheld = (uint8_t)nh; p->gate_left = div; }
+}
+
+/* EVOLVE, at its bar: AMOUNT of the track changes a little; GRAVITY of it goes back to what it was */
+static void anm_evolve(uint32_t t)
+{
+    anm_track_t *k = &anm.trk[t];
+    anm_play_t *p = &anm_pl[t];
+    uint32_t len = anm_len(t), amt = (uint32_t)k->eamount * 2u, grav = k->egrav, i;
+    if (p->evo_dirty || (!p->home_reg && !p->home_x)) {   /* (the first change since an edit: that is home) */
+        for (i = 0; i < ANM_STEPS; i++) p->home[i] = k->step[i];
+        p->home_reg = k->reg ? k->reg : 1u; p->home_x = k->ax ? k->ax : 1u; p->home_y = k->ay;
+        p->evo_dirty = 0;
+    }
+    switch (k->mode) {
+    case ANM_MODE_TURING: case ANM_MODE_CHORD:  /* the register (TURING; CHORDS' WALK): a few bits flip */
+        if ((anm_dice(t) & 127u) < grav) { k->reg = p->home_reg; break; }
+        for (i = 0; i < 16u; i++) if ((anm_dice(t) & 511u) < amt) k->reg ^= (uint16_t)(1u << i);
+        break;
+    case ANM_MODE_ATLAS: {                      /* the point wanders on the map */
+        int32_t dx = (int32_t)(anm_dice(t) % (amt / 8u + 1u)) - (int32_t)(amt / 16u);
+        int32_t dy = (int32_t)(anm_dice(t) % (amt / 8u + 1u)) - (int32_t)(amt / 16u);
+        int32_t x = k->ax + dx, y = k->ay + dy;
+        x += ((int32_t)p->home_x - x) * (int32_t)grav / 127; y += ((int32_t)p->home_y - y) * (int32_t)grav / 127;
+        k->ax = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x); k->ay = (uint8_t)(y < 0 ? 0 : y > 127 ? 127 : y);
+        break;
+    }
+    case ANM_MODE_MARKOV:                       /* a stretch walked anew; or, falling back, the whole walk as it was */
+        if ((anm_dice(t) & 127u) < grav) { anm_markov_walk(t, 0); break; }
+        for (i = 1; i < len; i++) if ((anm_dice(t) & 255u) < amt / 2u) { anm_markov_walk(t, i); break; }
+        break;
+    case ANM_MODE_STEP:                         /* steps move a degree or two, a few come and go */
+        for (i = 0; i < len; i++) {
+            anm_step_t *s = &k->step[i];
+            uint32_t r = anm_dice(t);
+            if ((r & 255u) >= amt) continue;
+            if ((r >> 8 & 127u) < grav) { *s = p->home[i]; continue; }
+            if (s->on) {
+                uint32_t w = r >> 15 & 7u;
+                if (w == 0u) s->on = 0;
+                else s->deg = (int8_t)(s->deg + (w < 4u ? (w & 1u ? 1 : -1) : w < 6u ? (w & 1u ? 2 : -2) : 0));
+            } else if ((r >> 15 & 7u) == 0u) {
+                s->on = 1; s->deg = i ? k->step[i - 1u].deg : 0; if (!s->vel) s->vel = 90; if (!s->gate) s->gate = 4;
+            }
+        }
+        break;
+    default: break;
+    }
+}
+
 static void anm_tick(uint32_t tick)
 {
     uint32_t t;
+    if (tick % ANM_BAR == 0u) {                 /* a bar line: EVOLVE, the answers' new bar; the bar heard is forgotten */
+        for (t = 0; t < ANM_TRACKS; t++) {
+            anm_track_t *k = &anm.trk[t];
+            uint32_t ev = ANM_EVERY_BARS[k->eevery % 6u];
+            if (ev && tick && (tick / ANM_BAR) % ev == 0u && k->eamount) anm_evolve(t);
+            if (k->mode == ANM_MODE_ANSWER) anm_answer_bar(t, tick);
+        }
+        for (t = 0; t < ANM_TRACKS; t++) anm_pl[t].cap_n = 0;
+    }
     for (t = 0; t < ANM_TRACKS; t++) {
         anm_track_t *k = &anm.trk[t];
         uint32_t div = k->div ? k->div : 6u, len = anm_len(t);
@@ -369,13 +542,19 @@ static void anm_tick(uint32_t tick)
         else if (anm_pl[t].gate_left) anm_pl[t].gate_left--;
         if (k->mode == ANM_MODE_CHORD) { anm_chord_tick(t, tick); continue; }
         if (k->mode == ANM_MODE_ATLAS) { if (tick % div == 0u) anm_atlas_step(t, tick / div); continue; }
+        if (k->mode == ANM_MODE_ANSWER) { anm_answer_tick(t, tick); continue; }
         if (tick % div)
             continue;
         anm_pl[t].pos = tick / div % len;
         {
             uint32_t pos = anm_pl[t].pos, vel, gate, on;
             int32_t deg;
-            if (k->mode == ANM_MODE_TURING) {
+            if (k->mode == ANM_MODE_MARKOV) {
+                uint32_t sig = (uint32_t)k->mleap | (uint32_t)k->mdens << 7 | (uint32_t)k->mspan << 14 | len << 16 | anm.scale << 24;
+                if (anm_pl[t].mk_sig != sig) { anm_pl[t].mk_sig = sig; anm_markov_walk(t, 0); }
+                on = anm_pl[t].gen_on[pos]; deg = anm_pl[t].gen_deg[pos]; vel = 80u + (anm_pl[t].gen_deg[pos] & 3u) * 10u;
+                gate = div / 2u ? div / 2u : 1u;
+            } else if (k->mode == ANM_MODE_TURING) {
                 on = (uint32_t)anm_turing(t, len, &deg, &vel);
                 gate = div / 2u ? div / 2u : 1u;
                 anm_pl[t].gen_on[pos] = (uint8_t)on; anm_pl[t].gen_deg[pos] = (int8_t)deg;
@@ -388,6 +567,7 @@ static void anm_tick(uint32_t tick)
                 continue;
             anm_release(t);                     /* (a mono track: the step before ends here at the latest) */
             anm_pl[t].held[0] = (uint8_t)anm_note(t, deg); anm_pl[t].nheld = 1;
+            anm_hear(t, tick, deg, vel);
             if (pos & 1u && anm.swing) {        /* the swing: the second step of each pair, late by a part of a step */
                 uint32_t q8 = (uint32_t)anm.swing * div * 128u / 127u;   /* (ticks, Q8: at most half a step) */
                 anm_pl[t].gate_left = gate + ((q8 + 255u) >> 8);   /* (it ends as late as it starts) */
@@ -426,6 +606,10 @@ static void anm_init(void)
         k->change = 20; k->range = 50; k->density = 90; k->reg = (uint16_t)(0xB5A3u >> t);
         k->prog = ANM_PROG_POP; k->bars = 1; k->hit = ANM_HIT_HOLD;
         k->ax = 64; k->ay = 64; k->adens = 70; k->arand = 0; k->drum = 0;
+        k->mleap = 30; k->mdens = 90; k->mspan = 1; k->eevery = 0; k->eamount = 40; k->egrav = 30;
+        k->alisten = 0; k->avary = 30; k->afade = 4; k->arp = 0; k->arprate = 3; k->arpoct = 1; k->arplatch = 0;
+        k->prevmode = ANM_MODE_STEP;
+        anm_pl[t].evo_dirty = 1; anm_pl[t].ans_n = 0; anm_pl[t].ans_keys = 0; anm_pl[t].cap_n = 0; anm_pl[t].mk_sig = 0;
         for (i = 0; i < ANM_STEPS; i++) k->step[i].on = 0;
         anm_pl[t].pos = 0; anm_pl[t].gate_left = 0;
     }

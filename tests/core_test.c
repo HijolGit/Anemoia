@@ -151,6 +151,72 @@ int main(int argc, char **argv)
         CHECK(anm_drum_lane(53) == 0 && anm_drum_lane(54) == 0 && anm_drum_lane(79) == 15 && anm_drum_lane(60) == 4 && anm_drum_lane(36) == 0 && anm_drum_lane(38) == 2,
               "the drum keys: F3 %u, F#3 %u, G5 %u, C4 %u, GM 36 %u, 38 %u", anm_drum_lane(53), anm_drum_lane(54), anm_drum_lane(79), anm_drum_lane(60), anm_drum_lane(36), anm_drum_lane(38));
     }
-    printf("core: %u events over %u bars, hash %08x; TURING locks, drifts, thins; CHORD's progressions; ATLAS's map%s\n", ANM_EVENTS, bars, ANM_HASH, errors ? "" : "  ok");
+    {                                           /* MARKOV: its walk loops; DENS 0 plays nothing; a leap stays in SPAN */
+        uint8_t d1[16], d2[16];
+        uint32_t i, same = 1, played = 0, inspan = 1;
+        anm_init();
+        for (t = 0; t < 4; t++) anm.trk[t].mute = t != 1;
+        anm.trk[1].mode = ANM_MODE_MARKOV; anm.trk[1].mleap = 127; anm.trk[1].mdens = 127; anm.trk[1].mspan = 2;
+        for (now_tick = 0; now_tick < 2u * 96u; now_tick++) {
+            anm_tick(now_tick);
+            if (now_tick % 6u == 0u) {
+                uint32_t st = now_tick / 6u;
+                if (st < 16u) d1[st] = (uint8_t)anm_pl[1].gen_deg[st]; else d2[st - 16u] = (uint8_t)anm_pl[1].gen_deg[st - 16u];
+                played += anm_pl[1].gen_on[st % 16u];
+                inspan &= anm_pl[1].gen_deg[st % 16u] >= 0 && anm_pl[1].gen_deg[st % 16u] <= 14;
+            }
+        }
+        for (i = 0; i < 16; i++) same &= d1[i] == d2[i];
+        CHECK(same, "MARKOV: the walk does not loop");
+        CHECK(played == 32, "MARKOV DENS 127: %u of 32 steps", played);
+        CHECK(inspan, "MARKOV SPAN 2: a degree out of 0..14");
+        anm_stop();
+        anm.trk[1].mdens = 0;
+        for (now_tick = 0, played = ev_n; now_tick < 96u; now_tick++) anm_tick(now_tick);
+        anm_stop();
+        CHECK(ev_n == played, "MARKOV DENS 0: %u events", ev_n - played);
+    }
+    {                                           /* ANSWER: T2 listening to T1 plays T1's bar one bar later (in its own
+                                                   register); a phrase of the keys answered FADE times, then silence */
+        uint32_t i, heard = 0, ans = 0, first = 999, b;
+        anm_init();
+        for (t = 0; t < 4; t++) anm.trk[t].mute = t > 1;
+        anm.trk[1].mode = ANM_MODE_ANSWER; anm.trk[1].alisten = 1; anm.trk[1].avary = 0;
+        for (now_tick = 0; now_tick < 3u * 96u; now_tick++) {
+            uint32_t before = ev_n;
+            anm_tick(now_tick);
+            if (now_tick < 96u) heard = anm_pl[0].cap_n;
+            if (anm_pl[1].ans_n && ev_n != before && anm_pl[1].nheld && now_tick >= 96u && first == 999) first = now_tick;
+        }
+        anm_stop();
+        CHECK(heard == 6, "ANSWER: T1's first bar heard as %u notes, want 6", heard);
+        CHECK(first == 96u, "ANSWER: T2's first answer at tick %u, want 96 (the bar after)", first);
+        anm_init();
+        for (t = 0; t < 4; t++) anm.trk[t].mute = t != 1;
+        anm.trk[1].mode = ANM_MODE_ANSWER; anm.trk[1].alisten = 0; anm.trk[1].avary = 0; anm.trk[1].afade = 3;
+        anm_seed.t = 1; anm_seed.n = 3; anm_seed.len = 96;
+        for (i = 0; i < 3; i++) { anm_seed.pos[i] = (uint16_t)(i * 24u); anm_seed.deg[i] = (int8_t)(i * 2); anm_seed.vel[i] = 100; }
+        anm_seed.ready = 1;
+        for (now_tick = 0, b = ev_n; now_tick < 6u * 96u; now_tick++) anm_tick(now_tick);
+        anm_stop();
+        ans = (ev_n - b) / 2u;                  /* (on and off) */
+        CHECK(ans == 9, "ANSWER, the keys' phrase of 3 notes, FADE 3: %u notes, want 9", ans);
+    }
+    {                                           /* EVOLVE: AMOUNT changes the steps; GRAVITY all the way brings them back */
+        uint32_t i, diff = 0, back = 1;
+        anm_init();
+        for (t = 0; t < 4; t++) anm.trk[t].mute = 1;
+        anm.trk[1].eevery = 1; anm.trk[1].eamount = 127; anm.trk[1].egrav = 0;
+        for (now_tick = 0; now_tick < 4u * 96u + 1u; now_tick++) anm_tick(now_tick);
+        for (i = 0; i < 16; i++) diff += anm.trk[1].step[i].on != anm_pl[1].home[i].on || anm.trk[1].step[i].deg != anm_pl[1].home[i].deg;
+        CHECK(diff > 2, "EVOLVE AMOUNT 127: only %u steps changed in 4 bars", diff);
+        anm.trk[1].egrav = 127;
+        for (; now_tick < 12u * 96u + 1u; now_tick++) anm_tick(now_tick);
+        for (i = 0; i < 16; i++) back &= anm.trk[1].step[i].on == anm_pl[1].home[i].on && (!anm.trk[1].step[i].on || anm.trk[1].step[i].deg == anm_pl[1].home[i].deg);
+        CHECK(back, "EVOLVE GRAVITY 127: the steps did not come back");
+        anm_stop();
+        for (t = 0; t < 4; t++) for (n = 0; n < 128; n++) CHECK(!held[t][n], "MARKOV / ANSWER / EVOLVE: track %u note %u still held", t, n);
+    }
+    printf("core: %u events over %u bars, hash %08x; TURING locks, drifts, thins; CHORD's progressions; ATLAS's map; MARKOV, ANSWER, EVOLVE%s\n", ANM_EVENTS, bars, ANM_HASH, errors ? "" : "  ok");
     return errors ? 1 : 0;
 }
