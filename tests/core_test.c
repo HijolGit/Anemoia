@@ -22,8 +22,8 @@ static void ev(uint32_t on, uint32_t t, uint32_t note, uint32_t vel)
 #define ANM_NOTE_OFF(t, note) ev(0, (t), (note), 0)
 #include "anm_core.h"
 
-#define ANM_EVENTS 230u                         /* 4 bars + 1 bar of the demo */
-#define ANM_HASH 0x04b35a5cu
+#define ANM_EVENTS 340u                         /* 4 bars + 1 bar of the demo */
+#define ANM_HASH 0x3ce62085u
 #define CHECK(c, ...) do { if (!(c)) { printf("FAIL " __VA_ARGS__); printf("\n"); errors++; } } while (0)
 
 int main(int argc, char **argv)
@@ -103,6 +103,38 @@ int main(int argc, char **argv)
             }
         for (t = 0; t < 4; t++) for (n = 0; n < 128; n++) CHECK(!held[t][n], "CHORD: track %u note %u still held", t, n);
     }
-    printf("core: %u events over %u bars, hash %08x; TURING locks, drifts, thins; CHORD's progressions%s\n", ANM_EVENTS, bars, ANM_HASH, errors ? "" : "  ok");
+    {                                           /* ATLAS: on HOUSE (x 0, y the middle) the kick on every beat, the snare
+                                                   on 2 and 4; DENS 0: nothing; every point and density ends its notes */
+        uint32_t kicks = 0, snares = 0, x, y, d, total = 0;
+        anm_init();
+        for (t = 0; t < 4; t++) anm.trk[t].mute = t != 2;
+        anm.trk[2].ax = 0; anm.trk[2].ay = 64; anm.trk[2].adens = 100;
+        for (now_tick = 0; now_tick < 96u; now_tick++) {
+            uint32_t before = ev_n;
+            anm_tick(now_tick);
+            if (ev_n != before && now_tick % 6u == 0u) {
+                uint32_t v;
+                for (v = 0; v < anm_pl[2].nheld; v++) {
+                    kicks += anm_pl[2].held[v] == ANM_DRUM_NOTE[ANM_DR_KICK];
+                    snares += anm_pl[2].held[v] == ANM_DRUM_NOTE[ANM_DR_SNARE];
+                }
+            }
+        }
+        anm_stop();
+        CHECK(kicks == 4 && snares == 2, "ATLAS HOUSE: %u kicks, %u snares a bar, want 4 and 2", kicks, snares);
+        anm.trk[2].adens = 0;
+        for (now_tick = 0, total = ev_n; now_tick < 96u; now_tick++) anm_tick(now_tick);
+        anm_stop();
+        CHECK(ev_n == total, "ATLAS DENS 0: %u events", ev_n - total);
+        for (x = 0; x <= 127; x += 21) for (y = 0; y <= 127; y += 21) for (d = 0; d <= 127; d += 42) {
+            anm.trk[2].ax = (uint8_t)x; anm.trk[2].ay = (uint8_t)y; anm.trk[2].adens = (uint8_t)d;
+            for (now_tick = 0; now_tick < 96u; now_tick++) anm_tick(now_tick);
+            anm_stop();
+        }
+        for (t = 0; t < 4; t++) for (n = 0; n < 128; n++) CHECK(!held[t][n], "ATLAS: track %u note %u still held", t, n);
+        CHECK(anm_drum_lane(53) == 0 && anm_drum_lane(54) == 0 && anm_drum_lane(79) == 15 && anm_drum_lane(60) == 4 && anm_drum_lane(36) == 0 && anm_drum_lane(38) == 2,
+              "the drum keys: F3 %u, F#3 %u, G5 %u, C4 %u, GM 36 %u, 38 %u", anm_drum_lane(53), anm_drum_lane(54), anm_drum_lane(79), anm_drum_lane(60), anm_drum_lane(36), anm_drum_lane(38));
+    }
+    printf("core: %u events over %u bars, hash %08x; TURING locks, drifts, thins; CHORD's progressions; ATLAS's map%s\n", ANM_EVENTS, bars, ANM_HASH, errors ? "" : "  ok");
     return errors ? 1 : 0;
 }

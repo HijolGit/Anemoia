@@ -20,11 +20,12 @@
 #pragma once
 #include <stdint.h>
 #include "anm_tables.h"
+#include "anm_drums.h"                         /* the DRUM engine (SLOOP's drum sounds) */
 
 #define ANM_NV 8u                               /* the pool: voices for all tracks together */
 #define VP_CHUNK 16u
 
-enum { ENG_SUB, ENG_CHIP, ENG_N };
+enum { ENG_SUB, ENG_CHIP, ENG_DRUM, ENG_N };
 enum { SUBW_SINE, SUBW_TRI, SUBW_SQUARE, SUBW_SAW, SUBW_PULSE, SUBW_N };   /* SUB's oscillator */
 enum { CHIPW_1B, CHIPW_2B, CHIPW_4B, CHIPW_8B, CHIPW_N };   /* CHIP's: a triangle at 1, 2, 4 or 8 bits (1 bit: a square) */
 enum { FLT_LP, FLT_BP, FLT_HP, FLT_N };
@@ -38,13 +39,14 @@ typedef struct {                                /* a track's sound; every field 
                                                  * envelope opens it */
     uint8_t a, d, s, r;                         /* the amp envelope: times (index: 1 ms .. 8 s), the sustain level */
     uint8_t fa, fd, fs, fr;                     /* the filter's envelope, the same way */
+    uint8_t kit;                                /* DRUM: the kit (808, 909, ACOUSTIC, LOFI, GAMEBOY) */
 } anm_patch_t;
 
 static anm_patch_t anm_patch[ANM_TRACKS] = {
-    /* T1 an acid-ish bass, T2 a pulse lead, T3 chip ticks (1 bit, high), T4 a chip triangle (4 bit, the NES's) */
+    /* T1 an acid-ish bass, T2 a pulse lead, T3 the drums (the 808), T4 a chip triangle (4 bit, the NES's) */
     {ENG_SUB, SUBW_SAW, CHIPW_4B, 40, 70, 0, FLT_LP, 30, 95, 85, 0, 50, 70, 30, 0, 40, 0, 30},
     {ENG_SUB, SUBW_PULSE, CHIPW_4B, 40, 0, 0, FLT_LP, 62, 40, 45, 4, 60, 80, 45, 2, 55, 20, 45},
-    {ENG_CHIP, SUBW_SAW, CHIPW_1B, 40, 0, 0, FLT_HP, 90, 20, 0, 0, 30, 0, 20, 0, 30, 0, 20},
+    {ENG_DRUM, SUBW_SAW, CHIPW_1B, 40, 0, 0, FLT_HP, 90, 20, 0, 0, 30, 0, 20, 0, 30, 0, 20, 0},   /* (the 808) */
     {ENG_CHIP, SUBW_SAW, CHIPW_4B, 40, 0, 0, FLT_LP, 127, 0, 0, 2, 70, 90, 50, 0, 40, 0, 40},
 };
 
@@ -53,9 +55,11 @@ typedef struct {
     int32_t amp, peak, fenv;                    /* Q15 */
     int32_t ic1, ic2;                           /* the filter's state */
     uint8_t track, note, gate, stage, fstage;   /* stages: 0 attack, 1 decay / sustain (release: !gate) */
+    uint8_t drum;                               /* 1: a drum hit (vp_ds[v]): it plays to its end, the keys let go or not */
 } anm_voice_t;
 
 static anm_voice_t vp[ANM_NV];
+static dsv_t vp_ds[ANM_NV];                     /* the drum hits' state, voice by voice */
 static uint32_t vp_ages;
 static uint8_t vp_poly[ANM_TRACKS];             /* the sequencer: 1 the track plays chords (CHORD), 0 mono; the keyboard
                                                  * always plays chords */
@@ -71,7 +75,16 @@ static const uint32_t VP_INC_C9[12] = {         /* MIDI 120..131; lower octaves 
 
 static void vp_note_on(uint32_t t, uint32_t note, uint32_t vel, uint32_t poly)   /* poly 0: the track's own voice */
 {
-    uint32_t v, pick = 0, best = 0xFFFFFFFFu;
+    uint32_t v, pick = 0, best = 0xFFFFFFFFu, drum = anm_patch[t % ANM_TRACKS].engine == ENG_DRUM, lane = 0;
+    if (drum) {                                 /* a drum: its sound again takes its own voice (a hat cuts the last
+                                                 * hat); a closed or pedal hat cuts the open one */
+        lane = anm_drum_lane(note);
+        note = ANM_DRUM_NOTE[lane];
+        poly = 1;
+        if (lane == ANM_DR_HAT || lane == 6u)
+            for (v = 0; v < ANM_NV; v++)
+                if (vp[v].drum && vp[v].track == t && vp[v].note == ANM_DRUM_NOTE[ANM_DR_OHAT]) vp[v].amp = 0;
+    }
     for (v = 0; v < ANM_NV; v++) {
         uint32_t score;
         if (vp[v].track == t && (vp[v].note == note || !poly) && (vp[v].gate || vp[v].amp))
@@ -94,6 +107,11 @@ static void vp_note_on(uint32_t t, uint32_t note, uint32_t vel, uint32_t poly)  
     vp[pick].age = ++vp_ages;
     if (!vp[pick].lfsr) vp[pick].lfsr = 0xACE1u + pick * 7919u;
     vp[pick].gate = 1;
+    vp[pick].drum = (uint8_t)drum;
+    if (drum) {                                 /* a hit: no gate to hold (as "releasing": the oldest goes first) */
+        ds_on(&vp_ds[pick], anm_patch[t % ANM_TRACKS].kit, lane, vel ? vel : 1u, vp_ages * 2654435761u);
+        vp[pick].gate = 0; vp[pick].amp = 1;
+    }
 }
 
 static void vp_note_off(uint32_t t, uint32_t note)
@@ -263,6 +281,10 @@ static void vp_render(int32_t *out, uint32_t n)
         active++;
         t = x->track % ANM_TRACKS;
         if (!(used >> t & 1u)) { used |= 1u << t; for (i = 0; i < n; i++) vp_tb[t][i] = 0; }
+        if (x->drum) {                          /* a drum hit: to its end */
+            if (!ds_render(&vp_ds[v], vp_tb[t], n, vp_level[t])) { x->amp = 0; x->gate = 0; }
+            continue;
+        }
         for (i = 0; i < n; i += VP_CHUNK) {
             uint32_t m = n - i < VP_CHUNK ? n - i : VP_CHUNK;
             if (!vp_adsr(&x->amp, &x->stage, x->gate, x->peak, p->a, p->d, p->s, p->r)) break;

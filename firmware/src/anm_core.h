@@ -31,7 +31,35 @@
 #define ANM_TURING_MAX 16u                      /* TURING: a register of at most 16 bits */
 #define ANM_PPQN 24u
 
-enum { ANM_MODE_STEP, ANM_MODE_TURING, ANM_MODE_CHORD, ANM_NMODE };   /* (ARP, EUCLID, MARKOV, ATLAS, ANSWER to come) */
+enum { ANM_MODE_STEP, ANM_MODE_TURING, ANM_MODE_CHORD, ANM_MODE_ATLAS, ANM_NMODE };   /* (ARP, EUCLID, MARKOV, ANSWER to come) */
+
+/* the drums (a track whose sound is the DRUM engine): a scale degree is one of the 16 sounds, as the white keys from F3
+ * lay them out (SLOOP's): KICK, KICK 2, SNARE, CLAP, HAT, OPEN HAT, PEDAL, RIM, SNARE 2, LOW TOM, HI TOM, CRASH, RIDE,
+ * SHAKER, CONGA, COWBELL; their notes F3 .. G5 */
+static const uint8_t ANM_DRUM_NOTE[16] = {53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79};
+enum { ANM_DR_KICK = 0, ANM_DR_SNARE = 2, ANM_DR_CLAP = 3, ANM_DR_HAT = 4, ANM_DR_OHAT = 5, ANM_DR_RIM = 7,
+       ANM_DR_LTOM = 9, ANM_DR_HTOM = 10, ANM_DR_RIDE = 12 };
+static uint32_t anm_drum_lane(uint32_t note)    /* a note -> its sound: F3..G5 the keys (a black key: the white on its
+                                                 * left), a few General MIDI notes, the rest round the 16 */
+{
+    static const int8_t GM[47] = {   /* 35 .. 81 */
+        1, 0, 7, 2, 3, 8, 9, 4, 9, 6, 10, 5, 10, 10, 11, 10, 12, 11, 12, 15, 15, 11, 15, 12, 14, 14, 14, 14, 14, 15, 15,
+        15, 15, 15, 13, 13, 15, 15, 15, 13, 13, 13, 13, 13, 13, 13, 13};
+    if (note >= 53u && note <= 79u) {
+        uint32_t i = note - 53u, w = 0, j;
+        if (0x54Au >> (note % 12u) & 1u) i--;   /* (a black key: the white on its left) */
+        for (j = 0; j < i; j++) if (!(0x54Au >> ((53u + j) % 12u) & 1u)) w++;
+        return w > 15u ? 15u : w;
+    }
+    if (note >= 35u && note <= 81u) return (uint32_t)GM[note - 35u];
+    return note % 16u;
+}
+
+/* ATLAS, after Tessera's (itself after Mutable Instruments' Grids, Emilie Gillet): a map of 3 x 3 drum patterns, each
+ * step of each part an intensity; X and Y pick a point between them, DENS how much of it plays: a part hits where the
+ * intensity there is over 255 - DENS. KICK, SNARE, HAT; a fourth part, TOMS, plays the kick's and the snare's near
+ * misses (the fills follow the groove). The patterns are Anemoia's own (one digit a step, 0..9) */
+enum { ANM_AT_KICK, ANM_AT_SNARE, ANM_AT_HAT, ANM_AT_NPART };
 
 /* CHORD, after Tessera's: a progression of chords drawn from the scale (PROG), each BARS long, struck as HIT says;
  * what a chord is (CHRD) and how it is spread (VOIC) belong to the song (SEL 2/2), for every CHORD track */
@@ -63,6 +91,8 @@ typedef struct {
     uint8_t density;                            /* 0..127: how many steps play (127: all) */
     uint16_t reg;                               /* the register (WALK draws its chords from it too) */
     uint8_t prog, bars, hit;                    /* CHORD: ANM_PROG_..., 0..3 = 1/2, 1, 2, 4 bars a chord, ANM_HIT_... */
+    uint8_t ax, ay, adens;                      /* ATLAS: the point on the map (0..127 each), the density */
+    uint8_t drum;                               /* 1: the track's sound is the DRUM engine (kept so by the firmware) */
 } anm_track_t;
 
 typedef struct {
@@ -88,7 +118,36 @@ typedef struct {
 
 static anm_song_t anm;
 static anm_play_t anm_pl[ANM_TRACKS];
-static const char *const ANM_MODE_NAME[ANM_NMODE] = {"STEP", "TURING", "CHORDS"};
+static const char *const ANM_MODE_NAME[ANM_NMODE] = {"STEP", "TURING", "CHORDS", "ATLAS"};
+static const char ANM_ATLAS_MAP[9][ANM_AT_NPART][17] = {   /* [y * 3 + x]: x from straight to broken, y from sparse to busy */
+    {"9000000090000000", "0000000000000000", "0090009000900090"},   /* (0,0) a pulse */
+    {"9000000030500000", "0000000090000000", "7050705070507050"},   /* (1,0) half time */
+    {"9000003000900000", "0000900000005000", "5030503050305030"},   /* (2,0) dub */
+    {"9000900090009000", "0000900000009000", "3090309030903090"},   /* (0,1) house */
+    {"9000005090300000", "0000900000009003", "9070907090709070"},   /* (1,1) boom bap */
+    {"9030000090300500", "0000903000009030", "9595959595959595"},   /* (2,1) breakbeat */
+    {"9000900090009050", "0030903000309030", "9799979997999799"},   /* (0,2) techno */
+    {"9000000000903000", "0000900300009000", "9797979797979797"},   /* (1,2) drum & bass */
+    {"9050030090500300", "0090900309009090", "9959959959959959"},   /* (2,2) jungle */
+};
+static const uint8_t ANM_AT_LANE[ANM_AT_NPART] = {ANM_DR_KICK, ANM_DR_SNARE, ANM_DR_HAT};
+/* the intensity (0..255) of part p at step i, at the point x, y (0..127): between the four patterns around it */
+static uint32_t anm_atlas_level(uint32_t x, uint32_t y, uint32_t p, uint32_t i)
+{
+    uint32_t xs = x * 2u, ys = y * 2u, cx = xs / 128u, cy = ys / 128u, fx, fy, a, b, c, d;
+    if (cx > 1u) cx = 1u;
+    if (cy > 1u) cy = 1u;
+    fx = xs - cx * 128u; fy = ys - cy * 128u;   /* 0..127 between the two (127: the far one, almost) */
+    if (fx > 127u) fx = 127u;
+    if (fy > 127u) fy = 127u;
+    i %= 16u;
+#define ANM_AT(xx, yy) ((uint32_t)(ANM_ATLAS_MAP[(yy) * 3u + (xx)][p][i] - '0') * 255u / 9u)
+    a = ANM_AT(cx, cy); b = ANM_AT(cx + 1u, cy); c = ANM_AT(cx, cy + 1u); d = ANM_AT(cx + 1u, cy + 1u);
+#undef ANM_AT
+    a = (a * (127u - fx) + b * fx) / 127u;
+    c = (c * (127u - fx) + d * fx) / 127u;
+    return (a * (127u - fy) + c * fy) / 127u;
+}
 static const char *const ANM_PROG_NAME[ANM_NPROG] = {"POP", "50S", "2-5-1", "CIRCLE", "TWO", "DRONE", "WALK"};
 static const uint8_t ANM_PROG_LEN[ANM_NPROG] = {4, 4, 4, 8, 2, 1, 4};
 static const int8_t ANM_PROG_DEG[ANM_NPROG][8] = {   /* scale degrees, 0 = I (WALK: drawn from the register) */
@@ -122,6 +181,7 @@ static const char *const ANM_SCALE_LONG[ANM_NSCALE] = {"MAJOR", "MINOR", "DORIAN
 
 static uint32_t anm_note(uint32_t t, int32_t deg)
 {
+    if (anm.trk[t % ANM_TRACKS].drum) return ANM_DRUM_NOTE[(uint32_t)deg & 15u];   /* (a drum track: its 16 sounds) */
     uint32_t sc = anm.scale < ANM_NSCALE ? anm.scale : 0u, n = ANM_SCALE_N[sc];
     int32_t o = 0, note;
     while (deg < 0) { deg += (int32_t)n; o--; }  /* (no division of negatives: their rounding is a trap) */
@@ -134,6 +194,7 @@ static uint32_t anm_note(uint32_t t, int32_t deg)
  * under it */
 static int32_t anm_deg_of(uint32_t t, uint32_t note)
 {
+    if (anm.trk[t % ANM_TRACKS].drum) return (int32_t)anm_drum_lane(note);
     uint32_t sc = anm.scale < ANM_NSCALE ? anm.scale : 0u, n = ANM_SCALE_N[sc], i = 0;
     int32_t d = (int32_t)note - (60 + (int32_t)(anm.root % 12u) + 12 * anm.trk[t % ANM_TRACKS].oct), o = 0;
     while (d < 0) { d += 12; o--; }
@@ -198,6 +259,37 @@ static void anm_release(uint32_t t)
         for (i = 0; i < anm_pl[t].nheld; i++) ANM_NOTE_OFF(t, anm_pl[t].held[i]);
         anm_pl[t].nheld = 0;
     }
+}
+
+/* ATLAS, one step: each part that hits there, the toms where the kick or the snare only just miss */
+static void anm_atlas_step(uint32_t t, uint32_t n)
+{
+    anm_track_t *k = &anm.trk[t];
+    uint32_t len = anm_len(t), pos = n % len, thr = 255u - (uint32_t)k->adens * 2u, p, near = 0, i;
+    uint8_t vel[ANM_CHORD_MAX];
+    anm_pl[t].pos = pos;
+    anm_pl[t].gen_on[pos] = 0;
+    if (k->mute || (anm.solo && !(anm.solo >> t & 1u)))
+        return;
+    anm_release(t);
+    for (p = 0; p < ANM_AT_NPART; p++) {
+        uint32_t lv = anm_atlas_level(k->ax, k->ay, p, pos);
+        if (lv > thr && lv) {
+            vel[anm_pl[t].nheld] = (uint8_t)(60u + lv * 67u / 255u);   /* (the accent: how strong the map is there) */
+            anm_pl[t].held[anm_pl[t].nheld++] = (uint8_t)anm_note(t, ANM_AT_LANE[p]);
+            anm_pl[t].gen_on[pos] = 1; anm_pl[t].gen_deg[pos] = (int8_t)p;
+        } else if (p < ANM_AT_HAT && lv + 70u > thr && lv > 60u && k->adens > 40u) near = 1;
+    }
+    if (near) { vel[anm_pl[t].nheld] = 80; anm_pl[t].held[anm_pl[t].nheld++] = (uint8_t)anm_note(t, pos & 2u ? ANM_DR_HTOM : ANM_DR_LTOM); }
+    if (!anm_pl[t].nheld) return;
+    if (pos & 1u && anm.swing) {                /* (the swing, as the steps have it) */
+        uint32_t q8 = (uint32_t)anm.swing * (k->div ? k->div : 6u) * 128u / 127u;
+        anm_pl[t].gate_left = 1u + ((q8 + 255u) >> 8);
+        for (i = 0; i < anm_pl[t].nheld; i++) ANM_NOTE_ON_LATER(t, anm_pl[t].held[i], vel[i], q8);
+        return;
+    }
+    anm_pl[t].gate_left = 1;
+    for (i = 0; i < anm_pl[t].nheld; i++) ANM_NOTE_ON(t, anm_pl[t].held[i], vel[i]);
 }
 
 /* CHORD, one tick: a new chord every BARS; struck as HIT says (STEP: on the track's steps that are on, or every step
@@ -269,6 +361,7 @@ static void anm_tick(uint32_t tick)
         if (anm_pl[t].gate_left == 1u) anm_release(t);   /* (the held note, or chord, ends) */
         else if (anm_pl[t].gate_left) anm_pl[t].gate_left--;
         if (k->mode == ANM_MODE_CHORD) { anm_chord_tick(t, tick); continue; }
+        if (k->mode == ANM_MODE_ATLAS) { if (tick % div == 0u) anm_atlas_step(t, tick / div); continue; }
         if (tick % div)
             continue;
         anm_pl[t].pos = tick / div % len;
@@ -325,6 +418,7 @@ static void anm_init(void)
         k->mode = ANM_MODE_STEP; k->len = 16; k->div = 6; k->mute = 0;
         k->change = 20; k->range = 50; k->density = 90; k->reg = (uint16_t)(0xB5A3u >> t);
         k->prog = ANM_PROG_POP; k->bars = 1; k->hit = ANM_HIT_HOLD;
+        k->ax = 64; k->ay = 64; k->adens = 70; k->drum = 0;
         for (i = 0; i < ANM_STEPS; i++) k->step[i].on = 0;
         anm_pl[t].pos = 0; anm_pl[t].gate_left = 0;
     }
@@ -332,7 +426,9 @@ static void anm_init(void)
     anm.solo = 0; anm.swing = 0; anm.chrd = ANM_CHRD_DIA3; anm.voic = ANM_VOIC_CLOSE;
     anm.trk[0].oct = -1;                        /* bass */
     anm.trk[1].oct = 0;                         /* lead */
-    anm.trk[2].oct = 1;                         /* ticks, high and short */
+    anm.trk[2].oct = 1;
+    anm.trk[2].mode = ANM_MODE_ATLAS; anm.trk[2].drum = 1;   /* the drums: ATLAS on the 808 (anm_voice.h) */
+    anm.trk[2].ax = 64; anm.trk[2].ay = 56; anm.trk[2].adens = 66;
     anm.trk[3].oct = -1;                        /* a slow line */
     for (i = 0; i < 16u; i++) {
         if (BASS[i] >= 0) anm_set_step(0, i, BASS[i], 110, 5);

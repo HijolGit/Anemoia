@@ -11,11 +11,14 @@ budget, so it never crackles.
 
 ## What it does today
 
-- 4 tracks of 4 to 64 steps, one scale and root for all; each plays its steps, TURING or CHORDS (progressions, after Tessera's)
+- 4 tracks of 4 to 64 steps, one scale and root for all; each plays its steps, TURING, CHORDS (progressions) or ATLAS (a map of drum patterns), after Tessera's
 - **TURING** on any track: a looping shift register that locks or drifts (CHANGE, RANGE, DENSITY)
 - steps land on their own sample, the swing's late ones too; one pool of 8 voices shared by the tracks, stolen oldest first
 - **SUB**: sine, triangle, square, saw, pulse (polyBLEP), a sub-octave, noise; **CHIP**: a triangle at 1, 2, 4 or
   8 bits; for both: a 2-pole LP / BP / HP filter and two ADSRs (amp, filter)
+- **DRUM**: five kits of 16 sounds on the white keys F3..G5, SLOOP's layout (KICK, KICK 2, SNARE, CLAP, HAT, OPEN HAT,
+  PEDAL, RIM, SNARE 2, LOW TOM, HI TOM, CRASH, RIDE, SHAKER, CONGA, COWBELL; a black key: the white on its left):
+  808, 909, LOFI and GAMEBOY synthesised (SLOOP's drum engine and kits), ACOUSTIC sampled (VCSL, CC0)
 - four effects on sends, computed once for all tracks: DIST, CHORUS, REVERB, DELAY (synced to the tempo)
 - a home screen as Tessera's: each track a 4 x 4 square of steps with its volume under it; mute and solo from the keys
 - every list (scale, root, engine, wave, filter type, track) stops at its ends
@@ -29,11 +32,11 @@ budget, so it never crackles.
 | PLAY | start / stop |
 | SELECT | on the steps page: the tempo; in a menu (EDIT, ENV, SEQ): its panels, 1/2 and 2/2 |
 | ALGO | the track (T1..T4) |
-| PRESETS | the sound bank: turned, the next of 14 SUB sounds on the selected track, heard at once; its page lists them (KNOB 1..4: WAVE, CUTOFF, ATTACK, RELEASE; a * once bent) |
+| PRESETS | on a DRUM track: the kit (808, 909, ACOUSTIC, LOFI, GAMEBOY); otherwise the sound bank: turned, the next of 14 SUB sounds on the selected track, heard at once; its page lists them (KNOB 1..4: WAVE, CUTOFF, ATTACK, RELEASE; a * once bent) |
 | HOME | home: the four tracks (KNOB 1 the selected track's volume, 2 its octave (-1 .. +1), 3 the swing, 4 its pan; SELECT the tempo); again: a scene, SELECT picks SUNSET or CAMPFIRE |
 | SEL | 1: the scale and the root (its notes and intervals shown on a keyboard); 2: CHORD, for the CHORDS tracks: CHRD the kind (DIA3, DIA7: the scale's triads or sevenths; MAJ, MIN, DOM7, MAJ7, MIN7, SUS4, POW) and VOIC the voicing (CLOSE, OPEN, INV1, INV2, +OCT) |
-| SEQ | 1: the track's mode, STEP, TURING (CHANGE, RANGE, DENSITY) or CHORDS, after Tessera's (PROG: POP, 50S, 2-5-1, CIRCLE, TWO, DRONE, WALK; BARS a chord: 1/2, 1, 2, 4; HIT: HOLD, BEAT, STEP on the track's steps, OFFBEAT); 2: STEPS, KNOB 1 the division (1/4 .. 1/32, triplets), KNOB 2 the number of STEPS of a STEP track (4, 8, 16, 32, 64: longer, the loop is copied into the new empty steps), KNOB 3 the PAGE of 16, the 16 white keys are the page's steps; TURING loops over at most 16 |
-| EDIT | 1: OSC (KNOB 1 engine SUB / CHIP, KNOB 2 wave); 2: MIX, SUB only (SUB octave, NOISE, PW for PULSE); 3: FILTER (type, cutoff, resonance, envelope) |
+| SEQ | 1: the track's mode, STEP, TURING (CHANGE, RANGE, DENSITY) or CHORDS, after Tessera's (PROG: POP, 50S, 2-5-1, CIRCLE, TWO, DRONE, WALK; BARS a chord: 1/2, 1, 2, 4; HIT: HOLD, BEAT, STEP on the track's steps, OFFBEAT) or ATLAS (X, Y on a map of nine drum patterns, DENS: kick, snare, hat, and toms on the near misses); 2: STEPS, KNOB 1 the division (1/4 .. 1/32, triplets), KNOB 2 the number of STEPS of a STEP track (4, 8, 16, 32, 64: longer, the loop is copied into the new empty steps), KNOB 3 the PAGE of 16, the 16 white keys are the page's steps; TURING loops over at most 16 |
+| EDIT | 1: OSC (KNOB 1 engine SUB / CHIP / DRUM, KNOB 2 wave, or the kit); 2: MIX, SUB only (SUB octave, NOISE, PW for PULSE); 3: FILTER (type, cutoff, resonance, envelope) |
 | ENV | 1: the amp's ADSR; 2: the filter's |
 | FX | 1: the selected track's sends (DIST, CHORUS, REVERB, DELAY); 2: the effects (DRIVE, SIZE, the delay's TIME and FEEDBACK) |
 | REC | tapped: the REC page (tap again: out). MODE STEP: each key is written at the cursor, which moves on (OCT− back, OCT+ a rest; KNOB 2 the cursor, 3 the gate). MODE LIVE: what you play goes in on the track's SEQ DIV, as long as you hold it; stopped, the first key starts PLAY and the recording. Held: clears the track, after a warning |
@@ -53,4 +56,7 @@ sound as WAV, the screen as PNG); the tests `sh tests/run_tests.sh`; the web sim
 Anemoia is built on [Dinghy](https://github.com/zvenson/dinghy) (zvenson), itself on Felucca (Leo Kuroshita,
 Hügelton Instruments) and SLOOP (isod89): the platform (updates, USB, MIDI, screen, storage) is theirs
 ([docs/DINGHY.md](docs/DINGHY.md)). The screen follows SLOOP's layout; the generators to come draw on
-[Tessera](https://github.com/Rastapopolix/tessera) (Rastapopolix). GPL-3.0-only.
+[Tessera](https://github.com/Rastapopolix/tessera) (Rastapopolix); ATLAS after Tessera's, itself after Mutable Instruments' Grids
+(Emilie Gillet), with Anemoia's own patterns. The DRUM engine and its synthesised kits are SLOOP's (`drum_synth.c`,
+`tools/sloop/gen_drumkits.py`); the ACOUSTIC kit's samples are VCSL's (Versilian Studios, CC0), as SLOOP ships them
+([assets/drums-cc0/ATTRIBUTION.txt](assets/drums-cc0/ATTRIBUTION.txt)). GPL-3.0-only.

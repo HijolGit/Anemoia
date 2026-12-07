@@ -7,7 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
-#define ANM_TRACKS 4u
+#define ANM_NOTE_ON(t, note, vel) ((void)(t), (void)(note), (void)(vel))
+#define ANM_NOTE_OFF(t, note) ((void)(t), (void)(note))
+#include "anm_core.h"                           /* (the drums' notes) */
 #include "anm_voice.h"
 #include "anm_fx.h"
 #include "anm_presets.h"
@@ -48,6 +50,17 @@ int main(int argc, char **argv)
     uint32_t c, r, v;
     anm_patch_t *p = &anm_patch[0];
 
+    if (argc > 1 && !strcmp(argv[1], "benchdrum")) {   /* 8 drum hits sounding at once, again and again (808 and
+                                                   ACOUSTIC), all four effects at work */
+        uint32_t b, l;
+        for (v = 0; v < 4; v++) { anm_patch[v].engine = ENG_DRUM; anm_patch[v].kit = (uint8_t)(v == 3 ? 2 : v & 1); vp_send[v][0] = vp_send[v][1] = vp_send[v][2] = vp_send[v][3] = 60; }
+        for (b = 0; b < 1000; b++) {
+            if (b % 12u == 0u) for (l = 0; l < ANM_NV; l++) vp_note_on(l % 4u, ANM_DRUM_NOTE[(l * 5u + b / 12u) % 16u], 120, 1);
+            bench(1);
+        }
+        printf("benchdrum: 8 drum voices, 256000 frames\n");
+        return 0;
+    }
     if (argc > 1 && !strcmp(argv[1], "bench")) {
         for (v = 0; v < 4; v++) { anm_patch[v] = anm_patch[0]; anm_patch[v].engine = ENG_SUB; anm_patch[v].swave = SUBW_PULSE; anm_patch[v].sub = 100; anm_patch[v].noise = 30; anm_patch[v].s = 127; anm_patch[v].fs = 127; }
         for (v = 0; v < 4; v++) { vp_send[v][0] = vp_send[v][1] = vp_send[v][2] = vp_send[v][3] = 60; }   /* (all four effects at work) */
@@ -117,7 +130,29 @@ int main(int argc, char **argv)
                 CHECK(pk <= 32767 && pk > 2500, "preset %s note %u: peak %d rms %.0f", ANM_PRESETS[i].name, n, pk, rms);
             }
     }
-    printf("voices: every wave of SUB and CHIP bounded at every cutoff and resonance, filter closed/open rms %.0f/%.0f, release, stealing, the effects die away, the %u presets sound%s\n",
+    {                                           /* the drums: every sound of every kit sounds, stays bounded, ends */
+        uint32_t k, l, blocks;
+        int32_t pk;
+        anm_patch[0].engine = ENG_DRUM;
+        for (k = 0; k < DS_NKIT; k++) {
+            int32_t kmax = 0;
+            for (l = 0; l < 16u; l++) {
+                anm_patch[0].kit = (uint8_t)k;
+                vp_all_off(); for (v = 0; v < ANM_NV; v++) vp[v].amp = 0;
+                render(10, &peak, &rms);
+                vp_note_on(0, ANM_DRUM_NOTE[l], 127, 1);
+                render(40, &pk, &rms);          /* (0.23 s) */
+                for (blocks = 0; vp_active && blocks < 2000u; blocks++) render(1, &peak, &rms);
+                if (getenv("DRUMS")) printf("  %-8s %-8s peak %5d rms(0.23 s) %5.0f, %4u ms\n", DS_KIT_NAME[k], DS_LANE_NAME[l], pk, rms, (40u + blocks) * 256u * 1000u / 44100u);
+                CHECK(pk <= 32767 && pk > 1000, "kit %s %s: peak %d", DS_KIT_NAME[k], DS_LANE_NAME[l], pk);
+                CHECK(!vp_active, "kit %s %s: still sounding after 12 s", DS_KIT_NAME[k], DS_LANE_NAME[l]);
+                if (pk > kmax) kmax = pk;
+            }
+            if (getenv("DRUMS")) printf("  %s: the loudest %d\n", DS_KIT_NAME[k], kmax);
+        }
+        anm_patch[0].engine = ENG_SUB;
+    }
+    printf("voices: every wave of SUB and CHIP bounded at every cutoff and resonance, filter closed/open rms %.0f/%.0f, release, stealing, the effects die away, the %u presets sound, the 5 drum kits%s\n",
            lo, hi, (unsigned)ANM_NPRESET, errors ? "" : "  ok");
     return errors ? 1 : 0;
 }

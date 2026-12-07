@@ -133,7 +133,7 @@ static volatile uint32_t audio_us;              /* the last block's render time,
 
 /* ---- the PROJECTS: 8, one 4 KB flash sector each (blob_*). A load is handed to the audio interrupt (proj_req): it
  * takes the new song between two blocks, so the sequencer never reads half of one and half of another */
-#define PROJ_VER 3u                             /* (2: 64 steps a track; 3: CHORD) */
+#define PROJ_VER 4u                             /* (2: 64 steps a track; 3: CHORD; 4: DRUM, ATLAS) */
 #define NPROJ 8u
 typedef struct {
     uint8_t ver, tempo, fx[4];
@@ -171,7 +171,10 @@ static void app_audio(int32_t *out, uint32_t n)
     uint32_t i;
     uint32_t at = 0, q = 0, base;
     if (proj_req) proj_take();                  /* a project loaded: between two blocks */
-    for (i = 0; i < ANM_TRACKS; i++) vp_poly[i] = anm.trk[i].mode == ANM_MODE_CHORD;   /* (a CHORD track: its voices together) */
+    for (i = 0; i < ANM_TRACKS; i++) {          /* (CHORDS, ATLAS: their voices together; a drum track: its kit's notes) */
+        vp_poly[i] = anm.trk[i].mode == ANM_MODE_CHORD || anm.trk[i].mode == ANM_MODE_ATLAS;
+        anm.trk[i].drum = anm_patch[i].engine == ENG_DRUM;
+    }
     vp_drain();                                 /* the keys and MIDI since the last block */
     tickq_n = 0;
     clock_audio(n);                             /* the transport: the ticks of this block, with their frames */
@@ -261,7 +264,7 @@ static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "MIX", "FILTER", "AM
 static const char *const SUBW_NAME[SUBW_N] = {"SINE", "TRI", "SQUARE", "SAW", "PULSE"};
 static const char *const CHIPW_NAME[CHIPW_N] = {"1-BIT", "2-BIT", "4-BIT", "8-BIT"};
 static const char *const FLT_NAME[FLT_N] = {"LP", "BP", "HP"};
-static const char *const ENG_NAME[ENG_N] = {"SUB", "CHIP"};
+static const char *const ENG_NAME[ENG_N] = {"SUB", "CHIP", "DRUM"};
 
 typedef struct { const char *label; char value[10]; int32_t bar; } knob_t;
 /* a track's division: ticks a step (24 a quarter), slowest to fastest */
@@ -339,6 +342,11 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
             k[2].label = "RANGE"; put_u(k[2].value, 1u + tk->range * 20u / 127u); k[2].bar = tk->range;
             k[3].label = "DENSITY"; put_u(k[3].value, tk->density); k[3].bar = tk->density;
         }
+        if (tk->mode == ANM_MODE_ATLAS) {
+            k[1].label = "X"; put_u(k[1].value, tk->ax); k[1].bar = tk->ax;
+            k[2].label = "Y"; put_u(k[2].value, tk->ay); k[2].bar = tk->ay;
+            k[3].label = "DENS"; put(put_u(k[3].value, tk->adens * 100u / 127u), "%"); k[3].bar = tk->adens;
+        }
         if (tk->mode == ANM_MODE_CHORD) {
             k[1].label = "PROG"; put(k[1].value, ANM_PROG_NAME[tk->prog % ANM_NPROG]);
             k[2].label = "BARS"; put(k[2].value, ANM_BARS_NAME[tk->bars & 3u]);
@@ -358,6 +366,7 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
         break;
     }
     case PG_PRESET:                             /* PRESETS: the sound chosen, and four knobs to bend it */
+        if (p->engine == ENG_DRUM) { k[0].label = "KIT"; put(k[0].value, DS_KIT_SHORT[p->kit % DS_NKIT]); break; }
         k[0].label = "WAVE";
         put(k[0].value, p->engine == ENG_CHIP ? CHIPW_NAME[p->cwave % CHIPW_N] : SUBW_NAME[p->swave % SUBW_N]);
         k[1].label = "CUTOFF"; put_hz(k[1].value, ANM_CUT_HZ[p->cutoff & 127u]); k[1].bar = p->cutoff;
@@ -366,6 +375,7 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
         break;
     case PG_OSC:                                /* the engine, then that engine's waves */
         k[0].label = "ENGINE"; put(k[0].value, ENG_NAME[p->engine % ENG_N]);
+        if (p->engine == ENG_DRUM) { k[1].label = "KIT"; put(k[1].value, DS_KIT_SHORT[p->kit % DS_NKIT]); break; }
         k[1].label = "WAVE";
         put(k[1].value, p->engine == ENG_CHIP ? CHIPW_NAME[p->cwave % CHIPW_N] : SUBW_NAME[p->swave % SUBW_N]);
         break;
@@ -414,6 +424,7 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
         break;
     }
     case PG_PRESET:
+        if (p->engine == ENG_DRUM) { if (i == 0u) p->kit = (uint8_t)step_in(p->kit, e, DS_NKIT); break; }
         if (i == 0u) {
             if (p->engine == ENG_CHIP) p->cwave = (uint8_t)step_in(p->cwave, e, CHIPW_N);
             else p->swave = (uint8_t)step_in(p->swave, e, SUBW_N);
@@ -467,6 +478,11 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
             if (i == 2u) tk->range = (uint8_t)clamp127(tk->range + 2 * e);
             if (i == 3u) tk->density = (uint8_t)clamp127(tk->density + 2 * e);
         }
+        if (tk->mode == ANM_MODE_ATLAS) {
+            if (i == 1u) tk->ax = (uint8_t)clamp127(tk->ax + 2 * e);
+            if (i == 2u) tk->ay = (uint8_t)clamp127(tk->ay + 2 * e);
+            if (i == 3u) tk->adens = (uint8_t)clamp127(tk->adens + 2 * e);
+        }
         if (tk->mode == ANM_MODE_CHORD) {
             if (i == 1u) tk->prog = (uint8_t)step_in(tk->prog, e, ANM_NPROG);
             if (i == 2u) tk->bars = (uint8_t)step_in(tk->bars, e, 4);
@@ -476,6 +492,7 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
     }
     case PG_OSC:
         if (i == 0u) p->engine = (uint8_t)step_in(p->engine, e, ENG_N);
+        if (i == 1u && p->engine == ENG_DRUM) { p->kit = (uint8_t)step_in(p->kit, e, DS_NKIT); break; }
         if (i == 1u) {
             if (p->engine == ENG_CHIP) p->cwave = (uint8_t)step_in(p->cwave, e, CHIPW_N);
             else p->swave = (uint8_t)step_in(p->swave, e, SUBW_N);
@@ -602,6 +619,19 @@ static void vis_osc(const anm_patch_t *p)       /* two cycles of the wave, as th
     }
 }
 
+static void vis_kit(const anm_patch_t *p)       /* DRUM: the kit's 16 sounds as the white keys lay them out */
+{
+    uint32_t i;
+    char s[16], *q;
+    for (i = 0; i < 16u; i++) {
+        int32_t x = 4 + (int32_t)(i % 4u) * 58, y = 24 + (int32_t)(i / 4u) * 30;
+        cv_rect(x, y, 54, 26, C_SEL);
+        q = put(s, NOTE_NAME[ANM_DRUM_NOTE[i] % 12u]); put_u(q, ANM_DRUM_NOTE[i] / 12u - 1u);
+        cv_text(x + 3, y + 1, &FONT_S, s, C_OFF);
+        text_c(x + 27, y + 12, DS_LANE_SHORT[i], TRACK_COL[i / 4u]);
+    }
+    (void)p;
+}
 static void vis_mix(const anm_patch_t *p)       /* MIX: two cycles of the wave with the SUB octave and the noise in,
                                                  * as the voice adds them (CHIP: none) */
 {
@@ -786,6 +816,34 @@ static void vis_chords(void)                    /* SEL 2/2: the chords of the sc
         text_c(120, 146, v, C_OFF);
     }
 }
+static void vis_atlas(const anm_track_t *k)     /* SEQ, ATLAS: the map (its nine patterns, the point), and what plays
+                                                 * there: KICK, SNARE, HAT, a row each (the brighter, the stronger) */
+{
+    static const char *const ROW[3] = {"K", "S", "H"};
+    static const char *const NODE[9] = {"PULSE", "HALF", "DUB", "HOUSE", "BOOM", "BREAK", "TECHNO", "DNB", "JUNGL"};
+    uint32_t p, i, thr = 255u - (uint32_t)k->adens * 2u, pos = anm_pl[sel].pos % 16u;
+    int32_t mx = 8, my = 26, ms = 84;
+    cv_rect(mx, my, ms, ms, C_SEL);
+    for (i = 1; i < 3u; i++) { cv_rect(mx + (int32_t)i * ms / 3, my, 1, ms, C_GRID); cv_rect(mx, my + (int32_t)i * ms / 3, ms, 1, C_GRID); }
+    {
+        int32_t px = mx + 4 + k->ax * (ms - 8) / 127, py = my + 4 + k->ay * (ms - 8) / 127;
+        uint32_t nx = (k->ax * 3u) / 128u, ny = (k->ay * 3u) / 128u;
+        cv_rect(px - 3, py - 3, 7, 7, TRACK_COL[sel]);
+        text_c(mx + ms / 2, my + ms + 4, NODE[ny * 3u + nx], C_OFF);
+    }
+    for (p = 0; p < ANM_AT_NPART; p++) {
+        int32_t y = 30 + (int32_t)p * 26;
+        cv_text(102, y + 3, &FONT_S, ROW[p], C_OFF);
+        for (i = 0; i < 16u; i++) {
+            uint32_t lv = anm_atlas_level(k->ax, k->ay, p, i), on = lv > thr && lv;
+            int32_t x = 114 + (int32_t)i * 7;
+            uint16_t c = on ? (lv > 200u ? TRACK_COL[sel] : C_OFF) : C_GRID;
+            if (clk_run && i == pos) c = on ? C_HOT : RGB(90, 70, 100);
+            cv_rect(x, y + (i % 4u ? 4 : 0), 6, i % 4u ? 14 : 18, c);
+        }
+    }
+    text_c(170, 112, anm.trk[sel].drum ? "" : "(BEST ON A DRUM TRACK)", C_OFF);
+}
 static void vis_prog(const anm_track_t *k)      /* SEQ, CHORDS: the progression, a box a chord, the one sounding lit */
 {
     uint32_t p = k->prog % ANM_NPROG, n = ANM_PROG_LEN[p], i, cur = anm_pl[sel].chord;
@@ -835,6 +893,7 @@ static void vis_seq(void)                       /* SEQ: TURING's register and wh
     q = put(s, "T"); q = put_u(q, sel + 1u); q = put(q, " SEQ "); put(q, ANM_MODE_NAME[k->mode % ANM_NMODE]);
     vis_title(s, k->mode == ANM_MODE_TURING ? (k->change ? "DRIFTS 1/2" : "LOCKED 1/2") : "1/2", TRACK_COL[sel]);
     if (k->mode == ANM_MODE_CHORD) vis_prog(k);
+    else if (k->mode == ANM_MODE_ATLAS) vis_atlas(k);
     else if (k->mode == ANM_MODE_TURING) {
         for (i = 0; i < len; i++) {             /* the register: a cell a bit (the loop), lit where it is 1 */
             int32_t x = 10 + (int32_t)i * ROW_CW(len);
@@ -909,6 +968,18 @@ static void vis_presets(void)                   /* PRESETS: the bank as a list, 
 {
     char s[24], *q;
     int32_t r, cur = pre_idx[sel] == 0xFFu ? -1 : (int32_t)pre_idx[sel];
+    if (anm_patch[sel].engine == ENG_DRUM) {    /* a drum track: the five kits */
+        uint32_t kc = anm_patch[sel].kit % DS_NKIT;
+        q = put(s, "T"); q = put_u(q, sel + 1u); put(q, " DRUM KITS");
+        vis_title(s, 0, TRACK_COL[sel]);
+        for (r = 0; r < (int32_t)DS_NKIT; r++) {
+            int32_t y = 40 + r * 20;
+            if ((uint32_t)r == kc) cv_rect(20, y - 3, 200, 17, C_SEL);
+            text_c(120, y, DS_KIT_NAME[r], (uint32_t)r == kc ? TRACK_COL[sel] : C_TXT);
+        }
+        vis_tracks();
+        return;
+    }
     q = put(s, "T"); q = put_u(q, sel + 1u); put(q, " PRESETS");
     if (cur < 0) vis_title(s, "OWN", TRACK_COL[sel]);
     else { char n[12]; q = put_u(n, (uint32_t)cur + 1u); q = put(q, "/"); put_u(q, ANM_NPRESET); vis_title(s, n, TRACK_COL[sel]); }
@@ -988,7 +1059,11 @@ static void draw_visual(void)
         q = put(s, "T"); q = put_u(q, sel + 1u); q = put(q, " "); q = put(q, ENG_NAME[p->engine % ENG_N]); q = put(q, " ");
         put(q, PAGE_NAME[page]);
         vis_title(s, page == PG_OSC ? "1/3" : page == PG_MIX ? "2/3" : page == PG_FILTER ? "3/3" : page == PG_AMP ? "1/2" : "2/2", TRACK_COL[sel]);
-        if (page == PG_OSC) vis_osc(p);
+        if (p->engine == ENG_DRUM && page != PG_OSC) {   /* (the kit shapes its own sounds) */
+            text_c(120, 70, "DRUM KIT: ITS SOUNDS", C_OFF); text_c(120, 88, "HAVE THEIR OWN SHAPE", C_OFF);
+        }
+        else if (page == PG_OSC && p->engine == ENG_DRUM) vis_kit(p);
+        else if (page == PG_OSC) vis_osc(p);
         else if (page == PG_MIX) vis_mix(p);
         else if (page == PG_FILTER) vis_filter(p);
         else vis_env(page == PG_AMP ? &p->a : &p->fa);
@@ -1172,7 +1247,9 @@ static void app_step(void)
                 }
                 held[k] = 0;
             } else {
-                held[k] = (uint8_t)(base + k); key_note(1, held[k], 100);
+                held[k] = (uint8_t)(anm_patch[sel].engine == ENG_DRUM ? KEY0 + k : base + k);   /* (the drums: F3.. G5
+                                                 * whatever the octave, SLOOP's layout) */
+                key_note(1, held[k], 100);
                 if (page == PG_REC) rec_key(k, held[k]);
             }
         }
@@ -1249,7 +1326,11 @@ static void app_step(void)
         }
     }
     if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0) sel = (uint32_t)step_in((int32_t)sel, e, 4);   /* ALGO: the track */
-    if ((e = fm1_enc_take(ENC_PRESETS)) != 0) { /* PRESETS: the next sound of the bank on the selected track, at once
+    if ((e = fm1_enc_take(ENC_PRESETS)) != 0 && anm_patch[sel].engine == ENG_DRUM) {   /* a drum track: the kits */
+        anm_patch[sel].kit = (uint8_t)step_in(anm_patch[sel].kit, e, DS_NKIT);
+        boot_title = 0; page = PG_PRESET; edit = 0; e = 0;
+    }
+    if (e) {                                    /* PRESETS: the next sound of the bank on the selected track, at once
                                                  * (stops at the bank's ends) */
         int32_t i = pre_idx[sel] == 0xFFu ? (e > 0 ? e - 1 : -1) : step_in(pre_idx[sel], e, (int32_t)ANM_NPRESET);
         if (i >= (int32_t)ANM_NPRESET) i = (int32_t)ANM_NPRESET - 1;
