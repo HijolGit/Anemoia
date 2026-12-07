@@ -5,7 +5,7 @@
  *
  *   The screen, as SLOOP's: the four KNOBs' dials, labels and values on top; the page's picture under them.
  *   PLAY       starts / stops the four tracks (our tempo; a MIDI clock coming in leads)
- *   SELECT     on the STEPS page: the tempo; elsewhere the track     ALGO  the track (T1..T4)
+ *   SELECT     on the STEPS page: the tempo; in a menu (EDIT, ENV, SEQ): its panels    ALGO  the track (T1..T4)
  *   PRESETS    the presets (later)       Every list (scale, root, engine, wave, type, track) stops at its ends.
  *   SEL        the SCALE page: KNOB 1 the scale, 2 the root (all tracks share them)
  *   HOME       the STEPS page: KNOB 1 the tempo; on it, HOME again: the sunset (anm_scene.h), its
@@ -653,9 +653,12 @@ static void app_step(void)
     if (b & (1u << BTN_ENV)) { page = page == PG_AMP ? PG_FENV : PG_AMP; edit = 0; }
     if (b & (1u << BTN_OCT_DOWN) && oct > -2) { set.oct = (uint8_t)(oct - 1); dirty = 1; t_change = fm1_ms; }
     if (b & (1u << BTN_OCT_UP) && oct < 2) { set.oct = (uint8_t)(oct + 1); dirty = 1; t_change = fm1_ms; }
-    if ((e = fm1_enc_take(ENC_SELECT)) != 0) {  /* SELECT: the tempo on the STEPS page, the track elsewhere */
+    if ((e = fm1_enc_take(ENC_SELECT)) != 0) {  /* SELECT: the tempo on the STEPS page; in a menu, its panels (1/2, 2/2:
+                                                 * stops at the first and the last) */
         if (page == PG_STEPS) { knob_turn(0, e); hot_k = 0; hot_t = fm1_ms; }
-        else sel = (uint32_t)step_in((int32_t)sel, e, 4);
+        else if (page == PG_OSC || page == PG_FILTER) page = e > 0 ? PG_FILTER : PG_OSC;
+        else if (page == PG_AMP || page == PG_FENV) page = e > 0 ? PG_FENV : PG_AMP;
+        else if (page == PG_SEQ || page == PG_SEQ2) page = e > 0 ? PG_SEQ2 : PG_SEQ;
     }
     if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0) sel = (uint32_t)step_in((int32_t)sel, e, 4);   /* ALGO: the track */
     (void)fm1_enc_take(ENC_PRESETS);            /* (the presets: later) */

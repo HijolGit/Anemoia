@@ -26,7 +26,7 @@ budget, so it never crackles.
 | | |
 | --- | --- |
 | PLAY | start / stop |
-| SELECT | on the steps page: the tempo; elsewhere the track |
+| SELECT | on the steps page: the tempo; in a menu (EDIT, ENV, SEQ): its panels, 1/2 and 2/2 |
 | ALGO | the track (T1..T4) |
 | PRESETS | the presets (later) |
 | HOME | the steps (KNOB 1 tempo); again: the sunset |
