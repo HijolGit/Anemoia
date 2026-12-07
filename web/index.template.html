@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anemoia · simulateur FM-1</title>
+<style>
+  :root {
+    --plum: #150c1a; --plum2: #21142a; --panel: #2a1a33; --edge: #3d2848; --mauve: #7a6080; --cream: #f0d8c8;
+    --peach: #ffaa80; --coral: #ff8a6a; --lilac: #b896e0; --rose: #f09ab8; --gold: #ffcf7a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 50% 120%, #4a2a40 0%, #1c1022 55%, #120a16 100%);
+         color: var(--cream); font: 13px/1.3 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+         display: flex; flex-direction: column; align-items: center; padding: 18px 10px 40px; user-select: none; }
+  h1 { font-size: 15px; letter-spacing: .25em; font-weight: 600; margin: 0 0 4px; color: var(--peach); }
+  .sub { color: var(--mauve); margin-bottom: 16px; font-size: 12px; text-align: center; }
+  .unit { background: linear-gradient(180deg, #2e1d38, #22152a); border: 1px solid var(--edge); border-radius: 14px;
+          padding: 18px; box-shadow: 0 20px 60px #0008, inset 0 1px 0 #ffffff10; max-width: 100%; }
+  .top { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+  canvas#screen { width: 480px; height: 480px; image-rendering: pixelated; border-radius: 6px; border: 3px solid #0c060f;
+                  background: #000; box-shadow: 0 0 0 1px var(--edge), 0 0 40px #ffaa8018; max-width: 92vw; height: auto; aspect-ratio: 1; }
+  .side { display: flex; flex-direction: column; gap: 14px; }
+  .encs { display: grid; grid-template-columns: repeat(4, 74px); gap: 12px 8px; }
+  .enc { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .knob { width: 50px; height: 50px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #4a3456, #1e1226 70%);
+          border: 2px solid var(--kc, var(--edge)); position: relative; cursor: ns-resize; touch-action: none; }
+  .knob::after { content: ""; position: absolute; left: 50%; top: 5px; width: 3px; height: 15px; margin-left: -1.5px;
+                 background: var(--cream); border-radius: 2px; transform-origin: 50% 20px; transform: rotate(var(--a, 0deg)); }
+  .enc span { font-size: 10px; color: var(--mauve); letter-spacing: .08em; }
+  .buttons { display: grid; grid-template-columns: repeat(7, 58px); gap: 8px; margin-top: 16px; justify-content: center; }
+  .btn { height: 34px; border-radius: 7px; border: 1px solid var(--edge); background: linear-gradient(180deg, #3a2646, #2a1a33);
+         color: var(--cream); font: inherit; font-size: 10px; letter-spacing: .06em; cursor: pointer; position: relative; }
+  .btn:active, .btn.down { background: #4c3258; }
+  .btn::before { content: ""; position: absolute; top: 4px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: #3a2a42; }
+  .btn.lit::before { background: var(--peach); box-shadow: 0 0 6px var(--peach); }
+  .keys { position: relative; height: 120px; margin: 18px auto 0; }
+  .key { position: absolute; top: 0; border-radius: 0 0 5px 5px; cursor: pointer; touch-action: none; }
+  .key.w { width: 32px; height: 120px; background: linear-gradient(180deg, #e9d6ca, #f6e6da); border: 1px solid #b99aa5; z-index: 1; }
+  .key.b { width: 22px; height: 74px; background: linear-gradient(180deg, #2a1a30, #120a16); border: 1px solid #000; z-index: 2; }
+  .key::after { content: ""; position: absolute; left: 50%; bottom: 7px; width: 8px; height: 4px; margin-left: -4px; border-radius: 2px; background: transparent; }
+  .key.glow::after { background: #ffaa8066; }
+  .key.lit::after { background: var(--peach); box-shadow: 0 0 6px var(--peach); }
+  .key.down.w { background: #e2c0b6; } .key.down.b { background: #4a2e4a; }
+  .row { display: flex; gap: 14px; align-items: center; justify-content: space-between; margin-top: 14px; color: var(--mauve); font-size: 11px; flex-wrap: wrap; }
+  input[type=range] { accent-color: var(--peach); width: 140px; }
+  #start { position: fixed; inset: 0; background: #120a16e0; display: flex; align-items: center; justify-content: center; flex-direction: column;
+           gap: 10px; cursor: pointer; z-index: 10; text-align: center; padding: 20px; }
+  #start b { color: var(--peach); font-size: 18px; letter-spacing: .3em; }
+  .help { max-width: 760px; color: var(--mauve); font-size: 11.5px; margin-top: 18px; line-height: 1.6; }
+  .help b { color: var(--cream); font-weight: 600; }
+</style>
+</head>
+<body>
+<div id="start"><b>ANEMOIA</b><div>Clique pour allumer le FM-1 (le son démarre avec)</div></div>
+<h1>ANEMOIA</h1>
+<div class="sub">simulateur · le vrai code du firmware, compilé pour le navigateur · version __VERSION__</div>
+<div class="unit">
+  <div class="top">
+    <canvas id="screen" width="240" height="240"></canvas>
+    <div class="side">
+      <div class="encs" id="encs"></div>
+      <div class="row"><span>MASTER</span><input id="master" type="range" min="0" max="1023" value="820"></div>
+      <div class="row" id="status">—</div>
+    </div>
+  </div>
+  <div class="buttons" id="buttons"></div>
+  <div class="keys" id="keys"></div>
+</div>
+<div class="help">
+  <b>Knobs</b> : glisse vers le haut / le bas, ou molette, ou clic gauche / droit sur le bouton (un cran). ·
+  <b>Clavier de l'ordi</b> : A W S E D F T G Y H U J K O L P = do4 → ré#5, Z / X = OCT− / OCT+, Espace = PLAY,
+  Entrée = HOME, Tab = EDIT ·
+  <b>Pages</b> : HOME (pas ; encore = le coucher de soleil), SEQ (édition des pas), EDIT (OSC / FILTER), ENV (ampli / filtre),
+  SELECT = piste, ALGO = SUB / CHIP.
+</div>
+<script>
+const WASM_B64 = "__WASM__";
+const ENCS = [["SELECT", 0, "#7a6080"], ["ALGO", 1, "#7a6080"], ["KNOB 1", 2, "#a88ae0"], ["KNOB 2", 3, "#e88aa8"],
+              ["KNOB 3", 4, "#ffaa80"], ["KNOB 4", 5, "#ffd27a"], ["PRESETS", 6, "#7a6080"]];
+const BTNS = [["OCT−", 0], ["OCT+", 1], ["FX", 2], ["SEL", 3], ["ENV", 4], ["LFO", 5], ["EDIT", 6],
+              ["GLO", 7], ["HOME", 8], ["SAVE", 9], ["ARP", 10], ["SEQ", 11], ["PLAY", 12], ["REC", 13]];
+const KEYMAP = "awsedftgyhujkolp;'";            // C4 (key 7) upwards, chromatic
+let ex, mem, fbView, ringView, ringFrames, readPos = 0, keysMask = 0, mouseKey = -1;
+
+function u8(b64) { const s = atob(b64), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
+
+async function boot() {
+  const { instance } = await WebAssembly.instantiate(u8(WASM_B64), {});
+  ex = instance.exports;
+  ex.web_init();
+  ex.web_master(+document.getElementById("master").value);
+  ringFrames = ex.web_audio_frames();
+  readPos = ex.web_audio_w();
+  buildPanel();
+  requestAnimationFrame(draw);
+}
+
+/* the sound drives the emulation: when the browser wants N frames, the FM-1 runs until it has made them */
+let actx, sp;
+function startAudio() {
+  actx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 44100 });
+  sp = actx.createScriptProcessor(1024, 0, 2);
+  sp.onaudioprocess = (ev) => {
+    const L = ev.outputBuffer.getChannelData(0), R = ev.outputBuffer.getChannelData(1), n = L.length;
+    let guard = 0;
+    while (ex.web_audio_w() - readPos < n && guard++ < 200) ex.web_run(2);
+    if (ex.web_audio_w() - readPos > ringFrames - 2048) readPos = ex.web_audio_w() - n;   // (fell behind: catch up)
+    const ring = new Int16Array(ex.memory.buffer, ex.web_audio(), ringFrames * 2);
+    for (let i = 0; i < n; i++) {
+      const p = (readPos + i) % ringFrames;
+      L[i] = ring[2 * p] / 32768; R[i] = ring[2 * p + 1] / 32768;
+    }
+    readPos += n;
+  };
+  sp.connect(actx.destination);
+}
+
+const scr = document.getElementById("screen"), ctx = scr.getContext("2d"), img = ctx.createImageData(240, 240);
+const LUT_R = new Uint8Array(32).map((_, i) => Math.round(i * 255 / 31)), LUT_G = new Uint8Array(64).map((_, i) => Math.round(i * 255 / 63));
+function draw() {
+  const fb = new Uint16Array(ex.memory.buffer, ex.web_fb(), 240 * 240), d = img.data;
+  for (let i = 0, j = 0; i < 240 * 240; i++, j += 4) {
+    const c = fb[i];
+    d[j] = LUT_R[c >> 11]; d[j + 1] = LUT_G[(c >> 5) & 63]; d[j + 2] = LUT_R[c & 31]; d[j + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  const leds = ex.web_leds() >>> 0, hi = ex.web_leds_hi() >>> 0, glow = ex.web_glow() >>> 0, ghi = ex.web_glow_hi() >>> 0;
+  const bit = (lo, h, id) => id < 32 ? (lo >>> id) & 1 : (h >>> (id - 32)) & 1;
+  for (const [, id] of BTNS) document.getElementById("b" + id).classList.toggle("lit", !!bit(leds, hi, id));
+  for (let k = 0; k < 27; k++) {
+    const el = document.getElementById("k" + k);
+    el.classList.toggle("lit", !!bit(leds, hi, 14 + k));
+    el.classList.toggle("glow", !!bit(glow, ghi, 14 + k));
+  }
+  document.getElementById("status").textContent = (actx ? "son : " + actx.state : "son : éteint") + " · " + (ex.web_ms() / 1000).toFixed(1) + " s";
+  requestAnimationFrame(draw);
+}
+
+function buildPanel() {
+  const encs = document.getElementById("encs");
+  for (const [name, id, col] of ENCS) {
+    const w = document.createElement("div"); w.className = "enc";
+    const k = document.createElement("div"); k.className = "knob"; k.style.setProperty("--kc", col);
+    let angle = 0, lastY = null, acc = 0;
+    const turn = (n) => { if (!n) return; ex.web_enc(id, n); angle += n * 18; k.style.setProperty("--a", angle + "deg"); };
+    k.addEventListener("pointerdown", (e) => { lastY = e.clientY; acc = 0; k.setPointerCapture(e.pointerId); k.dataset.moved = ""; });
+    k.addEventListener("pointermove", (e) => { if (lastY === null) return; acc += lastY - e.clientY; lastY = e.clientY;
+      const n = Math.trunc(acc / 8); if (n) { turn(n); acc -= n * 8; k.dataset.moved = "1"; } });
+    k.addEventListener("pointerup", (e) => { if (!k.dataset.moved) { const r = k.getBoundingClientRect(); turn(e.clientX < r.left + r.width / 2 ? -1 : 1); } lastY = null; });
+    k.addEventListener("wheel", (e) => { e.preventDefault(); turn(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+    const l = document.createElement("span"); l.textContent = name;
+    w.append(k, l); encs.append(w);
+  }
+  const bs = document.getElementById("buttons");
+  for (const [name, id] of BTNS) {
+    const b = document.createElement("button"); b.className = "btn"; b.id = "b" + id; b.textContent = name;
+    b.addEventListener("pointerdown", () => ex.web_btn(id, 1));
+    b.addEventListener("pointerup", () => ex.web_btn(id, 0));
+    b.addEventListener("pointerleave", (e) => { if (e.buttons) ex.web_btn(id, 0); });
+    bs.append(b);
+  }
+  const kb = document.getElementById("keys");
+  let wx = 0;
+  const black = (n) => [1, 3, 6, 8, 10].includes(n % 12);
+  for (let k = 0; k < 27; k++) {
+    const n = 53 + k, el = document.createElement("div");
+    el.id = "k" + k; el.className = "key " + (black(n) ? "b" : "w");
+    if (black(n)) el.style.left = (wx * 33 - 11) + "px"; else { el.style.left = (wx * 33) + "px"; wx++; }
+    el.addEventListener("pointerdown", (e) => { el.setPointerCapture(e.pointerId); press(k, true); });
+    el.addEventListener("pointerup", () => press(k, false));
+    el.addEventListener("pointercancel", () => press(k, false));
+    kb.append(el);
+  }
+  kb.style.width = (wx * 33) + "px";
+  document.getElementById("master").addEventListener("input", (e) => ex.web_master(+e.target.value));
+}
+function press(k, down) {
+  keysMask = down ? keysMask | (1 << k) : keysMask & ~(1 << k);
+  ex.web_keys(keysMask >>> 0);
+  document.getElementById("k" + k).classList.toggle("down", down);
+}
+
+const held = new Set();
+window.addEventListener("keydown", (e) => {
+  if (!ex || e.repeat || e.metaKey || e.ctrlKey) return;
+  const key = e.key.toLowerCase(), i = KEYMAP.indexOf(key);
+  if (i >= 0 && !held.has(key)) { held.add(key); press(7 + i, true); e.preventDefault(); return; }
+  const btn = { " ": 12, "enter": 8, "tab": 6, "z": 0, "x": 1 }[key];
+  if (btn !== undefined) { ex.web_btn(btn, 1); document.getElementById("b" + btn).classList.add("down"); e.preventDefault(); }
+});
+window.addEventListener("keyup", (e) => {
+  if (!ex) return;
+  const key = e.key.toLowerCase(), i = KEYMAP.indexOf(key);
+  if (i >= 0) { held.delete(key); press(7 + i, false); return; }
+  const btn = { " ": 12, "enter": 8, "tab": 6, "z": 0, "x": 1 }[key];
+  if (btn !== undefined) { ex.web_btn(btn, 0); document.getElementById("b" + btn).classList.remove("down"); }
+});
+
+document.getElementById("start").addEventListener("click", async () => {
+  document.getElementById("start").style.display = "none";
+  try { await boot(); } catch (err) { document.body.prepend("Erreur : " + err); return; }
+  try { startAudio(); } catch (err) {
+    // no sound possible: run on a timer instead
+    setInterval(() => ex.web_run(16), 16);
+  }
+});
+</script>
+</body>
+</html>
