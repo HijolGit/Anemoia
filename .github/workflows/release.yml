@@ -8,6 +8,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Anemoia: a version (X.Y) to release from this commit (the tag vX.Y is made); empty: a test build"
+        required: false
+        default: ""
 
 jobs:
   firmware:
@@ -50,9 +55,9 @@ jobs:
         run: sh tests/run_tests.sh
 
       - name: Release packages (tags only)
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || inputs.release != ''
         run: |
-          V="${GITHUB_REF_NAME#v}"
+          V="${{ inputs.release }}"; [ -n "$V" ] || V="${GITHUB_REF_NAME#v}"
           BOARD=smk37 sh build.sh --release "$V"
           BOARD=smk37 MODEL=elite sh build.sh --release "$V"
           BOARD=smk37 MODEL=mke sh build.sh --release "$V"
@@ -69,23 +74,27 @@ jobs:
           if-no-files-found: error
 
       - name: Attest the packages (tags only)
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || inputs.release != ''
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: build/anemoia*.fwsc
 
       - name: Release notes from CHANGELOG.md (tags only)
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || inputs.release != ''
         run: |
-          awk -v v="${GITHUB_REF_NAME#v}" '/^## /{p = ($2 == v); next} p' CHANGELOG.md > build/NOTES.md
+          V="${{ inputs.release }}"; [ -n "$V" ] || V="${GITHUB_REF_NAME#v}"
+          awk -v v="$V" '/^## /{p = ($2 == v); next} p' CHANGELOG.md > build/NOTES.md
           test -s build/NOTES.md || echo "See [CHANGELOG.md](CHANGELOG.md)." > build/NOTES.md
           cat build/NOTES.md
 
       # (the release builds only, not the dev ones: dinghy-smk37.fwsc – no comment inside the block below: it would be part of the pattern)
       - name: Release (tags only)
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || inputs.release != ''
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.release != '' && format('v{0}', inputs.release) || github.ref_name }}
+          name: ${{ inputs.release != '' && format('Anemoia {0}', inputs.release) || format('Anemoia {0}', github.ref_name) }}
+          target_commitish: ${{ github.sha }}
           body_path: build/NOTES.md
           files: |
             build/anemoia-[0-9]*.fwsc
