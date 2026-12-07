@@ -138,7 +138,15 @@ static void platform_poll(void)                 /* one call = one millisecond */
 
 /* ---- what the page calls */
 EXPORT(web_init) void web_init(void) { app_init(); }
-EXPORT(web_run) void web_run(uint32_t ms) { while (ms--) app_step(); }
+static uint32_t web_held, web_tap;              /* keys held; keys pressed since the app last looked (a quick tap
+                                                 * between two passes still counts: down for one pass) */
+EXPORT(web_run) void web_run(uint32_t ms)
+{
+    while (ms--) {
+        app_step();
+        if (web_tap) { web_tap = 0; fm1_in.notes = web_held; }
+    }
+}
 EXPORT(web_fb) uint16_t *web_fb(void) { return fb; }
 EXPORT(web_audio) int16_t *web_audio(void) { return ring; }
 EXPORT(web_audio_frames) uint32_t web_audio_frames(void) { return RING_FRAMES; }
@@ -148,7 +156,7 @@ EXPORT(web_leds_hi) uint32_t web_leds_hi(void) { return (uint32_t)(host_leds >> 
 EXPORT(web_glow) uint32_t web_glow(void) { return (uint32_t)host_glow; }
 EXPORT(web_glow_hi) uint32_t web_glow_hi(void) { return (uint32_t)(host_glow >> 32); }
 EXPORT(web_ms) uint32_t web_ms(void) { return fm1_ms; }
-EXPORT(web_keys) void web_keys(uint32_t mask) { fm1_in.notes = mask; }
+EXPORT(web_keys) void web_keys(uint32_t mask) { web_tap |= mask & ~web_held; web_held = mask; fm1_in.notes = web_held | web_tap; }
 EXPORT(web_btn) void web_btn(uint32_t id, uint32_t down)
 {
     if (id > 13u) return;

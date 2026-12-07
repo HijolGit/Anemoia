@@ -70,7 +70,7 @@
 <div class="help">
   <b>Knobs</b>: drag up / down, or the wheel, or click their left / right half (one detent). ·
   <b>Computer keys</b>: A W S E D F T G Y H U J K O L P = C4 → D#5, Z / X = OCT− / OCT+, Space = PLAY,
-  Enter = HOME, Tab = EDIT ·
+  Enter = HOME, Tab = EDIT, 1-8 = the first eight white keys, Shift = GLO (hold Shift + 1-8: mute / solo) ·
   <b>Pages</b>: HOME (the steps; again: the sunset), SEQ (step edit), EDIT (OSC: engine and wave / FILTER),
   ENV (amp / filter), GLO tapped (the MIXER), GLO held + white keys 1-4 / 5-8 (mute / solo);
   SELECT = the tempo on the steps page, the track elsewhere; ALGO = the track.
@@ -82,6 +82,7 @@ const ENCS = [["SELECT", 0, "#7a6080"], ["ALGO", 1, "#7a6080"], ["KNOB 1", 2, "#
 const BTNS = [["OCT−", 0], ["OCT+", 1], ["FX", 2], ["SEL", 3], ["ENV", 4], ["LFO", 5], ["EDIT", 6],
               ["GLO", 7], ["HOME", 8], ["SAVE", 9], ["ARP", 10], ["SEQ", 11], ["PLAY", 12], ["REC", 13]];
 const KEYMAP = "awsedftgyhujkolp;'";            // C4 (key 7) upwards, chromatic
+const WHITE8 = [0, 2, 4, 6, 7, 9, 11, 12];        // digits 1..8: the first eight white keys (F3 .. F4)
 let ex, mem, fbView, ringView, ringFrames, readPos = 0, keysMask = 0, mouseKey = -1;
 
 function u8(b64) { const s = atob(b64), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; }
@@ -145,7 +146,7 @@ function buildPanel() {
     const k = document.createElement("div"); k.className = "knob"; k.style.setProperty("--kc", col);
     let angle = 0, lastY = null, acc = 0;
     const turn = (n) => { if (!n) return; ex.web_enc(id, n); angle += n * 18; k.style.setProperty("--a", angle + "deg"); };
-    k.addEventListener("pointerdown", (e) => { lastY = e.clientY; acc = 0; k.setPointerCapture(e.pointerId); k.dataset.moved = ""; });
+    k.addEventListener("pointerdown", (e) => { lastY = e.clientY; acc = 0; try { k.setPointerCapture(e.pointerId); } catch (_) {} k.dataset.moved = ""; });
     k.addEventListener("pointermove", (e) => { if (lastY === null) return; acc += lastY - e.clientY; lastY = e.clientY;
       const n = Math.trunc(acc / 8); if (n) { turn(n); acc -= n * 8; k.dataset.moved = "1"; } });
     k.addEventListener("pointerup", (e) => { if (!k.dataset.moved) { const r = k.getBoundingClientRect(); turn(e.clientX < r.left + r.width / 2 ? -1 : 1); } lastY = null; });
@@ -168,7 +169,7 @@ function buildPanel() {
     const n = 53 + k, el = document.createElement("div");
     el.id = "k" + k; el.className = "key " + (black(n) ? "b" : "w");
     if (black(n)) el.style.left = (wx * 33 - 11) + "px"; else { el.style.left = (wx * 33) + "px"; wx++; }
-    el.addEventListener("pointerdown", (e) => { el.setPointerCapture(e.pointerId); press(k, true); });
+    el.addEventListener("pointerdown", (e) => { try { el.setPointerCapture(e.pointerId); } catch (_) {} press(k, true); });
     el.addEventListener("pointerup", () => press(k, false));
     el.addEventListener("pointercancel", () => press(k, false));
     kb.append(el);
@@ -187,14 +188,16 @@ window.addEventListener("keydown", (e) => {
   if (!ex || e.repeat || e.metaKey || e.ctrlKey) return;
   const key = e.key.toLowerCase(), i = KEYMAP.indexOf(key);
   if (i >= 0 && !held.has(key)) { held.add(key); press(7 + i, true); e.preventDefault(); return; }
-  const btn = { " ": 12, "enter": 8, "tab": 6, "z": 0, "x": 1 }[key];
+  const d = "12345678".indexOf(e.code.slice(-1)); if (e.code.startsWith("Digit") && d >= 0 && !held.has(e.code)) { held.add(e.code); press(WHITE8[d], true); e.preventDefault(); return; }
+  const btn = { " ": 12, "enter": 8, "tab": 6, "z": 0, "x": 1, "shift": 7 }[key];
   if (btn !== undefined) { ex.web_btn(btn, 1); document.getElementById("b" + btn).classList.add("down"); e.preventDefault(); }
 });
 window.addEventListener("keyup", (e) => {
   if (!ex) return;
   const key = e.key.toLowerCase(), i = KEYMAP.indexOf(key);
   if (i >= 0) { held.delete(key); press(7 + i, false); return; }
-  const btn = { " ": 12, "enter": 8, "tab": 6, "z": 0, "x": 1 }[key];
+  const d = "12345678".indexOf(e.code.slice(-1)); if (e.code.startsWith("Digit") && d >= 0) { held.delete(e.code); press(WHITE8[d], false); return; }
+  const btn = { " ": 12, "enter": 8, "tab": 6, "z": 0, "x": 1, "shift": 7 }[key];
   if (btn !== undefined) { ex.web_btn(btn, 0); document.getElementById("b" + btn).classList.remove("down"); }
 });
 
