@@ -61,7 +61,6 @@ static uint8_t vp_poly[ANM_TRACKS];             /* the sequencer: 1 the track pl
                                                  * always plays chords */
 static uint8_t vp_level[ANM_TRACKS] = {127, 127, 127, 127};   /* the MIXER: each track's level (127 = x 1, the most) */
 static volatile uint32_t vp_meter[ANM_TRACKS];  /* the loudest sample of each track since the screen last looked */
-static uint32_t vp_meter_show[ANM_TRACKS];      /* (the screen's: falls back slowly) */
 static volatile uint32_t vp_active;             /* voices sounding after the last block (the screen shows it) */
 static uint32_t vp_frames;                      /* frames rendered since power-on (the tests time the notes by it) */
 

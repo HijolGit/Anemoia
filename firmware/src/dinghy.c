@@ -167,6 +167,7 @@ static const char *const FLT_NAME[FLT_N] = {"LP", "BP", "HP"};
 static const char *const ENG_NAME[ENG_N] = {"SUB", "CHIP"};
 
 typedef struct { const char *label; char value[10]; int32_t bar; } knob_t;   /* bar 0..127, -1: a choice (no dial) */
+static uint32_t vp_meter_show[ANM_TRACKS];      /* the MIXER's meters as drawn: they fall back slowly */
 static uint32_t page = PG_SCENE, edit, boot_title = 1;   /* power-on: the sunset with the name, then the steps */
 static uint32_t show_voices, show_cpu, show_t;  /* the CPU line, refreshed 4 times a second */
 
