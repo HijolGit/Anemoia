@@ -11,7 +11,7 @@
  *   HOME       the home screen, as Tessera's: each track a square of 4 x 4 steps, its volume a bar under it
  *              (KNOB 1 the selected track's volume, 2 its OCTAVE, 3 the SWING of all, 4 the track's PAN; SELECT:
  *              the tempo);
- *              HOME again: the sunset (anm_scene.h), its
+ *              HOME again: a scene (anm_scene.h; SELECT: SUNSET or CAMPFIRE), its
  *              trees in a wind that follows the tempo (HOME again, or any page: back)
  *   SEQ        tap 1: the track's SEQ page: KNOB 1 MODE (STEP or TURING); TURING: KNOB 2 CHANGE (0 locked .. a coin),
  *              3 RANGE (1..21 scale degrees), 4 DENSITY; tap 2: STEPS, KNOB 1 DIV (1/4 .. 1/32, triplets too), the
@@ -146,7 +146,7 @@ static void app_audio(int32_t *out, uint32_t n)
 /* ---- what survives a power-off (the song is not saved yet: next step) */
 static uint32_t dirty, t_change;                /* the settings changed, and when */
 #define SET_VER 1u
-static struct { uint8_t ver, oct, ch, tempo, root, scale, sync, pad; } set = {SET_VER, 0, 0, 120, 9, 1, 0, 0};
+static struct { uint8_t ver, oct, ch, tempo, root, scale, sync, scene; } set = {SET_VER, 0, 0, 120, 9, 1, 0, 0};
 
 static void set_check(void)
 {
@@ -156,6 +156,7 @@ static void set_check(void)
     if (set.root > 11u) set.root = 9;
     if (set.scale >= ANM_NSCALE) set.scale = ANM_SCALE_MINOR;
     set.sync &= 1u;
+    if (set.scene >= SCENE_N) set.scene = 0;
 }
 
 /* ---- the screen, as SLOOP lays it out: the four knobs on top (a dial, a label, a value: 62 px), the picture under
@@ -214,6 +215,7 @@ static const char *const DIV_NAME[] = {"1/4", "1/8", "1/8T", "1/16", "1/16T", "1
 #define NDIV 6
 static uint32_t div_index(uint32_t d) { uint32_t i; for (i = 0; i < NDIV; i++) if (DIV_TICKS[i] == d) return i; return 3; }   /* bar 0..127, -1: a choice (no dial) */
 static uint32_t glo_down, glo_used, glo_t;     /* GLO: held since glo_t; a key used meanwhile (then no tap) */
+static uint32_t scene_label_t = 0xFFFF0000u;    /* SELECT turned on a scene: when (its name shows a moment) */
 static uint32_t page = PG_SCENE, edit, boot_title = 1;   /* power-on: the sunset with the name, then the steps */
 static uint32_t show_voices, show_cpu, show_t;  /* the CPU line, refreshed 4 times a second */
 
@@ -716,6 +718,9 @@ static void app_step(void)
         else if (page == PG_OSC || page == PG_FILTER) page = e > 0 ? PG_FILTER : PG_OSC;
         else if (page == PG_AMP || page == PG_FENV) page = e > 0 ? PG_FENV : PG_AMP;
         else if (page == PG_SEQ || page == PG_SEQ2) page = e > 0 ? PG_SEQ2 : PG_SEQ;
+        else if (page == PG_SCENE && !boot_title) {   /* the scenes: SUNSET, CAMPFIRE */
+            set.scene = (uint8_t)step_in(set.scene, e, SCENE_N); scene_label_t = fm1_ms; dirty = 1; t_change = fm1_ms;
+        }
     }
     if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0) sel = (uint32_t)step_in((int32_t)sel, e, 4);   /* ALGO: the track */
     (void)fm1_enc_take(ENC_PRESETS);            /* (the presets: later) */
@@ -762,7 +767,11 @@ static void app_step(void)
     if (page == PG_SCENE) {                     /* the sunset: 15 frames a second, the whole screen */
         static uint32_t frame_t;
         idle_ok = 1;
-        if (fm1_ms - frame_t >= 66u) { frame_t = fm1_ms; scene_frame(clk_tempo, clk_run, clk_ui_beat, boot_title ? APP_NAME : 0); }
+        if (fm1_ms - frame_t >= 66u) {
+            frame_t = fm1_ms;
+            scene_frame(boot_title ? SCENE_SUNSET : set.scene, clk_tempo, clk_run, clk_ui_beat, boot_title ? APP_NAME : 0,
+                        fm1_ms - scene_label_t < 1200u ? SCENE_NAME[set.scene % SCENE_N] : 0);
+        }
         idle_ok = 0;
         strip_drawn = vis_drawn = 1;            /* (back from it: everything drawn again) */
         scene_shown = 1;

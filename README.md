@@ -19,7 +19,7 @@ budget, so it never crackles.
 - a home screen as Tessera's: each track a 4 x 4 square of steps with its volume under it; mute and solo from the keys
 - every list (scale, root, engine, wave, filter type, track) stops at its ends
 - SLOOP's screen layout: the four knobs on top, the page's picture below; a dusk palette;
-  HOME twice: a pixel-art sunset whose trees sway with the tempo
+  HOME twice: a pixel-art scene (a sunset, or a campfire by a lake at night) whose wind follows the tempo
 
 ## Controls
 
@@ -29,7 +29,7 @@ budget, so it never crackles.
 | SELECT | on the steps page: the tempo; in a menu (EDIT, ENV, SEQ): its panels, 1/2 and 2/2 |
 | ALGO | the track (T1..T4) |
 | PRESETS | the presets (later) |
-| HOME | home: the four tracks (KNOB 1 the selected track's volume, 2 its octave, 3 the swing, 4 its pan; SELECT the tempo); again: the sunset |
+| HOME | home: the four tracks (KNOB 1 the selected track's volume, 2 its octave, 3 the swing, 4 its pan; SELECT the tempo); again: a scene, SELECT picks SUNSET or CAMPFIRE |
 | SEL | the scale and the root (its notes and intervals shown on a keyboard) |
 | SEQ | 1: the track's mode, STEP or TURING (CHANGE, RANGE, DENSITY); 2: STEPS, KNOB 1 the division (1/4 .. 1/32, triplets), the 16 white keys are the steps |
 | EDIT | 1: OSC (KNOB 1 engine SUB / CHIP, KNOB 2 wave); 2: FILTER (type, cutoff, resonance, envelope) |
