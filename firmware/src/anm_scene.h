@@ -333,7 +333,7 @@ static void scene_frame(uint32_t kind, uint32_t bpm, uint32_t running, uint32_t 
         cf_fire(sway, t);
         for (i = 0; i < 8u; i++) {              /* smoke: puffs rising slowly, leaning with the wind, thinning out */
             uint32_t s0 = sc_hash(i * 5u + 70u), p = (fm1_ms / 70u + s0) % 120u;
-            int32_t y = CF_FY - 40 - (int32_t)p, x = CF_FX + (int32_t)(sc_sin(p * 0x02000000u + s0) * 4 / 32768) + sway * (int32_t)p / 32768 * 14 / 30;
+            int32_t y = CF_FY - 40 - (int32_t)p, x = CF_FX + (int32_t)(sc_sin((p << 25) + s0) * 4 / 32768) + sway * (int32_t)p / 32768 * 14 / 30;
             int32_t r = 2 + (int32_t)p / 30, dx, dy;
             for (dy = -r; dy <= r; dy++) for (dx = -r; dx <= r; dx++)
                 if (dx * dx + dy * dy <= r * r && ((dx + dy + (int32_t)p) & 3) == 0 && p < 100u) cv_pset(x + dx, y + dy, CF_PAL[5]);
