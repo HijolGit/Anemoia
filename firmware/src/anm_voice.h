@@ -62,6 +62,7 @@ typedef struct {
     uint8_t drum;                               /* 1: a drum hit (vp_ds[v]): it plays to its end, the keys let go or not */
     uint32_t ph2, ph3, ph4;                     /* FM: operators 2..4's phases (1's is ph) */
     int32_t fb1, fb2, fme;                      /* FM: op 4's feedback history, the index's envelope (Q24) */
+    uint32_t tinc, off_f;                       /* GLIDE: the pitch it slides to (inc: where it is); let go when (frames) */
 } anm_voice_t;
 
 static anm_voice_t vp[ANM_NV];
@@ -79,9 +80,32 @@ static const uint32_t VP_INC_C9[12] = {         /* MIDI 120..131; lower octaves 
     815363807u, 863847862u, 915214929u, 969636441u, 1027294024u, 1088380105u,
     1153098554u, 1221665363u, 1294309365u, 1371273005u, 1452813141u, 1539201906u};
 
+/* MONO, LEGATO: the keys held on a track, the last on top (let go of it: the one under sounds again, tied) */
+static uint8_t vp_stk[ANM_TRACKS][8], vp_nstk[ANM_TRACKS];
+static uint32_t vp_last_inc[ANM_TRACKS];        /* GLIDE: the pitch the track played last (a new note slides from it) */
+static uint32_t vp_mode(uint32_t t)
+{
+    return anm_patch[t % ANM_TRACKS].engine == ENG_DRUM ? ANM_VM_POLY : anm.trk[t % ANM_TRACKS].vmode % ANM_NVM;
+}
+static void vp_stk_drop(uint32_t t, uint32_t note)
+{
+    uint32_t i, w = 0;
+    for (i = 0; i < vp_nstk[t]; i++) if (vp_stk[t][i] != note) vp_stk[t][w++] = vp_stk[t][i];
+    vp_nstk[t] = (uint8_t)w;
+}
 static void vp_note_on(uint32_t t, uint32_t note, uint32_t vel, uint32_t poly)   /* poly 0: the track's own voice */
 {
     uint32_t v, pick = 0, best = 0xFFFFFFFFu, drum = anm_patch[t % ANM_TRACKS].engine == ENG_DRUM, lane = 0;
+    uint32_t mode = vp_mode(t), tie, ninc, gl = drum ? 0u : anm.trk[t % ANM_TRACKS].glide;
+    t %= ANM_TRACKS;
+    if (mode != ANM_VM_POLY) {                  /* MONO, LEGATO: the track's one voice; the key on the stack */
+        poly = 0;
+        vp_stk_drop(t, note);
+        if (vp_nstk[t] == 8u) { vp_stk[t][0] = vp_stk[t][1]; vp_stk[t][1] = vp_stk[t][2]; vp_stk[t][2] = vp_stk[t][3];
+                                vp_stk[t][3] = vp_stk[t][4]; vp_stk[t][4] = vp_stk[t][5]; vp_stk[t][5] = vp_stk[t][6];
+                                vp_stk[t][6] = vp_stk[t][7]; vp_nstk[t] = 7; }
+        vp_stk[t][vp_nstk[t]++] = (uint8_t)note;
+    }
     if (drum) {                                 /* a drum: its sound again takes its own voice (a hat cuts the last
                                                  * hat); a closed or pedal hat cuts the open one */
         lane = anm_drum_lane(note);
@@ -104,10 +128,19 @@ static void vp_note_on(uint32_t t, uint32_t note, uint32_t vel, uint32_t poly)  
         if (score < best) { best = score; pick = v; }
     }
     if (note > 127u) note = 127u;
+    ninc = VP_INC_C9[note % 12u] >> (10u - note / 12u);
+    /* LEGATO: the voice still held (or let go this very moment, the note before it ending as it starts): tied */
+    tie = mode == ANM_VM_LEGATO && !drum && vp[pick].track == t && vp[pick].amp && (vp[pick].gate || vp[pick].off_f == vp_frames);
     if (!vp[pick].gate && !vp[pick].amp) { vp[pick].ic1 = vp[pick].ic2 = 0; vp[pick].ph = 0; }   /* (from silence: clean) */
+    if (gl && !drum) {                          /* GLIDE: from where its own voice is (mono), or the track's last note */
+        uint32_t from = mode != ANM_VM_POLY && vp[pick].track == t && vp[pick].amp ? vp[pick].inc : vp_last_inc[t];
+        vp[pick].inc = from ? from : ninc;
+    } else vp[pick].inc = ninc;
+    vp[pick].tinc = ninc;
+    vp_last_inc[t] = ninc;
     vp[pick].track = (uint8_t)t;
     vp[pick].note = (uint8_t)note;
-    vp[pick].inc = VP_INC_C9[note % 12u] >> (10u - note / 12u);
+    if (tie) { vp[pick].gate = 1; vp[pick].age = ++vp_ages; return; }   /* (tied: the envelopes go on as they were) */
     vp[pick].peak = (int32_t)vel * 64;          /* 127 -> 8128 */
     vp[pick].stage = vp[pick].fstage = 0;       /* both envelopes attack again (from where they are: no click) */
     vp[pick].age = ++vp_ages;
@@ -127,9 +160,21 @@ static void vp_note_on(uint32_t t, uint32_t note, uint32_t vel, uint32_t poly)  
 static void vp_note_off(uint32_t t, uint32_t note)
 {
     uint32_t v;
+    t %= ANM_TRACKS;
+    if (vp_mode(t) != ANM_VM_POLY) {            /* MONO, LEGATO: the key under it sounds again, tied (if still held) */
+        vp_stk_drop(t, note);
+        for (v = 0; v < ANM_NV; v++)
+            if (vp[v].track == t && vp[v].note == note && vp[v].gate && vp_nstk[t]) {
+                uint32_t nt = vp_stk[t][vp_nstk[t] - 1u], ninc = VP_INC_C9[nt % 12u] >> (10u - nt / 12u);
+                vp[v].note = (uint8_t)nt; vp[v].tinc = ninc; vp_last_inc[t] = ninc;
+                if (!anm.trk[t].glide) vp[v].inc = ninc;
+                return;
+            }
+    }
     for (v = 0; v < ANM_NV; v++)
-        if (vp[v].track == t && vp[v].note == note)
-            vp[v].gate = 0;
+        if (vp[v].track == t && vp[v].note == note && vp[v].gate) {
+            vp[v].gate = 0; vp[v].off_f = vp_frames;
+        }
 }
 
 static void vp_all_off(void)
@@ -137,6 +182,7 @@ static void vp_all_off(void)
     uint32_t v;
     for (v = 0; v < ANM_NV; v++)
         vp[v].gate = 0;
+    for (v = 0; v < ANM_TRACKS; v++) vp_nstk[v] = 0;
 }
 
 /* ---- the main loop's events: a ring the interrupt empties (one writer, one reader) */
@@ -355,6 +401,16 @@ static void vp_render(int32_t *out, uint32_t n)
             uint32_t m = n - i < VP_CHUNK ? n - i : VP_CHUNK;
             if (!vp_adsr(&x->amp, &x->stage, x->gate, x->peak, p->a, p->d, p->s, p->r)) break;
             vp_adsr(&x->fenv, &x->fstage, x->gate, 32767, p->fa, p->fd, p->fs, p->fr);
+            if (x->inc != x->tinc && x->tinc) {  /* GLIDE: a step of the slide each chunk (its time as an envelope's) */
+                uint32_t gi = anm.trk[t].glide;
+                int32_t d = (int32_t)(x->tinc - x->inc), st;
+                if (!gi) x->inc = x->tinc;
+                else {
+                    st = (int32_t)(((int64_t)d * ANM_ENV_C[(gi * 100u / 127u) & 127u]) >> 16);
+                    if (st == 0 || (d > 0 ? d - st : st - d) < 64) x->inc = x->tinc;
+                    else x->inc += (uint32_t)st;
+                }
+            }
             vp_voice(x, p, vp_tb[t] + i, m);
         }
     }

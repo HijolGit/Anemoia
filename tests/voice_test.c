@@ -185,7 +185,29 @@ int main(int argc, char **argv)
         }
         anm_patch[0].engine = ENG_SUB;
     }
-    printf("voices: every wave of SUB and CHIP bounded at every cutoff and resonance, filter closed/open rms %.0f/%.0f, release, stealing, the effects die away, the %u presets sound, the 5 drum kits%s\n",
+    {                                           /* MONO, LEGATO, GLIDE: one voice; the key under sounds again; a slide */
+        uint32_t n1;
+        vp_all_off(); render(800, &peak, &rms);
+        anm.trk[0].vmode = ANM_VM_MONO; anm.trk[0].glide = 0;
+        vp_note_on(0, 48, 100, 1); vp_note_on(0, 55, 100, 1); render(10, &peak, &rms);
+        for (v = 0, c = 0; v < ANM_NV; v++) c += vp[v].gate && vp[v].track == 0;
+        CHECK(c == 1, "MONO: %u voices held on the track", c);
+        vp_note_off(0, 55); render(10, &peak, &rms);
+        for (v = 0, n1 = 0; v < ANM_NV; v++) if (vp[v].gate && vp[v].track == 0) n1 = vp[v].note;
+        CHECK(n1 == 48, "MONO: the key under did not sound again (%u)", n1);
+        vp_note_off(0, 48); render(400, &peak, &rms);
+        anm.trk[0].vmode = ANM_VM_LEGATO; anm.trk[0].glide = 60;
+        vp_note_on(0, 48, 100, 0); render(50, &peak, &rms);
+        vp_note_on(0, 60, 100, 0); render(2, &peak, &rms);
+        for (v = 0, c = 0; v < ANM_NV; v++) if (vp[v].gate && vp[v].track == 0) c = vp[v].inc < vp[v].tinc && vp[v].stage != 0;
+        CHECK(c, "LEGATO + GLIDE: not sliding, or the envelope started again");
+        render(3000, &peak, &rms);
+        for (v = 0, c = 0; v < ANM_NV; v++) if (vp[v].gate && vp[v].track == 0) c = vp[v].inc == vp[v].tinc;
+        CHECK(c, "GLIDE: never got there");
+        vp_all_off(); render(400, &peak, &rms);
+        anm.trk[0].vmode = ANM_VM_POLY; anm.trk[0].glide = 0;
+    }
+    printf("voices: every wave of SUB and CHIP bounded at every cutoff and resonance, filter closed/open rms %.0f/%.0f, release, stealing, the effects die away, the %u presets sound, the 5 drum kits, MONO, LEGATO, GLIDE%s\n",
            lo, hi, (unsigned)ANM_NPRESET, errors ? "" : "  ok");
     return errors ? 1 : 0;
 }

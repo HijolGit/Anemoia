@@ -83,7 +83,7 @@ wrong, and to the official firmware. Installing any firmware is at your own risk
 | HOME | home: the four tracks (KNOB 1 volume, 2 octave -2..+2, 3 swing, 4 pan), the battery; again: a scene. **Held: SETUP** (palette, text, scene; SELECT: LIGHTS, the keys' and the buttons', DARK and GLOW to play in the dark) |
 | SEL | 1: the scale and the root; 2: the chords' kind and voicing (CHORDS tracks) |
 | SEQ | 1: the track's MODE and its generator's knobs; 2: the division, the number of steps, the page; the white keys are the steps |
-| EDIT | 1: OSC (engine; wave, kit or algorithm); 2: MIX (SUB) or OPS (FM); 3: FILTER |
+| EDIT | 1: OSC (engine; wave, kit or algorithm); 2: MIX (SUB) or OPS (FM); 3: FILTER; 4: VOICE (POLY, MONO, LEGATO; GLIDE) |
 | ENV | 1: the amp's ADSR; 2: the filter's |
 | FX | 1: the track's sends; 2: the REVERB (TYPE, DECAY, TONE, MOD); 3: DRIVE, the chorus's rate, the delay. **Held + a white key: PUNCH-IN** |
 | ARP | 1: the arpeggiator; 2: EVOLVE; 3: ANSWER (whom it LISTENs to, VARY, FADE) |

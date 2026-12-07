@@ -122,8 +122,11 @@ typedef struct {
     /* CELLS: a row of cells (one a step) that lives by a RULE, a generation each time round; DENS: how full a new row
      * is sown; SPAN: 1..3 octaves the notes spread over */
     uint8_t crule, cdens, cspan;
-    uint8_t rsv[2];
+    /* VOICE (EDIT 4/4): POLY (as the mode has it), MONO (one voice, the last key held sounding), LEGATO (and a note tied
+     * to the last does not start its envelopes again); GLIDE: 0 off, else how long a note slides from the last one */
+    uint8_t vmode, glide;
 } anm_track_t;
+enum { ANM_VM_POLY, ANM_VM_MONO, ANM_VM_LEGATO, ANM_NVM };
 typedef struct { ANM_TRACK_V9_FIELDS } anm_track_v9_t;
 
 typedef struct {
@@ -778,7 +781,7 @@ static void anm_init(void)
         k->alisten = 0; k->avary = 30; k->afade = 4; k->arp = 0; k->arprate = 3; k->arpoct = 1; k->arplatch = 0;
         k->prevmode = ANM_MODE_STEP;
         k->ehits = 5; k->erot = 0; k->enote = 7; k->crule = 6; k->cdens = 40; k->cspan = 2;
-        k->rsv[0] = k->rsv[1] = 0; anm_pl[t].c_sig = 0;
+        k->vmode = ANM_VM_POLY; k->glide = 0; anm_pl[t].c_sig = 0;
         anm_pl[t].evo_dirty = 1; anm_pl[t].ans_n = 0; anm_pl[t].ans_keys = 0; anm_pl[t].cap_n = 0; anm_pl[t].mk_sig = 0;
         for (i = 0; i < ANM_STEPS; i++) k->step[i].on = 0;
         anm_pl[t].pos = 0; anm_pl[t].gate_left = 0;

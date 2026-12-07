@@ -27,6 +27,8 @@
  *              pulse; CHIP a triangle at 1, 2, 4 or 8 bits)
  *              tap 2: MIX, SUB only (KNOB 1 the SUB octave's level, 2 the NOISE, 3 PULSE's width: PW)
  *              tap 3: FILTER (KNOB 1 type LP / BP / HP, 2 cutoff, 3 resonance, 4 how far its envelope opens it)
+ *              tap 4: VOICE (KNOB 1 POLY, MONO: one voice, the last key held; LEGATO: and tied notes do not attack
+ *              again; 2 GLIDE: OFF, or how long a note slides from the last)
  *   ENV        tap 1: the AMP envelope, tap 2: the FILTER's (KNOB 1..4: attack, decay, sustain, release)
  *   FX         tap 1: the selected track's SENDS (KNOB 1..4: DIST, CHORUS, REVERB, DELAY); tap 2: the REVERB (TYPE,
  *              DECAY, TONE, MOD); tap 3: DRIVE, the chorus's RATE, the delay's TIME in note values and its FEEDBACK
@@ -195,7 +197,7 @@ static void song_up(const anm_song_v9_t *i, anm_song_t *o)   /* an older song: i
         o->trk[t] = d.trk[t];
         memcpy(&o->trk[t], &i->trk[t], sizeof i->trk[t]);
         o->trk[t].ehits = 5; o->trk[t].erot = 0; o->trk[t].enote = 7; o->trk[t].crule = 6; o->trk[t].cdens = 40;
-        o->trk[t].cspan = 2; o->trk[t].rsv[0] = o->trk[t].rsv[1] = 0;
+        o->trk[t].cspan = 2; o->trk[t].vmode = ANM_VM_POLY; o->trk[t].glide = 0;
     }
 }
 #define PROJ_COPY(o, i)                                                                                                  \
@@ -474,8 +476,8 @@ static void put_hz(char *p, uint32_t hz)        /* 440Hz, 2.4k, 12k */
     else { p = put_u(p, hz / 1000u); put(p, "k"); }
 }
 
-enum { PG_STEPS, PG_OSC, PG_MIX, PG_FILTER, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SCALE2, PG_SEQ, PG_SEQ2, PG_FX, PG_FX2, PG_FXR, PG_PRESET, PG_SAVE, PG_REC, PG_ARP, PG_EVO, PG_ANS, PG_LFO, PG_AUTO, PG_SETUP, PG_SETUP2, PG_SCENE, PG_N };
-static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "MIX", "FILTER", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "CHORD", "SEQ", "STEPS", "SENDS", "FX", "REVERB", "PRESETS", "PROJECTS", "REC", "ARP", "EVOLVE", "ANSWER", "LFO", "AUTOMATION", "SETUP", "LIGHTS", ""};
+enum { PG_STEPS, PG_OSC, PG_MIX, PG_FILTER, PG_VOICE, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SCALE2, PG_SEQ, PG_SEQ2, PG_FX, PG_FX2, PG_FXR, PG_PRESET, PG_SAVE, PG_REC, PG_ARP, PG_EVO, PG_ANS, PG_LFO, PG_AUTO, PG_SETUP, PG_SETUP2, PG_SCENE, PG_N };
+static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "MIX", "FILTER", "VOICE", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "CHORD", "SEQ", "STEPS", "SENDS", "FX", "REVERB", "PRESETS", "PROJECTS", "REC", "ARP", "EVOLVE", "ANSWER", "LFO", "AUTOMATION", "SETUP", "LIGHTS", ""};
 static const char *const SUBW_NAME[SUBW_N] = {"SINE", "TRI", "SQUARE", "SAW", "PULSE"};
 static const char *const CHIPW_NAME[CHIPW_N] = {"1-BIT", "2-BIT", "4-BIT", "8-BIT"};
 static const char *const FLT_NAME[FLT_N] = {"LP", "BP", "HP"};
@@ -961,6 +963,15 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
         if (p->swave == SUBW_PULSE) k[2].label = "PW";   /* (PULSE's alone) */
         put(put_u(k[2].value, 6u + p->pw * 88u / 127u), "%"); k[2].bar = p->pw;
         break;
+    case PG_VOICE: {                            /* EDIT 4/4: POLY, MONO, LEGATO; the GLIDE */
+        static const char *const VM[ANM_NVM] = {"POLY", "MONO", "LEGATO"};
+        const anm_track_t *tk = &anm.trk[sel];
+        if (anm_patch[sel].engine == ENG_DRUM) break;
+        k[0].label = "VOICE"; put(k[0].value, VM[tk->vmode % ANM_NVM]);
+        k[1].label = "GLIDE"; k[1].bar = tk->glide;
+        if (tk->glide) put_ms(k[1].value, ANM_ENV_MS[(tk->glide * 100u / 127u) & 127u]); else put(k[1].value, "OFF");
+        break;
+    }
     case PG_FILTER:
         k[0].label = "TYPE"; put(k[0].value, FLT_NAME[p->fmode % FLT_N]);
         k[1].label = "CUTOFF"; put_hz(k[1].value, ANM_CUT_HZ[p->cutoff & 127u]); k[1].bar = p->cutoff;
@@ -1171,6 +1182,11 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
         if (i == 0u) p->sub = (uint8_t)clamp127(p->sub + 2 * e);
         if (i == 1u) p->noise = (uint8_t)clamp127(p->noise + 2 * e);
         if (i == 2u && p->swave == SUBW_PULSE) p->pw = (uint8_t)clamp127(p->pw + 2 * e);
+        break;
+    case PG_VOICE:
+        if (p->engine == ENG_DRUM) break;
+        if (i == 0u) anm.trk[sel].vmode = (uint8_t)step_in(anm.trk[sel].vmode, e, ANM_NVM);
+        if (i == 1u) anm.trk[sel].glide = (uint8_t)clamp127(anm.trk[sel].glide + 2 * e);
         break;
     case PG_FILTER:
         if (i == 0u) p->fmode = (uint8_t)step_in(p->fmode, e, FLT_N);
@@ -1708,6 +1724,28 @@ static void vis_cells(uint32_t len, uint32_t pos)   /* CELLS: the generations, t
     q = put(s, "RULE "); q = put_u(q, ANM_RULE[k->crule % ANM_NRULE]); q = put(q, "  GEN "); put_u(q, p->c_gen);
     text_c(120, 142, s, C_OFF);
 }
+static void vis_voice(void)                     /* EDIT 4/4: three notes, as they will be heard: apart (POLY: they may
+                                                 * overlap), one after the other (MONO), tied (LEGATO); the GLIDE a slope */
+{
+    static const char *const DESC[ANM_NVM] = {"NOTES OVERLAP, AS THE MODE PLAYS", "ONE VOICE: THE LAST KEY HELD",
+                                             "ONE VOICE, TIED NOTES SLIDE ON"};
+    const anm_track_t *tk = &anm.trk[sel];
+    static const int8_t LVL[3] = {0, 5, 2};      /* (the three notes' heights, in steps of 12 px) */
+    uint32_t m = tk->vmode % ANM_NVM, j;
+    int32_t gw = tk->glide ? 4 + tk->glide * 40 / 127 : 0, x0 = 16;
+    for (j = 0; j < 3u; j++) {
+        int32_t x = x0 + (int32_t)j * 70, y = 104 - LVL[j] * 11, w = m == ANM_VM_LEGATO ? 70 : 62, py = j ? 104 - LVL[j - 1u] * 11 : y, st;
+        if (j && gw) for (st = 0; st < gw; st++) {   /* the slide from the note before */
+            int32_t yy = py + (y - py) * st / gw;
+            cv_rect(x + st, yy, 1, 4, TRACK_COL[sel]);
+        }
+        cv_rect(x + (j ? gw : 0), y, w - (j ? gw : 0) - (m == ANM_VM_LEGATO ? 0 : 6), 4, TRACK_COL[sel]);
+        if (m != ANM_VM_LEGATO || !j) cv_rect(x, 114, 2, 6, C_ACC);   /* (each note's envelope starts again) */
+    }
+    if (m == ANM_VM_POLY) cv_rect(x0 + 50, 74, 40, 4, C_OFF);   /* (POLY: a note may ring under the next) */
+    text_c(120, 26, DESC[m], C_OFF);
+    text_c(120, 128, m == ANM_VM_LEGATO ? "ONE ATTACK, THE REST TIED" : "A TICK: A NOTE ATTACKS", C_OFF);
+}
 static void vis_seq(void)                       /* SEQ: TURING's register and what it played; STEP: the steps */
 {
     const anm_track_t *k = &anm.trk[sel];
@@ -2186,8 +2224,11 @@ static void draw_visual(void)
         }
         q = put(s, "T"); q = put_u(q, sel + 1u); q = put(q, " "); q = put(q, ENG_NAME[p->engine % ENG_N]); q = put(q, " ");
         put(q, page == PG_MIX && p->engine == ENG_FM ? "OPS" : PAGE_NAME[page]);
-        vis_title(s, page == PG_OSC ? "1/3" : page == PG_MIX ? "2/3" : page == PG_FILTER ? "3/3" : page == PG_AMP ? "1/2" : "2/2", TRACK_COL[sel]);
-        if (p->engine == ENG_DRUM && page != PG_OSC) {   /* (the kit shapes its own sounds) */
+        vis_title(s, page == PG_OSC ? "1/4" : page == PG_MIX ? "2/4" : page == PG_FILTER ? "3/4" : page == PG_VOICE ? "4/4" : page == PG_AMP ? "1/2" : "2/2", TRACK_COL[sel]);
+        if (p->engine == ENG_DRUM && page == PG_VOICE) {
+            text_c(120, 70, "DRUMS: EACH HIT ITS VOICE", C_OFF); text_c(120, 88, "NO MONO, NO GLIDE", C_OFF);
+        }
+        else if (p->engine == ENG_DRUM && page != PG_OSC) {   /* (the kit shapes its own sounds) */
             text_c(120, 70, "DRUM KIT: ITS SOUNDS", C_OFF); text_c(120, 88, "HAVE THEIR OWN SHAPE", C_OFF);
         }
         else if (page == PG_OSC && p->engine == ENG_DRUM) vis_kit(p);
@@ -2195,6 +2236,7 @@ static void draw_visual(void)
         else if (page == PG_OSC) vis_osc(p);
         else if (page == PG_MIX) vis_mix(p);
         else if (page == PG_FILTER) vis_filter(p);
+        else if (page == PG_VOICE) vis_voice();
         else vis_env(page == PG_AMP ? &p->a : &p->fa);
         vis_tracks();
     }
@@ -2579,7 +2621,7 @@ static void app_step(void)
         if (!fx_used && fm1_ms - fx_t < 400u) { page = page == PG_FX ? PG_FXR : page == PG_FXR ? PG_FX2 : PG_FX; edit = 0; }
         fx_down = 0;
     }
-    if (b & (1u << BTN_EDIT)) { page = page == PG_OSC ? PG_MIX : page == PG_MIX ? PG_FILTER : PG_OSC; edit = 0; }   /* OSC, MIX, FILTER, OSC.. */
+    if (b & (1u << BTN_EDIT)) { page = page == PG_OSC ? PG_MIX : page == PG_MIX ? PG_FILTER : page == PG_FILTER ? PG_VOICE : PG_OSC; edit = 0; }   /* OSC, MIX, FILTER, VOICE, OSC.. */
     if (b & (1u << BTN_ENV)) { page = page == PG_AMP ? PG_FENV : PG_AMP; edit = 0; }
     if (page == PG_REC && rec_mode == REC_STEP) {   /* step REC: OCT- back a step, OCT+ a rest (the step emptied) */
         uint32_t len = anm_len(sel);
@@ -2596,8 +2638,8 @@ static void app_step(void)
             int32_t c = (int32_t)set.tempo + e;
             set.tempo = (uint8_t)(c < 40 ? 40 : c > 240 ? 240 : c); clk_tempo = set.tempo; dirty = 1; t_change = fm1_ms;
         }
-        else if (page == PG_OSC || page == PG_MIX || page == PG_FILTER)
-            page = (uint32_t)(PG_OSC + step_in((int32_t)(page - PG_OSC), e, 3));   /* (OSC, MIX, FILTER: in a row) */
+        else if (page == PG_OSC || page == PG_MIX || page == PG_FILTER || page == PG_VOICE)
+            page = (uint32_t)(PG_OSC + step_in((int32_t)(page - PG_OSC), e, 4));   /* (OSC, MIX, FILTER, VOICE: in a row) */
         else if (page == PG_AMP || page == PG_FENV) page = e > 0 ? PG_FENV : PG_AMP;
         else if (page == PG_SEQ || page == PG_SEQ2) page = e > 0 ? PG_SEQ2 : PG_SEQ;
         else if (page == PG_FX || page == PG_FXR || page == PG_FX2) {   /* (SENDS, REVERB, FX: in a row) */
@@ -2652,7 +2694,7 @@ static void app_step(void)
     led_btn(BTN_SEQ, page == PG_SEQ || page == PG_SEQ2);
     led_btn(BTN_SEL, page == PG_SCALE || page == PG_SCALE2);
     led_btn(BTN_FX, page == PG_FX || page == PG_FX2 || page == PG_FXR);
-    led_btn(BTN_EDIT, page == PG_OSC || page == PG_MIX || page == PG_FILTER);
+    led_btn(BTN_EDIT, page == PG_OSC || page == PG_MIX || page == PG_FILTER || page == PG_VOICE);
     led_btn(BTN_ENV, page == PG_AMP || page == PG_FENV);
     led_btn(BTN_HOME, page == PG_STEPS || page == PG_SETUP || page == PG_SETUP2);
     led_btn(BTN_GLO, page == PG_GLOBAL || glo_down);
@@ -2736,6 +2778,7 @@ static void app_step(void)
           ^ (uint32_t)(anm.trk[0].mute | anm.trk[1].mute << 1 | anm.trk[2].mute << 2 | anm.trk[3].mute << 3) << 12
           ^ (uint32_t)(glo_down && (glo_used || fm1_ms - glo_t >= 300u)) << 16) * 16777619u;
     st = sig_bytes(st, (const uint8_t *)&anm_patch[sel], sizeof anm_patch[sel]);
+    st = (st ^ anm.trk[sel].vmode ^ (uint32_t)anm.trk[sel].glide << 4) * 16777619u;
     st = sig_bytes(st, pre_idx, ANM_TRACKS); st = sig_bytes(st, pre_mod, ANM_TRACKS);
     st = (st ^ (rec_down && fm1_ms - rec_t >= 400u ? (fm1_ms - rec_t) / 40u + 1u : 0u) ^ (uint32_t)(fm1_ms - rec_clr_t < 1200u) << 20 ^ rec_cleared << 21) * 16777619u;
     if (page == PG_SEQ && anm.trk[sel].mode == ANM_MODE_BALLS)

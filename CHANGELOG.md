@@ -18,6 +18,9 @@ Every Anemoia release. The packages and their build attestations are on the
 - **LIGHTS** (SETUP 2/2): the keys PLAYED, SCALE (its notes glow), TRACK (and the track's notes light up) or OFF; the
   buttons ON, DIM or OFF; to play in the dark, KEYS DARK (every key glows, the notes played lit bright) and
   BUTTONS GLOW (all glow, the page's bright)
+- **VOICE** (EDIT 4/4), per track: POLY, **MONO** (one voice, the last key held; let go, the key under sounds again)
+  or **LEGATO** (and tied notes slide on without attacking again); **GLIDE** from the last note, OFF to ~1 s (POLY
+  too: each new note slides from the track's last)
 - Octaves **-2..+2** (OCT- OCT+, and each track's)
 - The home screen: T2 and T4 named on the right, the four squares in the middle; no more marks beside them
 - Projects version 10; those of 1.0 and 1.1 open as they were
