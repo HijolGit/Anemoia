@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anemoia · a generative firmware for the M-VAVE FM-1</title>
+<meta name="description" content="Anemoia: a light generative firmware for the M-VAVE FM-1. Download and install.">
+<link rel="icon" href="media/logo.png">
+<style>
+  :root {
+    --ground: #150c1a; --panel: #241730; --rule: #2e2036; --text: #f0d8c8; --dim: #7a6080;
+    --accent: #ffaa80; --coral: #ff8a6a; --lilac: #b896e0; --rose: #f09ab8; --gold: #ffcf7a;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--ground); }
+  body {
+    margin: 0; color: var(--text); font: 15px/1.6 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    background: linear-gradient(180deg, var(--ground) 0%, var(--ground) 55%, #2a1626 85%, #3a1e2e 100%) fixed;
+  }
+  a { color: var(--accent); }
+  img { image-rendering: pixelated; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 32px 20px 80px; }
+  header { text-align: center; }
+  header img.logo { width: 96px; }
+  h1 { font-size: 34px; letter-spacing: 6px; margin: 8px 0 0; color: var(--accent); }
+  .tag { color: var(--dim); margin: 4px 0 0; }
+  .scenes { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin: 28px 0 10px; }
+  .scenes img { width: 300px; max-width: 100%; border: 2px solid var(--rule); }
+  .buttons { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 22px 0 8px; }
+  .btn {
+    display: inline-block; padding: 12px 22px; border: 2px solid var(--accent); color: var(--ground);
+    background: var(--accent); text-decoration: none; font-weight: bold; letter-spacing: 1px;
+  }
+  .btn.ghost { background: transparent; color: var(--accent); }
+  .small { color: var(--dim); font-size: 13px; text-align: center; }
+  h2 {
+    font-size: 15px; letter-spacing: 3px; text-transform: uppercase; color: var(--accent); margin: 44px 0 10px;
+    padding-bottom: 6px; border-bottom: 2px dotted var(--rule);
+  }
+  h3 { font-size: 15px; color: var(--lilac); margin: 22px 0 6px; }
+  ol, ul { padding-left: 22px; }
+  li { margin: 6px 0; }
+  code { background: var(--panel); padding: 1px 6px; color: var(--gold); }
+  pre { background: var(--panel); padding: 12px 14px; overflow-x: auto; color: var(--gold); }
+  .warn { border-left: 4px solid var(--rose); background: var(--panel); padding: 10px 14px; margin: 16px 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-top: 12px; }
+  .grid figure { margin: 0; }
+  .grid img { width: 100%; border: 2px solid var(--rule); display: block; }
+  .grid figcaption { color: var(--dim); font-size: 12px; margin-top: 4px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  td { border-top: 1px solid var(--rule); padding: 6px 8px; vertical-align: top; }
+  td:first-child { color: var(--gold); white-space: nowrap; width: 110px; }
+  footer { margin-top: 56px; color: var(--dim); font-size: 13px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img class="logo" src="media/logo.png" alt="Anemoia">
+    <h1>ANEMOIA</h1>
+    <p class="tag">a light generative firmware for the M-VAVE FM-1</p>
+  </header>
+
+  <div class="scenes">
+    <img src="media/sunset.gif" alt="SUNSET: a pine on a cliff, a banded sun, the wind on the tempo">
+    <img src="media/campfire.gif" alt="CAMPFIRE: a fire by a lake at night">
+  </div>
+
+  <div class="buttons">
+    <a class="btn" id="dl" href="https://github.com/HijolGit/Anemoia/releases/latest/download/anemoia.fwsc">DOWNLOAD anemoia.fwsc</a>
+    <a class="btn ghost" href="sim/">TRY IT IN YOUR BROWSER</a>
+  </div>
+  <p class="small">
+    <span id="ver">The latest release</span> ·
+    <a href="https://github.com/HijolGit/Anemoia/releases/latest">release notes and checksums</a> ·
+    <a href="https://github.com/HijolGit/Anemoia">source (GPL-3.0)</a>
+  </p>
+
+  <h2>What it is</h2>
+  <p>
+    Four tracks in one scale. Each plays its own steps or a generator — TURING, CHORDS, ATLAS, MARKOV, BALLS, ANSWER —
+    with an arpeggiator and EVOLVE on every track. Light engines (SUB, CHIP, FM, five drum kits) on a budget of ten
+    voices, so it never crackles. Four knobs on top, a picture below; nothing to confirm. And a pixel-art dusk whose
+    wind follows the tempo.
+  </p>
+  <div class="grid">
+    <figure><img src="media/home.png" alt=""><figcaption>Home: the four tracks</figcaption></figure>
+    <figure><img src="media/atlas.png" alt=""><figcaption>ATLAS: a map of drum patterns</figcaption></figure>
+    <figure><img src="media/chords.png" alt=""><figcaption>CHORDS: progressions</figcaption></figure>
+    <figure><img src="media/balls.png" alt=""><figcaption>BALLS: notes where they hit</figcaption></figure>
+    <figure><img src="media/answer.png" alt=""><figcaption>ANSWER: a track replies</figcaption></figure>
+    <figure><img src="media/setup.png" alt=""><figcaption>SETUP: eight palettes</figcaption></figure>
+  </div>
+
+  <h2>Before you start</h2>
+  <div class="warn">
+    Installing any firmware is at your own risk. Keep the FM-1 charged and connected by a good USB cable, and
+    <b>do not unplug it while it writes</b>. Make a backup of your FM-1 first (step 1).
+  </div>
+  <ul>
+    <li>The file for the FM-1 is <code>anemoia.fwsc</code> (the button above always gives the latest).</li>
+    <li>Anemoia runs on the first FM-1s and on the newer ones (the UC25HQ80 flash chip); it was tried on an FM-1 with
+      m-bootloader.</li>
+    <li>Other firmwares may write where Anemoia keeps its projects: save what matters before you try another one.</li>
+  </ul>
+
+  <h2>Install</h2>
+
+  <h3>A. With m-bootloader and M-Flasher (recommended)</h3>
+  <ol>
+    <li><b>Back up</b> the whole FM-1 with M-Flasher (its backup), or with the
+      <a href="https://thefirmwarehub.com">FM-1 Firmware Hub</a>, which saves a 1 MB file before it writes.</li>
+    <li>If m-bootloader is not on your FM-1 yet, let M-Flasher install it: it adds a download mode and a recovery menu,
+      the safety net for everything below.</li>
+    <li>Put the FM-1 in <b>download mode</b> (with m-bootloader: hold <b>REC</b> while switching it on).</li>
+    <li>In M-Flasher, choose <b>install</b>, pick <code>anemoia.fwsc</code>, and <b>keep the boot area</b> (m-bootloader
+      stays in place). Let it write to the end.</li>
+    <li>The FM-1 restarts on a sunset with the word ANEMOIA, then the home screen. Press <b>PLAY</b>.</li>
+  </ol>
+
+  <h3>B. Over USB from a computer, with Python</h3>
+  <p>From a copy of the <a href="https://github.com/HijolGit/Anemoia">repository</a> (Linux, macOS, Windows):</p>
+  <pre>pip3 install mido python-rtmidi
+python3 tools/fm1_install.py anemoia.fwsc     # asks before it writes, then restarts the FM-1 into Anemoia
+python3 tools/fm1_install.py --info           # what runs on the connected FM-1</pre>
+
+  <h2>If something goes wrong</h2>
+  <ul>
+    <li><b>With m-bootloader</b>: hold <b>PLAY</b> while switching on: its recovery menu. Choose <b>MIDI MODE</b>, then
+      any installer (M-Flasher, the Firmware Hub) puts a firmware back.</li>
+    <li><b>Anemoia's own rescue</b>: hold <b>OCT−</b> while switching on: USB rescue (no sound, only the updater); install
+      again from there.</li>
+    <li><b>Back to the official firmware</b>: the <a href="https://thefirmwarehub.com">FM-1 Firmware Hub</a> in Chrome
+      or Edge, or restore your backup with M-Flasher.</li>
+  </ul>
+
+  <h2>First steps</h2>
+  <table>
+    <tr><td>PLAY</td><td>start / stop: the demo plays at once (a bass, a lead, ATLAS on the 808, a chip line)</td></tr>
+    <tr><td>ALGO</td><td>which track (T1..T4); the keys play it</td></tr>
+    <tr><td>HOME</td><td>the four tracks (volume, octave, swing, pan); again: a scene. Held: SETUP (palette, text, scene)</td></tr>
+    <tr><td>SEQ</td><td>the track's MODE: STEP, TURING, CHORDS, ATLAS, MARKOV, ANSWER, BALLS; again: its steps</td></tr>
+    <tr><td>PRESETS</td><td>turn it: the next sound, heard at once</td></tr>
+    <tr><td>EDIT / ENV / FX</td><td>the sound: engine and filter / envelopes / effects</td></tr>
+    <tr><td>ARP</td><td>arpeggiator, EVOLVE, ANSWER</td></tr>
+    <tr><td>REC</td><td>record (step or live); held: clear the track</td></tr>
+    <tr><td>SAVE</td><td>8 projects: a white key tapped loads, held one second saves. And it remembers by itself.</td></tr>
+  </table>
+  <p>Every control: the <a href="https://github.com/HijolGit/Anemoia#controls">README</a>.</p>
+
+  <footer>
+    Anemoia is built on Dinghy (zvenson), Felucca (Leo Kuroshita, Hügelton Instruments) and SLOOP (isod89); its
+    generators follow Tessera's (Rastapopolix). GPL-3.0-only. Made with Claude.
+  </footer>
+</div>
+<script>
+  /* the latest release's version and its file, from GitHub's API (the button works without it) */
+  fetch("https://api.github.com/repos/HijolGit/Anemoia/releases/latest").then(r => r.ok ? r.json() : null).then(j => {
+    if (!j) return;
+    document.getElementById("ver").textContent = "Version " + j.tag_name.replace(/^v/, "") + " · " + j.published_at.slice(0, 10);
+  }).catch(() => {});
+</script>
+</body>
+</html>
