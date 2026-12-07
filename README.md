@@ -52,6 +52,8 @@ nothing to confirm, every list stopping at its ends.
 - **ARP** on every track (UP, DOWN, UP-DN, RANDOM, PLAYED; rate, octaves, latch), **EVOLVE** (every 1..16 bars, an
   amount of the track changes; gravity brings it back), **ANSWER** (listens to the keys or to another track)
 - **4 to 64 steps** a track; step and live **recording**; the **swing**; mute and solo
+- **AUTOMATION**: REC on, the music playing, every knob that sweeps (sound, mixer, sends, effects) is recorded step
+  by step; up to 8 lanes, listed on LFO 2/2, each muted on its key
 - **Engines**: **SUB** (sine, triangle, square, saw, pulse; a sub-octave, noise), **CHIP** (a triangle at 1, 2, 4, 8
   bits), **FM** (Felucca's four operators, eight algorithms), each through a resonant filter and two envelopes;
   **DRUM**: five kits of 16 sounds on the white keys, SLOOP's layout: 808, 909, LOFI, GAMEBOY (synthesised) and
@@ -75,16 +77,17 @@ wrong, and to the official firmware. Installing any firmware is at your own risk
 | SELECT | on the home page: the tempo; in a menu: its panels (1/2, 2/2 ..) |
 | ALGO | the track (T1..T4) |
 | PRESETS | the sound bank for the selected track, heard at once (a DRUM track: its kit) |
-| HOME | home: the four tracks (KNOB 1 volume, 2 octave, 3 swing, 4 pan); again: a scene. **Held: SETUP** (palette, text, scene, CPU meter) |
+| HOME | home: the four tracks (KNOB 1 volume, 2 octave, 3 swing, 4 pan), the battery; again: a scene. **Held: SETUP** (palette, text, scene) |
 | SEL | 1: the scale and the root; 2: the chords' kind and voicing (CHORDS tracks) |
 | SEQ | 1: the track's MODE and its generator's knobs; 2: the division, the number of steps, the page; the white keys are the steps |
 | EDIT | 1: OSC (engine; wave, kit or algorithm); 2: MIX (SUB) or OPS (FM); 3: FILTER |
 | ENV | 1: the amp's ADSR; 2: the filter's |
 | FX | 1: the track's sends; 2: the REVERB (TYPE, DECAY, TONE, MOD); 3: DRIVE, the chorus's rate, the delay |
 | ARP | 1: the arpeggiator; 2: EVOLVE; 3: ANSWER (whom it LISTENs to, VARY, FADE) |
-| REC | tapped: STEP or LIVE recording (stopped, LIVE waits for the first key); held: clear the track, after a warning |
+| REC | tapped: REC on (STEP or LIVE for the keys; the knobs moved on any page are recorded while it plays, a red line shows it), again: off; held: clear the track (on LFO 2/2: the lane), after a warning |
+| LFO | 1: the LFOs (to come); 2: AUTOMATION, the lanes (KNOB 1 one, 2 its MUTE; white keys 1-8 mute them) |
 | SAVE | 8 projects: a white key tapped loads, held one second saves |
-| GLO | tapped: MIDI channel, sync; held: white keys 1-4 mute, 5-8 solo |
+| GLO | tapped: MIDI channel, sync, the CPU (its mean and its peaks); held: white keys 1-4 mute, 5-8 solo |
 | keys | play the selected track |
 
 ## Build, test

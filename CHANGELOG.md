@@ -5,8 +5,17 @@ Every Anemoia release. The packages and their build attestations are on the
 [download page](https://hijolgit.github.io/Anemoia/). Identity: FM-1_94Y for release X.Y.
 (Dinghy's own history, the platform underneath: [docs/DINGHY-CHANGELOG.md](docs/DINGHY-CHANGELOG.md).)
 
-## Unreleased
+## 1.1 – 2026-12-07
 
+- **AUTOMATION**: REC on (a red line over every page), the music playing: every knob that sweeps is recorded step by
+  step on its track's steps (the sound's, the mixer's, the sends, the effects'; not the generators' nor the lists).
+  Up to 8 lanes, on LFO 2/2 (LFO 1/2 is kept for the LFOs to come): KNOB 1 picks a lane, 2 mutes it, the white keys
+  1-8 mute them, REC held clears the one picked. A knob turned by hand holds its lane a moment
+- **Battery** at the foot of the home screen (USB: it charges)
+- **CPU** on GLOBAL: its mean and its peaks (the longest block of each quarter second), the last 12 seconds drawn
+  (no longer on the home screen nor in SETUP)
+- The home screen: a faint pixel sun behind the tracks
+- Projects and the autosave of 1.0 open as they were (the new parts at their defaults)
 - **REVERB**, its own page (FX 2/3): four kinds, **ROOM**, **HALL** (a long pre-delay and a swirl), **PLATE**,
   **SPRING** (the chirp), on one plate-style tank (Dattorro); DECAY, TONE (dark to bright), MOD (the tail's
   movement). The four share one memory, the size of the largest: switching costs nothing in RAM

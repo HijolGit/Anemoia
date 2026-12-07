@@ -1,0 +1,44 @@
+100 btn 12
+300 btn 13
+500 btn 6
+600 btn 6
+700 btn 6
+800 enc 3 6
+900 enc 3 6
+1000 enc 3 6
+1100 enc 3 6
+1200 enc 3 6
+1300 enc 3 6
+1400 enc 3 6
+1500 enc 3 6
+1600 enc 3 6
+1700 enc 3 6
+1800 enc 3 6
+1900 enc 3 -6
+2000 enc 3 -6
+2100 enc 3 -6
+2200 enc 3 -6
+2300 enc 3 -6
+2400 enc 3 -6
+2500 enc 3 -6
+2600 enc 3 -6
+2700 enc 3 -6
+2800 enc 3 -6
+2900 enc 3 -6
+2950 shot
+3100 btn 13
+3200 btn 5
+3300 btn 5
+3600 shot
+3800 btn 2
+3900 btn 2
+4000 enc 3 10
+4100 enc 3 10
+4200 btn 5
+4300 btn 5
+4600 shot
+4700 btn 7
+5200 shot
+5300 btn 8
+5600 shot
+5700 end
