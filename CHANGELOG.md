@@ -5,6 +5,22 @@ Every Anemoia release. The packages and their build attestations are on the
 [download page](https://hijolgit.github.io/Anemoia/). Identity: FM-1_94Y for release X.Y.
 (Dinghy's own history, the platform underneath: [docs/DINGHY-CHANGELOG.md](docs/DINGHY-CHANGELOG.md).)
 
+## Unreleased
+
+- **LFOs** (LFO 1/2): four, each on any knob that sweeps (on the selected track, or the effects): SINE, TRIANGLE, SAW,
+  SQUARE, S&H, DRIFT; 8 bars to a 16th on the tempo, starting again with PLAY; DEPTH up and down round the knob's
+  value (a knob, AUTOMATION or a preset moving it: it sways round the new value)
+- **PUNCH-IN**: FX held + a white key, on the whole mix: LOOP 1/4, 1/8, 1/16, 1/32, 1/8T, STUTTER (an 8th halved each
+  beat), LP SWEEP, HP SWEEP (two beats). The loops borrow the delay's memory (no echoes meanwhile). FX tapped: its
+  pages, as before
+- Two generators: **EUCLID** (HITS spread evenly over the steps, ROTATE, the NOTE or the drum) and **CELLS** (a row of
+  cells living by a RULE, a generation each time round; DENS, SPAN)
+- **LIGHTS** (SETUP 2/2): the keys PLAYED, SCALE (its notes glow), TRACK (and the track's notes light up) or OFF; the
+  buttons ON, DIM or OFF
+- Octaves **-2..+2** (OCT- OCT+, and each track's)
+- The home screen: T2 and T4 named on the right, the four squares in the middle; no more marks beside them
+- Projects version 10; those of 1.0 and 1.1 open as they were
+
 ## 1.1 – 2026-12-07
 
 - **AUTOMATION**: REC on (a red line over every page), the music playing: every knob that sweeps is recorded step by

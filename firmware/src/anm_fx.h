@@ -232,6 +232,7 @@ static void rv_frame(int32_t in, int32_t *ol, int32_t *or_)
 }
 static int32_t ds_lp;                            /* the distortion's tone */
 static volatile uint32_t fx_dly_frames = 11025; /* the delay's time in frames (the main loop works it out from the tempo) */
+static volatile uint32_t fx_dly_off;            /* 1: the line is lent (PUNCH-IN's loops): no echoes meanwhile */
 
 static void fx_render(int32_t *out, uint32_t n)
 {
@@ -291,7 +292,7 @@ static void fx_render(int32_t *out, uint32_t n)
             l += rv_l1; r += rv_r1;
         }
         /* DELAY: synced; the repeats through a low-pass, so each one darker */
-        {
+        if (!fx_dly_off) {
             int32_t in = used & 1u << FX_DELAY ? fx_bus[FX_DELAY][i] : 0;
             uint32_t rd = dly_w >= dlen ? dly_w - dlen : dly_w + DLY_LEN - dlen;
             int32_t y = dly_line[rd];

@@ -234,6 +234,28 @@ int main(int argc, char **argv)
         CHECK(hits > 20, "BALLS: only %u notes in 16 bars", hits);
         for (t = 0; t < 4; t++) for (n = 0; n < 128; n++) CHECK(!held[t][n], "BALLS: track %u note %u still held", t, n);
     }
-    printf("core: %u events over %u bars, hash %08x; TURING locks, drifts, thins; CHORD's progressions; ATLAS's map; MARKOV, ANSWER, EVOLVE; BALLS%s\n", ANM_EVENTS, bars, ANM_HASH, errors ? "" : "  ok");
+    {                                           /* EUCLID: HITS notes a loop, evenly; CELLS: it plays, and lives on */
+        uint32_t h, on, i, gens;
+        anm_init();
+        for (t = 0; t < 4; t++) anm.trk[t].mute = t != 1;
+        anm.trk[1].mode = ANM_MODE_EUCLID; anm.trk[1].len = 16;
+        for (h = 1; h <= 16; h++) {
+            anm.trk[1].ehits = (uint8_t)h; anm.trk[1].erot = (uint8_t)(h % 5u);
+            for (on = 0, i = 0; i < 16; i++) on += anm_euclid_on(&anm.trk[1], 16, i);
+            CHECK(on == h, "EUCLID: %u hits asked, %u", h, on);
+        }
+        anm.trk[1].ehits = 5;
+        for (now_tick = 0, n = ev_n; now_tick < 4u * 96u; now_tick++) anm_tick(now_tick);
+        anm_stop();
+        CHECK((ev_n - n) / 2u == 20u, "EUCLID 5/16: %u notes in 4 bars", (ev_n - n) / 2u);
+        anm.trk[1].mode = ANM_MODE_CELLS;
+        for (now_tick = 0, n = ev_n; now_tick < 16u * 96u; now_tick++) anm_tick(now_tick);
+        anm_stop();
+        gens = anm_pl[1].c_gen;
+        CHECK((ev_n - n) / 2u > 20u, "CELLS: only %u notes in 16 bars", (ev_n - n) / 2u);
+        CHECK(gens > 3u || anm_pl[1].c_hist[3][0], "CELLS: it did not live on");
+        for (t = 0; t < 4; t++) for (n = 0; n < 128; n++) CHECK(!held[t][n], "EUCLID / CELLS: track %u note %u still held", t, n);
+    }
+    printf("core: %u events over %u bars, hash %08x; TURING locks, drifts, thins; CHORD's progressions; ATLAS's map; MARKOV, ANSWER, EVOLVE; BALLS; EUCLID, CELLS%s\n", ANM_EVENTS, bars, ANM_HASH, errors ? "" : "  ok");
     return errors ? 1 : 0;
 }

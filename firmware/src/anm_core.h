@@ -32,7 +32,10 @@
 #define ANM_PPQN 24u
 
 enum { ANM_MODE_STEP, ANM_MODE_TURING, ANM_MODE_CHORD, ANM_MODE_ATLAS, ANM_MODE_MARKOV, ANM_MODE_ANSWER, ANM_MODE_BALLS,
-       ANM_NMODE };   /* (EUCLID to come) */
+       ANM_MODE_EUCLID, ANM_MODE_CELLS, ANM_NMODE };
+#define ANM_CELL_HIST 8u                        /* CELLS: the generations kept (the screen draws them) */
+#define ANM_NRULE 9u
+static const uint8_t ANM_RULE[ANM_NRULE] = {30, 45, 54, 60, 90, 105, 110, 150, 184};   /* CELLS' rules (Wolfram's numbers) */
 #define ANM_BALLS_MAX 4u                        /* BALLS: in their box, at most */
 #define ANM_BOX (128 << 8)                      /* BALLS: the box's side (Q8) */
 #define ANM_BAR 96u                             /* ticks a bar (4 quarters of 24) */
@@ -83,33 +86,45 @@ typedef struct {
     uint8_t gate;                               /* ticks the note lasts, 1..96 */
 } anm_step_t;
 
+/* a track's fields as projects up to version 9 kept them (newer ones come after: an old track is the start of a new) */
+#define ANM_TRACK_V9_FIELDS \
+    uint8_t mode;                               /* ANM_MODE_... */                                                    \
+    uint8_t len;                                /* steps in the loop, 1..ANM_STEPS */                                 \
+    uint8_t div;                                /* ticks a step: 6 = a 16th, 12 = an 8th, 3 = a 32nd */               \
+    int8_t oct;                                 /* the track's octave: 0 = the root's octave (C4 when root is C) */   \
+    uint8_t mute;                                                                                                     \
+    anm_step_t step[ANM_STEPS];                 /* (kept whatever the mode: back to STEP, they are there) */          \
+    /* TURING: a shift register of len bits that loops; at each step its last bit comes round to the front, flipped   \
+     * with the CHANGE probability (0: the loop is locked, it repeats; 127: a coin each time) */                      \
+    uint8_t change;                             /* 0..127 */                                                          \
+    uint8_t range;                              /* 0..127: how many scale degrees the notes span (1 .. 3 octaves of 7) */ \
+    uint8_t density;                            /* 0..127: how many steps play (127: all) */                          \
+    uint16_t reg;                               /* the register (WALK draws its chords from it too) */                \
+    uint8_t prog, bars, hit;                    /* CHORD: ANM_PROG_..., 0..3 = 1/2, 1, 2, 4 bars a chord, ANM_HIT_... */ \
+    uint8_t ax, ay, adens;                      /* ATLAS: the point on the map (0..127 each), the density */          \
+    uint8_t arand;                              /* ATLAS: RANDOM, 0..127: how far each step's intensity is pushed about, \
+                                                 * anew each time round (0: the map as it is) */                      \
+    uint8_t mleap, mdens, mspan;                /* MARKOV: how far a step may leap (0..127), how many play, 1..3 octaves */ \
+    uint8_t eevery, eamount, egrav;             /* EVOLVE (ARP 2/3): every OFF/1/2/4/8/16 bars (an index), how much   \
+                                                 * changes, how often it goes back to what it was (0..127) */         \
+    uint8_t alisten, avary, afade;              /* ANSWER: whom it listens to (0 the keys, 1..4 T1..T4), how much each \
+                                                 * answer strays (0..127), how many answers to a phrase of the keys */ \
+    uint8_t bspeed, bangle, bcount;             /* BALLS (after Tessera's BOUNCE): speed 1..64, angle 0..90 degrees, 1..4 balls */ \
+    uint8_t arp, arprate, arpoct, arplatch, prevmode;   /* ARP (ARP 1/3): ANM_ARP_..., a DIV index, 1..3 octaves, latch; \
+                                                 * prevmode: the mode ANSWER was switched on from (ARP 3/3) */        \
+    uint8_t drum;                               /* 1: the track's sound is the DRUM engine (kept so by the firmware) */ \
+
 typedef struct {
-    uint8_t mode;                               /* ANM_MODE_... */
-    uint8_t len;                                /* steps in the loop, 1..ANM_STEPS */
-    uint8_t div;                                /* ticks a step: 6 = a 16th, 12 = an 8th, 3 = a 32nd */
-    int8_t oct;                                 /* the track's octave: 0 = the root's octave (C4 when root is C) */
-    uint8_t mute;
-    anm_step_t step[ANM_STEPS];                 /* (kept whatever the mode: back to STEP, they are there) */
-    /* TURING: a shift register of len bits that loops; at each step its last bit comes round to the front, flipped
-     * with the CHANGE probability (0: the loop is locked, it repeats; 127: a coin each time) */
-    uint8_t change;                             /* 0..127 */
-    uint8_t range;                              /* 0..127: how many scale degrees the notes span (1 .. 3 octaves of 7) */
-    uint8_t density;                            /* 0..127: how many steps play (127: all) */
-    uint16_t reg;                               /* the register (WALK draws its chords from it too) */
-    uint8_t prog, bars, hit;                    /* CHORD: ANM_PROG_..., 0..3 = 1/2, 1, 2, 4 bars a chord, ANM_HIT_... */
-    uint8_t ax, ay, adens;                      /* ATLAS: the point on the map (0..127 each), the density */
-    uint8_t arand;                              /* ATLAS: RANDOM, 0..127: how far each step's intensity is pushed about,
-                                                 * anew each time round (0: the map as it is) */
-    uint8_t mleap, mdens, mspan;                /* MARKOV: how far a step may leap (0..127), how many play, 1..3 octaves */
-    uint8_t eevery, eamount, egrav;             /* EVOLVE (ARP 2/3): every OFF/1/2/4/8/16 bars (an index), how much
-                                                 * changes, how often it goes back to what it was (0..127) */
-    uint8_t alisten, avary, afade;              /* ANSWER: whom it listens to (0 the keys, 1..4 T1..T4), how much each
-                                                 * answer strays (0..127), how many answers to a phrase of the keys */
-    uint8_t bspeed, bangle, bcount;             /* BALLS (after Tessera's BOUNCE): speed 1..64, angle 0..90 degrees, 1..4 balls */
-    uint8_t arp, arprate, arpoct, arplatch, prevmode;   /* ARP (ARP 1/3): ANM_ARP_..., a DIV index, 1..3 octaves, latch;
-                                                 * prevmode: the mode ANSWER was switched on from (ARP 3/3) */
-    uint8_t drum;                               /* 1: the track's sound is the DRUM engine (kept so by the firmware) */
+    ANM_TRACK_V9_FIELDS
+    /* EUCLID: HITS spread as evenly as can be over the track's steps, turned by ROTATE, on one NOTE (a scale degree + 7;
+     * a drum track: its sound) */
+    uint8_t ehits, erot, enote;
+    /* CELLS: a row of cells (one a step) that lives by a RULE, a generation each time round; DENS: how full a new row
+     * is sown; SPAN: 1..3 octaves the notes spread over */
+    uint8_t crule, cdens, cspan;
+    uint8_t rsv[2];
 } anm_track_t;
+typedef struct { ANM_TRACK_V9_FIELDS } anm_track_v9_t;
 
 typedef struct {
     uint8_t swing;                              /* 0..127: every second step late by up to half a step (50 % .. 75 %) */
@@ -119,6 +134,8 @@ typedef struct {
     uint8_t chrd, voic;                         /* CHORD tracks: the chord's kind (ANM_CHRD_...), its voicing (ANM_VOIC_...) */
     anm_track_t trk[ANM_TRACKS];
 } anm_song_t;
+typedef struct { uint8_t swing, solo, root, scale, chrd, voic; anm_track_v9_t trk[ANM_TRACKS]; } anm_song_v9_t;   /* (up to
+                                                 * version 9) */
 
 /* what the sequencer is playing, per track (read by the screen: a 32-bit store each, safe to read) */
 typedef struct {
@@ -149,11 +166,15 @@ typedef struct {
     uint8_t b_hit;
     int8_t cap_deg[ANM_ANS_MAX];
     uint8_t skip;                               /* REC: step skip-1 was just played by hand: not again this time round */
+    /* CELLS: the row now (64 cells in two words), the generations before it (the screen), how many lived, what it was
+     * sown with */
+    uint32_t cl[2], c_hist[ANM_CELL_HIST][2], c_gen, c_sig;
 } anm_play_t;
 
 static anm_song_t anm;
 static anm_play_t anm_pl[ANM_TRACKS];
-static const char *const ANM_MODE_NAME[ANM_NMODE] = {"STEP", "TURING", "CHORDS", "ATLAS", "MARKOV", "ANSWER", "BALLS"};
+static const char *const ANM_MODE_NAME[ANM_NMODE] = {"STEP", "TURING", "CHORDS", "ATLAS", "MARKOV", "ANSWER", "BALLS",
+                                                     "EUCLID", "CELLS"};
 /* ANSWER, a phrase from the keys: the main loop builds it (ms), the interrupt takes it at its next bar */
 static struct { volatile uint8_t ready; uint8_t t, n; uint16_t pos[ANM_ANS_MAX]; int8_t deg[ANM_ANS_MAX]; uint8_t vel[ANM_ANS_MAX]; uint32_t len; } anm_seed;
 static const char ANM_ATLAS_MAP[9][ANM_AT_NPART][17] = {   /* [y * 3 + x]: x from straight to broken, y from sparse to busy */
@@ -495,6 +516,7 @@ static void anm_evolve(uint32_t t)
         for (i = 0; i < ANM_STEPS; i++) p->home[i] = k->step[i];
         p->home_reg = k->reg ? k->reg : 1u; p->home_x = k->ax ? k->ax : 1u; p->home_y = k->ay;
         if (k->mode == ANM_MODE_BALLS) p->home_x = (uint8_t)(k->bangle + 1u);   /* (BALLS: its angle) */
+        if (k->mode == ANM_MODE_EUCLID) { p->home_x = (uint8_t)(k->erot + 1u); p->home_y = k->ehits; }   /* (EUCLID: its turn, its hits) */
         p->evo_dirty = 0;
     }
     switch (k->mode) {
@@ -516,6 +538,17 @@ static void anm_evolve(uint32_t t)
         k->bangle = (uint8_t)(a < 0 ? 0 : a > 90 ? 90 : a);
         break;
     }
+    case ANM_MODE_EUCLID:                       /* turned a step, a hit more or less; or back to what was set */
+        if ((anm_dice(t) & 127u) < grav) { k->erot = (uint8_t)(p->home_x ? p->home_x - 1u : 0u); k->ehits = p->home_y; break; }
+        if ((anm_dice(t) & 255u) < amt) k->erot = (uint8_t)((k->erot + (anm_dice(t) & 1u ? 1u : len - 1u)) % len);
+        if ((anm_dice(t) & 511u) < amt) {
+            int32_t h = k->ehits + (anm_dice(t) & 1u ? 1 : -1);
+            k->ehits = (uint8_t)(h < 1 ? 1 : h > (int32_t)len ? (int32_t)len : h);
+        }
+        break;
+    case ANM_MODE_CELLS:                        /* a few cells of the row flip */
+        for (i = 0; i < len; i++) if ((anm_dice(t) & 1023u) < amt) p->cl[i >> 5] ^= 1u << (i & 31u);
+        break;
     case ANM_MODE_MARKOV:                       /* a stretch walked anew; or, falling back, the whole walk as it was */
         if ((anm_dice(t) & 127u) < grav) { anm_markov_walk(t, 0); break; }
         for (i = 1; i < len; i++) if ((anm_dice(t) & 255u) < amt / 2u) { anm_markov_walk(t, i); break; }
@@ -597,6 +630,54 @@ static void anm_balls_step(uint32_t t, uint32_t n)
     p->gen_on[pos] = 1; p->gen_deg[pos] = deg[0];
 }
 
+/* EUCLID: is step pos one of the hits? (spread evenly: Bresenham's line, the same as Bjorklund's up to a turn) */
+static uint32_t anm_euclid_on(const anm_track_t *k, uint32_t len, uint32_t pos)
+{
+    uint32_t h = k->ehits > len ? len : k->ehits, i = (pos + len - k->erot % len) % len;
+    return h && (i * h) % len < h;
+}
+static uint32_t anm_cell(const uint32_t *r, uint32_t i) { return r[i >> 5 & 1u] >> (i & 31u) & 1u; }
+static void anm_cells_sow(uint32_t t)           /* CELLS: a new row, DENS full (a cell at least) */
+{
+    anm_track_t *k = &anm.trk[t];
+    anm_play_t *p = &anm_pl[t];
+    uint32_t len = anm_len(t), i, d = k->cdens;
+    p->cl[0] = p->cl[1] = 0;
+    for (i = 0; i < len; i++) if ((anm_dice(t) & 127u) < d) p->cl[i >> 5] |= 1u << (i & 31u);
+    if (!p->cl[0] && !p->cl[1]) { i = anm_dice(t) % len; p->cl[i >> 5] |= 1u << (i & 31u); }
+}
+static void anm_cells_live(uint32_t t)          /* CELLS: the next generation (the row wraps round); dead or stuck: sown anew */
+{
+    anm_track_t *k = &anm.trk[t];
+    anm_play_t *p = &anm_pl[t];
+    uint32_t len = anm_len(t), i, rule = ANM_RULE[k->crule % ANM_NRULE], nx[2] = {0, 0}, g;
+    for (g = ANM_CELL_HIST - 1u; g; g--) { p->c_hist[g][0] = p->c_hist[g - 1u][0]; p->c_hist[g][1] = p->c_hist[g - 1u][1]; }
+    p->c_hist[0][0] = p->cl[0]; p->c_hist[0][1] = p->cl[1];
+    for (i = 0; i < len; i++) {
+        uint32_t nb = anm_cell(p->cl, (i + len - 1u) % len) << 2 | anm_cell(p->cl, i) << 1 | anm_cell(p->cl, (i + 1u) % len);
+        if (rule >> nb & 1u) nx[i >> 5] |= 1u << (i & 31u);
+    }
+    if ((!nx[0] && !nx[1]) || (nx[0] == p->cl[0] && nx[1] == p->cl[1])) { anm_cells_sow(t); p->c_gen = 0; }
+    else { p->cl[0] = nx[0]; p->cl[1] = nx[1]; p->c_gen++; }
+}
+static int anm_cells_step(uint32_t t, uint32_t len, uint32_t pos, int32_t *deg, uint32_t *vel)
+{
+    anm_track_t *k = &anm.trk[t];
+    anm_play_t *p = &anm_pl[t];
+    uint32_t sig = (uint32_t)k->crule | (uint32_t)k->cdens << 8 | len << 16, n, top, c = 0, j;
+    if (p->c_sig != sig) {                      /* (its knobs moved: sown anew, the generations before forgotten) */
+        p->c_sig = sig; p->rng = 0xC311u ^ (uint32_t)k->reg * 2654435761u ^ t; anm_cells_sow(t); p->c_gen = 0;
+        for (j = 0; j < ANM_CELL_HIST; j++) p->c_hist[j][0] = p->c_hist[j][1] = 0;
+    } else if (pos == 0u) anm_cells_live(t);
+    if (!anm_cell(p->cl, pos)) return 0;
+    n = ANM_SCALE_N[anm.scale < ANM_NSCALE ? anm.scale : 0u];
+    top = n * (k->cspan ? (k->cspan > 3u ? 3u : k->cspan) : 1u);
+    for (j = 0; j < 5u; j++) c += anm_cell(p->cl, (pos + len + j - 2u) % len);   /* (its neighbourhood: how crowded) */
+    *deg = (int32_t)((c - 1u) * top / 4u);
+    *vel = 70u + c * 10u;
+    return 1;
+}
+
 static void anm_tick(uint32_t tick)
 {
     uint32_t t;
@@ -629,6 +710,17 @@ static void anm_tick(uint32_t tick)
                 if (anm_pl[t].mk_sig != sig) { anm_pl[t].mk_sig = sig; anm_markov_walk(t, 0); }
                 on = anm_pl[t].gen_on[pos]; deg = anm_pl[t].gen_deg[pos]; vel = 80u + (anm_pl[t].gen_deg[pos] & 3u) * 10u;
                 gate = div / 2u ? div / 2u : 1u;
+            } else if (k->mode == ANM_MODE_EUCLID) {
+                on = anm_euclid_on(k, len, pos);
+                deg = (int32_t)k->enote - 7;
+                vel = on && anm_euclid_on(k, len, pos) && (pos + len - k->erot % len) % len == 0u ? 115u : 88u;   /* (the
+                                                 * first hit: an accent) */
+                gate = div / 2u ? div / 2u : 1u;
+                anm_pl[t].gen_on[pos] = (uint8_t)on; anm_pl[t].gen_deg[pos] = (int8_t)deg;
+            } else if (k->mode == ANM_MODE_CELLS) {
+                on = (uint32_t)anm_cells_step(t, len, pos, &deg, &vel);
+                gate = div / 2u ? div / 2u : 1u;
+                anm_pl[t].gen_on[pos] = (uint8_t)on; anm_pl[t].gen_deg[pos] = (int8_t)(on ? deg : 0);
             } else if (k->mode == ANM_MODE_TURING) {
                 on = (uint32_t)anm_turing(t, len, &deg, &vel);
                 gate = div / 2u ? div / 2u : 1u;
@@ -685,6 +777,8 @@ static void anm_init(void)
         k->bspeed = 24; k->bangle = 37; k->bcount = 3; anm_pl[t].b_sig = 0;
         k->alisten = 0; k->avary = 30; k->afade = 4; k->arp = 0; k->arprate = 3; k->arpoct = 1; k->arplatch = 0;
         k->prevmode = ANM_MODE_STEP;
+        k->ehits = 5; k->erot = 0; k->enote = 7; k->crule = 6; k->cdens = 40; k->cspan = 2;
+        k->rsv[0] = k->rsv[1] = 0; anm_pl[t].c_sig = 0;
         anm_pl[t].evo_dirty = 1; anm_pl[t].ans_n = 0; anm_pl[t].ans_keys = 0; anm_pl[t].cap_n = 0; anm_pl[t].mk_sig = 0;
         for (i = 0; i < ANM_STEPS; i++) k->step[i].on = 0;
         anm_pl[t].pos = 0; anm_pl[t].gate_left = 0;
