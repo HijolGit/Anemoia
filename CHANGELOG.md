@@ -13,8 +13,10 @@ Every Anemoia release. The packages and their build attestations are on the
 - **PUNCH-IN**: FX held + a white key, on the whole mix: LOOP 1/4, 1/8, 1/16, 1/32, 1/8T, STUTTER (an 8th halved each
   beat), LP SWEEP, HP SWEEP (two beats). The loops borrow the delay's memory (no echoes meanwhile). FX tapped: its
   pages, as before
-- Two generators: **EUCLID** (HITS spread evenly over the steps, ROTATE, the NOTE or the drum) and **CELLS** (a row of
-  cells living by a RULE, a generation each time round; DENS, SPAN)
+- Two generators: **EUCLID** (HITS spread evenly over the steps, ROTATE, the NOTE or the drum) and **TREE** (a row of
+  cells living by a RULE, a generation each time round; DENS, SPAN), drawn as a tree that grows: a generation a level
+  of branches, a live cell a branch, the one playing lit; sown anew, a sapling again
+- **MARKOV DROP** (SEQ 2/2): notes of the walk left out, anew each time round
 - **LIGHTS** (SETUP 2/2): the keys PLAYED, SCALE (its notes glow), TRACK (and the track's notes light up) or OFF; the
   buttons ON, DIM or OFF; to play in the dark, KEYS DARK (every key glows, the notes played lit bright) and
   BUTTONS GLOW (all glow, the page's bright)
@@ -23,7 +25,7 @@ Every Anemoia release. The packages and their build attestations are on the
   too: each new note slides from the track's last)
 - Octaves **-2..+2** (OCT- OCT+, and each track's)
 - The home screen: T2 and T4 named on the right, the four squares in the middle; no more marks beside them
-- Projects version 10; those of 1.0 and 1.1 open as they were
+- Projects version 11 (room kept in each track for what comes); those of 1.0 and 1.1 open as they were
 
 ## 1.1 – 2026-12-07
 

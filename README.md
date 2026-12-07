@@ -49,7 +49,7 @@ nothing to confirm, every list stopping at its ends.
   **CHORDS** (progressions from the scale: POP, 50S, 2-5-1, CIRCLE, TWO, DRONE, WALK; struck HOLD, BEAT, STEP or
   OFFBEAT); **ATLAS** (a map of nine drum patterns, X / Y / DENS, toms on the near misses, RANDOM); **MARKOV** (a walk
   over the scale); **BALLS** (balls in a box, a note where one hits a wall); **ANSWER** (a call and response);
-  **EUCLID** (hits spread evenly, turned); **CELLS** (a row of cells living by a rule, a generation each time round)
+  **EUCLID** (hits spread evenly, turned); **TREE** (cells living by a rule, drawn as a tree growing a level of branches each time round)
 - **ARP** on every track (UP, DOWN, UP-DN, RANDOM, PLAYED; rate, octaves, latch), **EVOLVE** (every 1..16 bars, an
   amount of the track changes; gravity brings it back), **ANSWER** (listens to the keys or to another track)
 - **4 to 64 steps** a track; step and live **recording**; the **swing**; mute and solo
@@ -82,7 +82,7 @@ wrong, and to the official firmware. Installing any firmware is at your own risk
 | PRESETS | the sound bank for the selected track, heard at once (a DRUM track: its kit) |
 | HOME | home: the four tracks (KNOB 1 volume, 2 octave -2..+2, 3 swing, 4 pan), the battery; again: a scene. **Held: SETUP** (palette, text, scene; SELECT: LIGHTS, the keys' and the buttons', DARK and GLOW to play in the dark) |
 | SEL | 1: the scale and the root; 2: the chords' kind and voicing (CHORDS tracks) |
-| SEQ | 1: the track's MODE and its generator's knobs; 2: the division, the number of steps, the page; the white keys are the steps |
+| SEQ | 1: the track's MODE and its generator's knobs; 2: the division, the number of steps, the page (ATLAS: RANDOM, MARKOV: DROP); the white keys are the steps |
 | EDIT | 1: OSC (engine; wave, kit or algorithm); 2: MIX (SUB) or OPS (FM); 3: FILTER; 4: VOICE (POLY, MONO, LEGATO; GLIDE) |
 | ENV | 1: the amp's ADSR; 2: the filter's |
 | FX | 1: the track's sends; 2: the REVERB (TYPE, DECAY, TONE, MOD); 3: DRIVE, the chorus's rate, the delay. **Held + a white key: PUNCH-IN** |

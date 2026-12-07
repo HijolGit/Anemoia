@@ -234,7 +234,7 @@ int main(int argc, char **argv)
         CHECK(hits > 20, "BALLS: only %u notes in 16 bars", hits);
         for (t = 0; t < 4; t++) for (n = 0; n < 128; n++) CHECK(!held[t][n], "BALLS: track %u note %u still held", t, n);
     }
-    {                                           /* EUCLID: HITS notes a loop, evenly; CELLS: it plays, and lives on */
+    {                                           /* EUCLID: HITS notes a loop, evenly; TREE: it plays, and lives on */
         uint32_t h, on, i, gens;
         anm_init();
         for (t = 0; t < 4; t++) anm.trk[t].mute = t != 1;
@@ -248,14 +248,29 @@ int main(int argc, char **argv)
         for (now_tick = 0, n = ev_n; now_tick < 4u * 96u; now_tick++) anm_tick(now_tick);
         anm_stop();
         CHECK((ev_n - n) / 2u == 20u, "EUCLID 5/16: %u notes in 4 bars", (ev_n - n) / 2u);
-        anm.trk[1].mode = ANM_MODE_CELLS;
+        anm.trk[1].mode = ANM_MODE_TREE;
         for (now_tick = 0, n = ev_n; now_tick < 16u * 96u; now_tick++) anm_tick(now_tick);
         anm_stop();
         gens = anm_pl[1].c_gen;
-        CHECK((ev_n - n) / 2u > 20u, "CELLS: only %u notes in 16 bars", (ev_n - n) / 2u);
-        CHECK(gens > 3u || anm_pl[1].c_hist[3][0], "CELLS: it did not live on");
-        for (t = 0; t < 4; t++) for (n = 0; n < 128; n++) CHECK(!held[t][n], "EUCLID / CELLS: track %u note %u still held", t, n);
+        CHECK((ev_n - n) / 2u > 20u, "TREE: only %u notes in 16 bars", (ev_n - n) / 2u);
+        CHECK(gens > 3u || anm_pl[1].c_hist[3][0], "TREE: it did not live on");
+        for (t = 0; t < 4; t++) for (n = 0; n < 128; n++) CHECK(!held[t][n], "EUCLID / TREE: track %u note %u still held", t, n);
     }
-    printf("core: %u events over %u bars, hash %08x; TURING locks, drifts, thins; CHORD's progressions; ATLAS's map; MARKOV, ANSWER, EVOLVE; BALLS; EUCLID, CELLS%s\n", ANM_EVENTS, bars, ANM_HASH, errors ? "" : "  ok");
+    {                                           /* MARKOV's DROP: fewer notes, none at 127 */
+        uint32_t full, some, none;
+        anm_init();
+        for (t = 0; t < 4; t++) anm.trk[t].mute = t != 1;
+        anm.trk[1].mode = ANM_MODE_MARKOV; anm.trk[1].mdens = 127;
+        for (now_tick = 0, n = ev_n; now_tick < 8u * 96u; now_tick++) anm_tick(now_tick);
+        anm_stop(); full = (ev_n - n) / 2u;
+        anm.trk[1].mdrop = 64;
+        for (now_tick = 0, n = ev_n; now_tick < 8u * 96u; now_tick++) anm_tick(now_tick);
+        anm_stop(); some = (ev_n - n) / 2u;
+        anm.trk[1].mdrop = 127;
+        for (now_tick = 0, n = ev_n; now_tick < 8u * 96u; now_tick++) anm_tick(now_tick);
+        anm_stop(); none = (ev_n - n) / 2u;
+        CHECK(some < full && some > full / 4u && none <= full / 64u, "MARKOV DROP: %u, %u, %u notes", full, some, none);
+    }
+    printf("core: %u events over %u bars, hash %08x; TURING locks, drifts, thins; CHORD's progressions; ATLAS's map; MARKOV, ANSWER, EVOLVE; BALLS; EUCLID, TREE; MARKOV's DROP%s\n", ANM_EVENTS, bars, ANM_HASH, errors ? "" : "  ok");
     return errors ? 1 : 0;
 }

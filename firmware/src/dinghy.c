@@ -17,7 +17,7 @@
  *              HOME again: a scene (anm_scene.h; SELECT: SUNSET or CAMPFIRE), its
  *              trees in a wind that follows the tempo (HOME again, or any page: back)
  *   SEQ        tap 1: the track's SEQ page: KNOB 1 MODE (STEP, TURING, CHORDS, ATLAS, MARKOV: KNOB 2 LEAP, 3 DENS, 4 SPAN;
- *              ANSWER: as ARP 3/3; EUCLID: KNOB 2 HITS, 3 ROTATE, 4 the NOTE; CELLS: KNOB 2 the RULE, 3 DENS, 4 SPAN);
+ *              ANSWER: as ARP 3/3; EUCLID: KNOB 2 HITS, 3 ROTATE, 4 the NOTE; TREE: KNOB 2 the RULE, 3 DENS, 4 SPAN);
  *              TURING: KNOB 2 CHANGE (0 locked .. a
  *              coin), 3 RANGE (1..21 scale degrees), 4 DENSITY; CHORDS (after Tessera's): KNOB 2 PROG the progression,
  *              3 BARS a chord, 4 HIT (HOLD, BEAT, STEP: on the track's steps, OFFBEAT); tap 2: STEPS, KNOB 1 DIV (1/4 .. 1/32, triplets too), the
@@ -156,9 +156,9 @@ static volatile uint32_t cpu_acc, cpu_n, cpu_pk;  /* the blocks' times added up,
 
 /* ---- the PROJECTS: 8, one 4 KB flash sector each (blob_*). A load is handed to the audio interrupt (proj_req): it
  * takes the new song between two blocks, so the sequencer never reads half of one and half of another */
-#define PROJ_VER 10u                            /* (2: 64 steps; 3: CHORD; 4: DRUM, ATLAS; 5: RANDOM; 6: MARKOV, ARP, EVOLVE,
+#define PROJ_VER 11u                            /* (2: 64 steps; 3: CHORD; 4: DRUM, ATLAS; 5: RANDOM; 6: MARKOV, ARP, EVOLVE,
                                                  * ANSWER; 7: 1.0; 8: the reverb's kinds; 9: 1.1, AUTOMATION; 10: LFOs, EUCLID,
-                                                 * CELLS) */
+                                                 * TREE; 11: MARKOV's DROP, room in the tracks) */
 #define NPROJ 8u
 /* AUTOMATION: up to 8 lanes, each a knob's value step by step on a track's steps (0xFF: nothing there), recorded
  * while REC is on and the music plays; LFO 2/2 lists them, each can be muted */
@@ -181,25 +181,31 @@ typedef struct { uint8_t ver, tempo, fx[8]; anm_song_t song; PROJ_HEAD_FIELDS la
 typedef struct { uint8_t ver, tempo, fx[4]; anm_song_v9_t song; PROJ_HEAD_FIELDS } proj7_t;   /* (1.0's) */
 typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v9_t song; PROJ_HEAD_FIELDS } proj8_t;
 typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v9_t song; PROJ_HEAD_FIELDS lane_t lane[NLANE]; } proj9_t;   /* (1.1's) */
+typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v10_t song; PROJ_HEAD_FIELDS lane_t lane[NLANE]; lfo_t lfo[NLFO];
+                 uint8_t rsv[16]; } proj10_t;
 static union {                                  /* an older project or autosave, read before it is brought up to date */
-    proj7_t a; proj8_t b; proj9_t c;
+    proj7_t a; proj8_t b; proj9_t c; proj10_t d;
     struct { proj7_t p; uint8_t cur, sel, rsv[2]; } sa;
     struct { proj8_t p; uint8_t cur, sel, rsv[2]; } sb;
     struct { proj9_t p; uint8_t cur, sel, rsv[2]; } sc;
+    struct { proj10_t p; uint8_t cur, sel, rsv[2]; } sd;
 } legacy;
-static void song_up(const anm_song_v9_t *i, anm_song_t *o)   /* an older song: its tracks as they were, the new
-                                                 * generators' knobs at their start */
+static void song_up_n(const uint8_t *head, const uint8_t *trk, uint32_t tsz, anm_song_t *o)   /* an older song: its
+                                                 * tracks as they were (an old track is the start of a new one), what came
+                                                 * since at its start */
 {
-    uint32_t t;
-    anm_song_t d = anm;
-    o->swing = i->swing; o->solo = i->solo; o->root = i->root; o->scale = i->scale; o->chrd = i->chrd; o->voic = i->voic;
+    uint32_t t, j;
+    o->swing = head[0]; o->solo = head[1]; o->root = head[2]; o->scale = head[3]; o->chrd = head[4]; o->voic = head[5];
     for (t = 0; t < ANM_TRACKS; t++) {
-        o->trk[t] = d.trk[t];
-        memcpy(&o->trk[t], &i->trk[t], sizeof i->trk[t]);
-        o->trk[t].ehits = 5; o->trk[t].erot = 0; o->trk[t].enote = 7; o->trk[t].crule = 6; o->trk[t].cdens = 40;
-        o->trk[t].cspan = 2; o->trk[t].vmode = ANM_VM_POLY; o->trk[t].glide = 0;
+        anm_track_t *k = &o->trk[t];
+        memset(k, 0, sizeof *k);
+        k->ehits = 5; k->erot = 0; k->enote = 7; k->crule = 6; k->cdens = 40; k->cspan = 2; k->vmode = ANM_VM_POLY;
+        k->glide = 0; k->mdrop = 0;
+        for (j = 0; j < 7u; j++) k->rsv[j] = 0;
+        memcpy(k, trk + t * tsz, tsz);
     }
 }
+#define song_up(i, o) song_up_n(&(i)->swing, (const uint8_t *)(i)->trk, sizeof (i)->trk[0], (o))
 #define PROJ_COPY(o, i)                                                                                                  \
     do {                                                                                                                 \
         memset((o), 0, sizeof *(o));                                                                                     \
@@ -221,6 +227,11 @@ static void proj_up9(const proj9_t *i, proj_t *o)
 {
     uint32_t u;
     PROJ_COPY(o, i); memcpy(o->fx, i->fx, 8); memcpy(o->lane, i->lane, sizeof o->lane);
+}
+static void proj_up10(const proj10_t *i, proj_t *o)
+{
+    uint32_t u;
+    PROJ_COPY(o, i); memcpy(o->fx, i->fx, 8); memcpy(o->lane, i->lane, sizeof o->lane); memcpy(o->lfo, i->lfo, sizeof o->lfo);
 }
 _Static_assert(sizeof(proj_t) <= SECTOR_MAX, "a project fits a sector");
 static proj_t proj_io;                          /* read into, written from (the main loop's) */
@@ -806,6 +817,9 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
     case PG_SEQ2:                               /* SEQ 2/2: the track's division; the white keys edit its steps */
         k[0].label = "DIV"; put(k[0].value, DIV_NAME[div_index(anm.trk[sel].div)]);
         if (anm.trk[sel].mode != ANM_MODE_TURING) { k[1].label = "STEPS"; put_u(k[1].value, anm_len(sel)); }
+        if (anm.trk[sel].mode == ANM_MODE_MARKOV) {   /* MARKOV 2/2: DROP, notes left out anew each time round */
+            k[3].label = "DROP"; put(put_u(k[3].value, anm.trk[sel].mdrop * 100u / 127u), "%"); k[3].bar = anm.trk[sel].mdrop;
+        }
         if (anm.trk[sel].mode == ANM_MODE_ATLAS) {   /* ATLAS 2/2: RANDOM, the map bent a little each time round */
             k[3].label = "RANDOM"; put(put_u(k[3].value, anm.trk[sel].arand * 100u / 127u), "%"); k[3].bar = anm.trk[sel].arand;
         }
@@ -852,7 +866,7 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
             else if (d < 0) put_u(put(k[3].value, "DEG -"), (uint32_t)-d);
             else put_u(put(k[3].value, "DEG "), (uint32_t)d);
         }
-        if (tk->mode == ANM_MODE_CELLS) {
+        if (tk->mode == ANM_MODE_TREE) {
             k[1].label = "RULE"; put_u(k[1].value, ANM_RULE[tk->crule % ANM_NRULE]);
             k[2].label = "DENS"; put(put_u(k[2].value, tk->cdens * 100u / 127u), "%"); k[2].bar = tk->cdens;
             k[3].label = "SPAN"; put(put_u(k[3].value, tk->cspan ? tk->cspan : 1u), " OCT");
@@ -1102,6 +1116,7 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
             if (rec_cur >= nl) rec_cur = 0;
         }
         if (i == 3u && tk->mode == ANM_MODE_ATLAS) tk->arand = (uint8_t)clamp127(tk->arand + 2 * e);
+        if (i == 3u && tk->mode == ANM_MODE_MARKOV) tk->mdrop = (uint8_t)clamp127(tk->mdrop + 2 * e);
         if (i == 2u && seq_pages() > 1u) seq_page = (uint32_t)step_in((int32_t)seq_page, e, (int32_t)seq_pages());
         break;
     }
@@ -1136,7 +1151,7 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
             if (i == 2u) tk->erot = (uint8_t)(((int32_t)(tk->erot % len) + e % (int32_t)len + (int32_t)len) % (int32_t)len);
             if (i == 3u) tk->enote = (uint8_t)step_in(tk->enote, e, 29);
         }
-        if (tk->mode == ANM_MODE_CELLS) {
+        if (tk->mode == ANM_MODE_TREE) {
             if (i == 1u) tk->crule = (uint8_t)step_in(tk->crule, e, ANM_NRULE);
             if (i == 2u) tk->cdens = (uint8_t)clamp127(tk->cdens + 2 * e);
             if (i == 3u) tk->cspan = (uint8_t)(1 + step_in(tk->cspan ? tk->cspan - 1 : 0, e, 3));
@@ -1704,25 +1719,61 @@ static void vis_euclid(const anm_track_t *k, uint32_t len, uint32_t pos)   /* EU
     q = put_u(s, n); q = put(q, " / "); put_u(q, len);
     text_c(cx, cy - 6, s, C_TXT);
 }
-static void vis_cells(uint32_t len, uint32_t pos)   /* CELLS: the generations, the oldest on top; the row living now at the
-                                                 * foot, its cell playing bright */
+static void tree_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, int32_t w, uint16_t c)   /* a branch: a line of
+                                                 * w x w pixels */
+{
+    int32_t dx = x1 - x0, dy = y1 - y0, n = (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy), k;
+    if (!n) n = 1;
+    for (k = 0; k <= n; k++) cv_rect(x0 + dx * k / n - w / 2, y0 + dy * k / n - w / 2, w, w, c);
+}
+/* TREE: the generations as a tree that grows: the trunk the oldest, each generation a level of branches up from the
+ * one under it, a live cell a branch (from where its cell was a level down: a dead one there, from the nearest live
+ * one, or the trunk); the newest level on top, its branches growing out over the first steps of the loop, the one
+ * playing lit, a bud at each tip. Sown anew (dead, or stuck): a sapling again */
+static void vis_cells(uint32_t len, uint32_t pos)
 {
     const anm_play_t *p = &anm_pl[sel];
     const anm_track_t *k = &anm.trk[sel];
-    uint32_t g, i;
+    uint32_t nh = p->c_gen < ANM_CELL_HIST ? p->c_gen : ANM_CELL_HIST, lv, i, nlev = nh + 1u;
+    const int32_t cx = 120, ground = 140, trunk = 14, step = 9;
+    int32_t px[64], ppx[64], has_prev = 0, top_y = ground - trunk;
+    uint32_t grow = clk_run ? (pos + 1u) * 256u / (len / 4u + 1u) : 256u;   /* (the new level: out over a quarter) */
     char s[24], *q;
-    for (g = 0; g <= ANM_CELL_HIST; g++) {
-        const uint32_t *row = g == ANM_CELL_HIST ? p->cl : p->c_hist[ANM_CELL_HIST - 1u - g];
-        int32_t y = 26 + (int32_t)g * 12;
+    if (grow > 256u) grow = 256u;
+    cv_rect(cx - 70, ground, 140, 1, C_GRID);   /* (the ground) */
+    cv_rect(cx - 2, ground - trunk, 4, trunk, C_OFF);   /* the trunk */
+    for (lv = 0; lv < nlev; lv++) {             /* from the oldest kept (the lowest) up to the row now */
+        const uint32_t *row = lv == nlev - 1u ? p->cl : p->c_hist[nlev - 2u - lv];
+        int32_t y = ground - trunk - (int32_t)(lv + 1u) * step, wide = 24 + (int32_t)(lv + 1u) * 160 / (int32_t)(ANM_CELL_HIST + 1u);
+        int32_t thick = lv + 3u < nlev ? 2 : 1;
+        uint32_t top = lv == nlev - 1u;
         for (i = 0; i < len; i++) {
-            int32_t x = 10 + (int32_t)i * ROW_CW(len);
-            uint32_t on = row[i >> 5 & 1u] >> (i & 31u) & 1u;
-            uint16_t c = g == ANM_CELL_HIST ? (on ? (clk_run && i == pos ? C_HOT : TRACK_COL[sel]) : C_GRID) : (on ? C_OFF : C_BG);
-            cv_rect(x, y, ROW_W(len), g == ANM_CELL_HIST ? 12 : 10, c);
+            int32_t x = cx + ((int32_t)(i * 2u + 1u) - (int32_t)len) * wide / (int32_t)(2u * len), fx, fy = y + step;
+            px[i] = (row[i >> 5 & 1u] >> (i & 31u) & 1u) ? x : -1;
+            if (px[i] < 0) continue;
+            if (!has_prev) { fx = cx; fy = top_y; }   /* (the first level: from the trunk) */
+            else {                              /* from its cell a level down, or the nearest live one */
+                int32_t d, best = -1;
+                for (d = 0; d < (int32_t)len && best < 0; d++) {
+                    if ((int32_t)i - d >= 0 && ppx[i - (uint32_t)d] >= 0) best = (int32_t)i - d;
+                    else if (i + (uint32_t)d < len && ppx[i + (uint32_t)d] >= 0) best = (int32_t)i + d;
+                }
+                fx = best >= 0 ? ppx[best] : cx; if (best < 0) fy = top_y;
+            }
+            if (top) {                          /* the newest: growing out, the one playing lit */
+                uint16_t c = clk_run && i == pos ? C_HOT : TRACK_COL[sel];
+                int32_t ex = fx + (x - fx) * (int32_t)grow / 256, ey = fy + (y - fy) * (int32_t)grow / 256;
+                tree_line(fx, fy, ex, ey, 1, c);
+                if (grow >= 256u) cv_rect(x - 1, y - 2, 3, 3, c);   /* (a bud) */
+                if (clk_run && i == pos) cv_rect(ex - 2, ey - 3, 5, 5, C_HOT);
+            } else tree_line(fx, fy, x, y, thick, lv + 3u < nlev ? C_GRID : C_OFF);
         }
+        for (i = 0; i < len; i++) ppx[i] = px[i];
+        has_prev = 1;
+        { uint32_t any = 0; for (i = 0; i < len; i++) any |= ppx[i] >= 0; if (!any) has_prev = 0; }
     }
-    q = put(s, "RULE "); q = put_u(q, ANM_RULE[k->crule % ANM_NRULE]); q = put(q, "  GEN "); put_u(q, p->c_gen);
-    text_c(120, 142, s, C_OFF);
+    q = put(s, "RULE "); q = put_u(q, ANM_RULE[k->crule % ANM_NRULE]); q = put(q, "  AGE "); put_u(q, p->c_gen);
+    tx(8, 26, s, C_OFF);
 }
 static void vis_voice(void)                     /* EDIT 4/4: three notes, as they will be heard: apart (POLY: they may
                                                  * overlap), one after the other (MONO), tied (LEGATO); the GLIDE a slope */
@@ -1781,7 +1832,7 @@ static void vis_seq(void)                       /* SEQ: TURING's register and wh
     else if (k->mode == ANM_MODE_ANSWER) vis_answer();
     else if (k->mode == ANM_MODE_BALLS) vis_balls();
     else if (k->mode == ANM_MODE_EUCLID) vis_euclid(k, len, pos);
-    else if (k->mode == ANM_MODE_CELLS) vis_cells(len, pos);
+    else if (k->mode == ANM_MODE_TREE) vis_cells(len, pos);
     else if (k->mode == ANM_MODE_TURING || k->mode == ANM_MODE_MARKOV) {
         if (k->mode == ANM_MODE_MARKOV) text_c(120, 26, "A WALK OVER THE SCALE", C_OFF);
         else
@@ -2271,6 +2322,7 @@ static void proj_note(uint32_t i)               /* the page's summary of project
 static int proj_read(uint32_t i)                /* project i into proj_io, whichever version it was saved by; 0: done */
 {
     if (!blob_load(i, &proj_io, sizeof proj_io) && proj_io.ver == PROJ_VER) return 0;
+    if (!blob_load(i, &legacy.d, sizeof legacy.d) && legacy.d.ver == 10u) { proj_up10(&legacy.d, &proj_io); return 0; }
     if (!blob_load(i, &legacy.c, sizeof legacy.c) && legacy.c.ver == 9u) { proj_up9(&legacy.c, &proj_io); return 0; }
     if (!blob_load(i, &legacy.b, sizeof legacy.b) && legacy.b.ver == 8u) { proj_up8(&legacy.b, &proj_io); return 0; }
     if (!blob_load(i, &legacy.a, sizeof legacy.a) && legacy.a.ver == 7u) { proj_up7(&legacy.a, &proj_io); return 0; }
@@ -2436,6 +2488,9 @@ static void app_init(void)
     proj_scan();                                /* which of the 8 projects are saved */
     {                                           /* where we were (saved by this version or an older one) */
         int ok = !slot_load(AUTO_SLOT, &auto_io, sizeof auto_io) && auto_io.p.ver == PROJ_VER;
+        if (!ok && !slot_load(AUTO_SLOT, &legacy.sd, sizeof legacy.sd) && legacy.sd.p.ver == 10u) {
+            proj_up10(&legacy.sd.p, &auto_io.p); auto_io.cur = legacy.sd.cur; auto_io.sel = legacy.sd.sel; ok = 1;
+        }
         if (!ok && !slot_load(AUTO_SLOT, &legacy.sc, sizeof legacy.sc) && legacy.sc.p.ver == 9u) {
             proj_up9(&legacy.sc.p, &auto_io.p); auto_io.cur = legacy.sc.cur; auto_io.sel = legacy.sc.sel; ok = 1;
         }
