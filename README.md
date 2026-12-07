@@ -11,7 +11,8 @@ budget, so it never crackles.
 
 ## What it does today
 
-- 4 step tracks (16 steps, each its own length and division), one scale and root for all
+- 4 tracks of 16 steps, one scale and root for all
+- **TURING** on any track: a looping shift register that locks or drifts (CHANGE, RANGE, DENSITY)
 - steps land on their own sample; one pool of 8 voices shared by the tracks, stolen oldest first
 - **SUB**: sine, triangle, square, saw, pulse (polyBLEP), a sub-octave, noise; **CHIP**: a triangle at 1, 2, 4 or
   8 bits; for both: a 2-pole LP / BP / HP filter and two ADSRs (amp, filter)
@@ -28,8 +29,9 @@ budget, so it never crackles.
 | SELECT | on the steps page: the tempo; elsewhere the track |
 | ALGO | the track (T1..T4) |
 | PRESETS | the presets (later) |
-| HOME | the steps (KNOB 1 tempo, 2 scale, 3 root); again: the sunset |
-| SEQ | step edit: the 16 white keys are the steps |
+| HOME | the steps (KNOB 1 tempo); again: the sunset |
+| SEL | the scale and the root |
+| SEQ | 1: the track's mode, STEP or TURING (CHANGE, RANGE, DENSITY); 2: step edit, the 16 white keys are the steps |
 | EDIT | 1: OSC (KNOB 1 engine SUB / CHIP, KNOB 2 wave); 2: FILTER (type, cutoff, resonance, envelope) |
 | ENV | 1: the amp's ADSR; 2: the filter's |
 | GLO tapped | the MIXER: KNOB 1..4 the level of T1..T4, with meters |

@@ -1,0 +1,21 @@
+# Anemoia: TURING. T2 to TURING on its SEQ page (SEQ, KNOB 1), locked then drifting; the SCALE page (SEL); the steps
+100 btn 12
+2600 enc 1 1
+2700 btn 11
+2800 enc 2 1
+4000 shot
+4100 enc 3 -10
+6000 shot
+6100 enc 3 40
+6200 enc 5 -20
+8000 shot
+8200 btn 3
+8300 enc 2 1
+8400 enc 3 2
+8600 shot
+8800 btn 8
+9600 shot
+9800 btn 11
+10000 btn 11
+10200 shot
+10400 end

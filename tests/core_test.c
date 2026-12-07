@@ -22,8 +22,8 @@ static void ev(uint32_t on, uint32_t t, uint32_t note, uint32_t vel)
 #define ANM_NOTE_OFF(t, note) ev(0, (t), (note), 0)
 #include "anm_core.h"
 
-#define ANM_EVENTS 218u                         /* 4 bars + 1 bar of the demo */
-#define ANM_HASH 0x2b233ec3u
+#define ANM_EVENTS 230u                         /* 4 bars + 1 bar of the demo */
+#define ANM_HASH 0xf3cdce1cu
 #define CHECK(c, ...) do { if (!(c)) { printf("FAIL " __VA_ARGS__); printf("\n"); errors++; } } while (0)
 
 int main(int argc, char **argv)
@@ -51,6 +51,32 @@ int main(int argc, char **argv)
     anm_stop();
     CHECK(ev_n == ANM_EVENTS, "%u events, want %u", ev_n, ANM_EVENTS);
     CHECK(ev_hash == ANM_HASH, "hash %08x, want %08x: the music changed (if on purpose, update ANM_HASH)", ev_hash, ANM_HASH);
-    printf("core: %u events over %u bars, hash %08x%s\n", ev_n, bars, ev_hash, errors ? "" : "  ok");
+    {                                           /* TURING: locked, the loop repeats; CHANGE all the way, it does not */
+        uint8_t a[64], d[64];
+        uint32_t i, same = 1, differ = 0, played = 0;
+        anm_init();
+        anm.trk[0].mode = ANM_MODE_TURING; anm.trk[0].len = 8; anm.trk[0].change = 0; anm.trk[0].density = 127;
+        for (i = 1; i < 4; i++) anm.trk[i].mute = 1;
+        for (now_tick = 0; now_tick < 64u * 6u; now_tick++) {
+            anm_tick(now_tick);
+            if (now_tick % 6u == 0u) { uint32_t s0 = now_tick / 6u; a[s0] = anm_pl[0].gen_on[s0 % 8u]; d[s0] = (uint8_t)anm_pl[0].gen_deg[s0 % 8u]; played += a[s0]; }
+        }
+        for (i = 8; i < 64; i++) if (a[i] != a[i - 8] || d[i] != d[i - 8]) same = 0;
+        CHECK(same, "TURING locked (CHANGE 0): the 8-step loop does not repeat");
+        CHECK(played == 64, "TURING, DENSITY 127: %u of 64 steps played", played);
+        anm.trk[0].change = 127;
+        for (; now_tick < 128u * 6u; now_tick++) {
+            anm_tick(now_tick);
+            if (now_tick % 6u == 0u) { uint32_t s0 = now_tick / 6u - 64u; a[s0] = (uint8_t)anm_pl[0].gen_deg[(s0 + 64u) % 8u]; }
+        }
+        for (i = 8; i < 64; i++) if (a[i] != a[i - 8]) differ++;
+        CHECK(differ > 8, "TURING, CHANGE 127: the loop hardly moves (%u changes)", differ);
+        anm.trk[0].density = 0;
+        for (played = 0; now_tick < 160u * 6u; now_tick++) { anm_tick(now_tick); if (now_tick % 6u == 0u) played += anm_pl[0].gen_on[now_tick / 6u % 8u]; }
+        CHECK(played < 8, "TURING, DENSITY 0: %u of 32 steps still play", played);
+        anm_stop();
+        for (t = 0; t < 4; t++) for (n = 0; n < 128; n++) CHECK(!held[t][n], "TURING: track %u note %u still held", t, n);
+    }
+    printf("core: %u events over %u bars, hash %08x; TURING locks, drifts, thins%s\n", ANM_EVENTS, bars, ANM_HASH, errors ? "" : "  ok");
     return errors ? 1 : 0;
 }
