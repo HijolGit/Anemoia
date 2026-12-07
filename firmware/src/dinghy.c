@@ -17,7 +17,8 @@
  *              trees in a wind that follows the tempo (HOME again, or any page: back)
  *   SEQ        tap 1: the track's SEQ page: KNOB 1 MODE (STEP or TURING); TURING: KNOB 2 CHANGE (0 locked .. a coin),
  *              3 RANGE (1..21 scale degrees), 4 DENSITY; tap 2: STEPS, KNOB 1 DIV (1/4 .. 1/32, triplets too), the
- *              16 white keys are the track's steps (tap = on / off)
+ *              16 white keys are the track's steps (tap = on / off); KNOB 2 STEPS (a STEP track: 4, 8, 16, 32, 64; longer,
+ *              the loop is repeated into the new steps if they are empty), KNOB 3 the PAGE of 16 the keys edit
  *   EDIT       tap 1: OSC (KNOB 1 the engine, SUB or CHIP; KNOB 2 its wave: SUB sine, triangle, square, saw,
  *              pulse; CHIP a triangle at 1, 2, 4 or 8 bits)
  *              tap 2: MIX, SUB only (KNOB 1 the SUB octave's level, 2 the NOISE, 3 PULSE's width: PW)
@@ -130,7 +131,7 @@ static volatile uint32_t audio_us;              /* the last block's render time,
 
 /* ---- the PROJECTS: 8, one 4 KB flash sector each (blob_*). A load is handed to the audio interrupt (proj_req): it
  * takes the new song between two blocks, so the sequencer never reads half of one and half of another */
-#define PROJ_VER 1u
+#define PROJ_VER 2u                             /* (2: 64 steps a track)*/
 #define NPROJ 8u
 typedef struct {
     uint8_t ver, tempo, fx[4];
@@ -264,6 +265,11 @@ typedef struct { const char *label; char value[10]; int32_t bar; } knob_t;
 static const uint8_t DIV_TICKS[] = {24, 12, 8, 6, 4, 3};
 static const char *const DIV_NAME[] = {"1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"};
 #define NDIV 6
+static const uint8_t LEN_OPT[] = {4, 8, 16, 32, 64};
+#define NLEN 5
+static uint32_t len_index(uint32_t l) { uint32_t i; for (i = 0; i < NLEN; i++) if (LEN_OPT[i] >= l) return i; return NLEN - 1u; }
+static uint32_t seq_page;                       /* SEQ 2/2: which 16 steps the white keys are (0..3) */
+static uint32_t seq_pages(void) { uint32_t l = anm_len(sel); return l > 16u ? l / 16u : 1u; }
 static uint32_t div_index(uint32_t d) { uint32_t i; for (i = 0; i < NDIV; i++) if (DIV_TICKS[i] == d) return i; return 3; }   /* bar 0..127, -1: a choice (no dial) */
 static uint32_t glo_down, glo_used, glo_t;     /* GLO: held since glo_t; a key used meanwhile (then no tap) */
 static uint32_t scene_label_t = 0xFFFF0000u;    /* SELECT turned on a scene: when (its name shows a moment) */
@@ -312,6 +318,11 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
         break;
     case PG_SEQ2:                               /* SEQ 2/2: the track's division; the white keys edit its steps */
         k[0].label = "DIV"; put(k[0].value, DIV_NAME[div_index(anm.trk[sel].div)]);
+        if (anm.trk[sel].mode == ANM_MODE_STEP) { k[1].label = "STEPS"; put_u(k[1].value, anm_len(sel)); }
+        if (seq_pages() > 1u) {
+            if (seq_page >= seq_pages()) seq_page = 0;
+            k[2].label = "PAGE"; put_u(put(put_u(k[2].value, seq_page + 1u), "/"), seq_pages());
+        }
         break;
     case PG_SEQ: {                              /* SEQ: what plays the track (STEP, or a generator, and its knobs) */
         const anm_track_t *tk = &anm.trk[sel];
@@ -329,7 +340,7 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
         const anm_track_t *tk = &anm.trk[sel];
         k[0].label = "MODE"; put(k[0].value, REC_MODE_NAME[rec_mode & 1u]);
         if (rec_mode == REC_STEP) {
-            k[1].label = "STEP"; put_u(k[1].value, rec_cur + 1u); k[1].bar = (int32_t)(rec_cur * 127u / (tk->len > 1u ? tk->len - 1u : 1u));
+            k[1].label = "STEP"; put_u(k[1].value, rec_cur + 1u); k[1].bar = (int32_t)(rec_cur * 127u / (anm_len(sel) > 1u ? anm_len(sel) - 1u : 1u));
             k[2].label = "GATE"; put(k[2].value, REC_GATE_NAME[rec_gate & 3u]);
         } else { k[1].label = "DIV"; put(k[1].value, DIV_NAME[div_index(tk->div)]); }
         break;
@@ -382,7 +393,7 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
     switch (page) {
     case PG_REC: {
         anm_track_t *tk = &anm.trk[sel];
-        uint32_t len = tk->len ? tk->len : 1u;
+        uint32_t len = anm_len(sel);
         if (i == 0u) rec_mode = (uint32_t)step_in((int32_t)rec_mode, e, 2);
         else if (rec_mode == REC_STEP) {
             if (i == 1u) rec_cur = (uint32_t)step_in((int32_t)rec_cur, e, (int32_t)len);
@@ -419,9 +430,19 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
         if (i == 2u) fxp.dtime = (uint8_t)step_in(fxp.dtime, e, FX_NDT);
         if (i == 3u) fxp.dfb = (uint8_t)clamp127(fxp.dfb + 2 * e);
         break;
-    case PG_SEQ2:
-        if (i == 0u) anm.trk[sel].div = DIV_TICKS[step_in((int32_t)div_index(anm.trk[sel].div), e, NDIV)];
+    case PG_SEQ2: {
+        anm_track_t *tk = &anm.trk[sel];
+        if (i == 0u) tk->div = DIV_TICKS[step_in((int32_t)div_index(tk->div), e, NDIV)];
+        if (i == 1u && tk->mode == ANM_MODE_STEP) {   /* the length: 4 .. 64, the loop copied into empty new steps */
+            uint32_t old = anm_len(sel), nl = LEN_OPT[step_in((int32_t)len_index(old), e, NLEN)], j, empty = 1;
+            for (j = old; j < nl; j++) if (tk->step[j].on) empty = 0;
+            if (nl > old && empty) for (j = old; j < nl; j++) tk->step[j] = tk->step[j % old];
+            tk->len = (uint8_t)nl;
+            if (rec_cur >= nl) rec_cur = 0;
+        }
+        if (i == 2u && seq_pages() > 1u) seq_page = (uint32_t)step_in((int32_t)seq_page, e, (int32_t)seq_pages());
         break;
+    }
     case PG_SEQ: {
         anm_track_t *tk = &anm.trk[sel];
         if (i == 0u) tk->mode = (uint8_t)step_in(tk->mode, e, ANM_NMODE);
@@ -515,9 +536,13 @@ static void vis_steps(void)                     /* home, as Tessera's: each trac
     }
     for (t = 0; t < ANM_TRACKS; t++) {
         const anm_track_t *k = &anm.trk[t];
-        const int32_t cell = 13, gap = 2, sq = 4 * cell + 3 * gap;   /* 58 px a square */
+        const int32_t sq = 58;                  /* a square of 58 px: 4 x 4 cells of 13 for 16 steps; 2 x 2, 4 x 2, 8 x 4,
+                                                 * 8 x 8 for 4, 8, 32, 64 */
         int32_t x0 = t & 1u ? 140 : 42, y0 = t & 2u ? 102 : 24;
-        uint32_t len = k->len ? k->len : 1u, pos = anm_pl[t].pos;
+        uint32_t len = anm_len(t), pos = anm_pl[t].pos;
+        uint32_t cols = len <= 4u ? 2u : len <= 16u ? 4u : 8u, rows = len <= 4u ? 2u : len <= 8u ? 2u : len <= 16u ? 4u : len <= 32u ? 4u : 8u;
+        int32_t gap = cols > 4u ? 1 : 2, cell = (sq - gap * (int32_t)(cols - 1u)) / (int32_t)cols;
+        int32_t cellh = (sq - gap * (int32_t)(rows - 1u)) / (int32_t)rows;
         uint32_t heard = !k->mute && (!anm.solo || (anm.solo >> t & 1u));
         char lab[3] = {'T', (char)('1' + t), 0};
         if (t == sel) {                         /* the selected track: framed in its colour */
@@ -528,14 +553,13 @@ static void vis_steps(void)                     /* home, as Tessera's: each trac
         if (k->mute) cv_text(x0 - 30, y0 + 18, &FONT_S, "M", C_ACC);
         if (anm.solo >> t & 1u) cv_text(x0 - 30, y0 + 36, &FONT_S, "S", RGB(255, 207, 122));
         if (k->mode == ANM_MODE_TURING) cv_text(x0 + sq + 8, y0, &FONT_S, "~", TRACK_COL[t]);
-        for (i = 0; i < ANM_STEPS; i++) {
-            int32_t x = x0 + (int32_t)(i % 4u) * (cell + gap), y = y0 + (int32_t)(i / 4u) * (cell + gap);
+        for (i = 0; i < len; i++) {
+            int32_t x = x0 + (int32_t)(i % cols) * (cell + gap), y = y0 + (int32_t)(i / cols) * (cellh + gap);
             uint32_t on = k->mode == ANM_MODE_TURING ? anm_pl[t].gen_on[i] : k->step[i].on;   /* (a generator: what it played) */
             uint16_t col;
-            if (i >= len) { cv_rect(x + 5, y + 5, 3, 3, C_GRID); continue; }   /* (past the loop) */
             col = on ? (heard ? TRACK_COL[t] : C_OFF) : C_GRID;
             if (clk_run && i == pos) col = on ? C_HOT : C_OFF;
-            cv_rect(x, y, cell, cell, col);
+            cv_rect(x, y, cell, cellh, col);
         }
         cv_rect(x0, y0 + sq + 5, sq, 4, C_GRID);    /* the volume */
         cv_rect(x0, y0 + sq + 5, vp_level[t] * sq / 127, 4, heard ? TRACK_COL[t] : C_OFF);
@@ -705,18 +729,25 @@ static void vis_scale(void)                     /* SEL: an octave of keys, C to 
     for (i = 0; i < ANM_SCALE_N[sc] && i < 7u; i++) { q = put(q, IV[ANM_SCALE_ST[sc][i]]); q = put(q, " "); }
     text_c(120, 146, ANM_SCALE_N[sc] > 7u ? "" : s, C_OFF);
 }
+/* a row of a track's steps across the picture: 14 px a step up to 16, narrower for 32 and 64 */
+#define ROW_CW(len) ((len) <= 16u ? 14 : (int32_t)(220u / (len)))
+#define ROW_W(len) ((len) <= 16u ? 12 : (len) <= 32u ? 5 : 2)
 static void vis_seq(void)                       /* SEQ: TURING's register and what it played; STEP: the steps */
 {
     const anm_track_t *k = &anm.trk[sel];
-    uint32_t len = k->len ? k->len : 1u, i, pos = anm_pl[sel].pos;
+    uint32_t len = anm_len(sel), i, pos = anm_pl[sel].pos;
     char s[24], *q;
     if (page == PG_SEQ2) {                      /* 2/2: the steps, as the white keys edit them; the division */
         q = put(s, "T"); q = put_u(q, sel + 1u); put(q, " SEQ STEPS");
         vis_title(s, "2/2", TRACK_COL[sel]);
         for (i = 0; i < len; i++) {
-            int32_t x = 10 + (int32_t)i * 14;
+            int32_t x = 10 + (int32_t)i * ROW_CW(len);
             uint16_t c = k->step[i].on ? (clk_run && i == pos ? C_HOT : TRACK_COL[sel]) : (clk_run && i == pos ? C_OFF : C_GRID);
-            cv_rect(x, 40 + (i % 4u ? 4 : 0), 12, i % 4u ? 30 : 38, c);
+            cv_rect(x, 40 + (i % 4u ? 4 : 0), ROW_W(len), i % 4u ? 30 : 38, c);
+        }
+        if (seq_pages() > 1u) {                 /* the 16 the white keys are: underlined */
+            uint32_t pg = seq_page < seq_pages() ? seq_page : 0u;
+            cv_rect(10 + (int32_t)(pg * 16u) * ROW_CW(len), 80, 16 * ROW_CW(len) - 1, 3, C_ACC);
         }
         text_c(120, 96, "WHITE KEYS = STEPS", C_ACC);
         if (k->mode != ANM_MODE_STEP) text_c(120, 116, "(PLAYED IN STEP MODE)", C_OFF);
@@ -727,20 +758,20 @@ static void vis_seq(void)                       /* SEQ: TURING's register and wh
     vis_title(s, k->mode == ANM_MODE_TURING ? (k->change ? "DRIFTS 1/2" : "LOCKED 1/2") : "1/2", TRACK_COL[sel]);
     if (k->mode == ANM_MODE_TURING) {
         for (i = 0; i < len; i++) {             /* the register: a cell a bit (the loop), lit where it is 1 */
-            int32_t x = 10 + (int32_t)i * 14;
-            cv_rect(x, 26, 12, 12, k->reg >> i & 1u ? TRACK_COL[sel] : C_GRID);
+            int32_t x = 10 + (int32_t)i * ROW_CW(len);
+            cv_rect(x, 26, ROW_W(len), 12, k->reg >> i & 1u ? TRACK_COL[sel] : C_GRID);
         }
         for (i = 0; i < len; i++) {             /* what it played, a bar a step, its height the pitch */
-            int32_t x = 10 + (int32_t)i * 14, h = 6 + anm_pl[sel].gen_deg[i] * 80 / 21;
+            int32_t x = 10 + (int32_t)i * ROW_CW(len), h = 6 + anm_pl[sel].gen_deg[i] * 80 / 21;
             uint16_t c = anm_pl[sel].gen_on[i] ? (clk_run && i == pos ? C_HOT : TRACK_COL[sel]) : C_GRID;
             if (!anm_pl[sel].gen_on[i]) h = 3;
-            cv_rect(x, 136 - h, 12, h, c);
+            cv_rect(x, 136 - h, ROW_W(len), h, c);
         }
     } else {
         for (i = 0; i < len; i++) {
-            int32_t x = 10 + (int32_t)i * 14;
+            int32_t x = 10 + (int32_t)i * ROW_CW(len);
             uint16_t c = k->step[i].on ? (clk_run && i == pos ? C_HOT : TRACK_COL[sel]) : (clk_run && i == pos ? C_OFF : C_GRID);
-            cv_rect(x, 60 + (i % 4u ? 4 : 0), 12, i % 4u ? 30 : 38, c);
+            cv_rect(x, 60 + (i % 4u ? 4 : 0), ROW_W(len), i % 4u ? 30 : 38, c);
         }
         text_c(120, 128, "SEQ AGAIN: THE STEPS, THE DIV", C_OFF);
     }
@@ -819,17 +850,17 @@ static void vis_rec(void)                       /* REC: the steps, each a bar as
                                                  * the play head (LIVE); what to do now */
 {
     const anm_track_t *k = &anm.trk[sel];
-    uint32_t len = k->len ? k->len : 1u, i, pos = anm_pl[sel].pos;
+    uint32_t len = anm_len(sel), i, pos = anm_pl[sel].pos;
     char s[24], *q;
     q = put(s, "T"); q = put_u(q, sel + 1u); put(q, " REC");
     vis_title(s, REC_MODE_NAME[rec_mode & 1u], C_ACC);
     for (i = 0; i < len; i++) {
-        int32_t x = 10 + (int32_t)i * 14, h = 4;
+        int32_t x = 10 + (int32_t)i * ROW_CW(len), h = 4;
         uint16_t c = C_GRID;
         if (k->step[i].on) { h = 8 + (k->step[i].deg + 7) * 4; h = h < 6 ? 6 : h > 70 ? 70 : h; c = TRACK_COL[sel]; }
         if (clk_run && i == pos) c = k->step[i].on ? C_HOT : C_OFF;
-        cv_rect(x, 104 - h, 12, h, c);
-        if (rec_mode == REC_STEP && i == rec_cur) cv_rect(x, 108, 12, 4, C_ACC);   /* (the cursor) */
+        cv_rect(x, 104 - h, ROW_W(len), h, c);
+        if (rec_mode == REC_STEP && i == rec_cur) cv_rect(x, 108, ROW_W(len), 4, C_ACC);   /* (the cursor) */
     }
     if (rec_mode == REC_STEP) {
         text_c(120, 120, "KEYS WRITE AT THE CURSOR", C_TXT);
@@ -981,10 +1012,11 @@ static uint8_t held[27];
 static void rec_key(uint32_t k, uint32_t note)
 {
     anm_track_t *tk = &anm.trk[sel];
-    uint32_t len = tk->len ? tk->len : 1u, div = tk->div ? tk->div : 6u, s;
+    uint32_t len, div = tk->div ? tk->div : 6u, s;
     int32_t deg = anm_deg_of(sel, note);
     deg = deg < -64 ? -64 : deg > 63 ? 63 : deg;
     tk->mode = ANM_MODE_STEP;
+    len = anm_len(sel);
     if (rec_mode == REC_STEP) {                 /* at the cursor, then on */
         uint32_t g = div * (rec_gate + 1u) / 4u;
         if (rec_cur >= len) rec_cur = 0;
@@ -1052,11 +1084,11 @@ static void app_step(void)
                 if (w < NPROJ) { proj_key = w; proj_key_t = fm1_ms; proj_key_done = 0; }
                 held[k] = 0;
             } else if (page == PG_SEQ2) {
-                uint32_t w = white_index(k);
-                if (w < ANM_STEPS) {
-                    anm_step_t *sp = &anm.trk[sel].step[w];
+                uint32_t w = white_index(k), st = (seq_page < seq_pages() ? seq_page : 0u) * 16u + w;
+                if (w < 16u && st < anm_len(sel)) {    /* (the page's 16 steps) */
+                    anm_step_t *sp = &anm.trk[sel].step[st];
                     if (sp->on) sp->on = 0;
-                    else anm_set_step(sel, w, sp->deg, sp->vel ? sp->vel : 100u, sp->gate ? sp->gate : 4u);
+                    else anm_set_step(sel, st, sp->deg, sp->vel ? sp->vel : 100u, sp->gate ? sp->gate : 4u);
                 }
                 held[k] = 0;
             } else {
@@ -1112,7 +1144,7 @@ static void app_step(void)
     if (b & (1u << BTN_EDIT)) { page = page == PG_OSC ? PG_MIX : page == PG_MIX ? PG_FILTER : PG_OSC; edit = 0; }   /* OSC, MIX, FILTER, OSC.. */
     if (b & (1u << BTN_ENV)) { page = page == PG_AMP ? PG_FENV : PG_AMP; edit = 0; }
     if (page == PG_REC && rec_mode == REC_STEP) {   /* step REC: OCT- back a step, OCT+ a rest (the step emptied) */
-        uint32_t len = anm.trk[sel].len ? anm.trk[sel].len : 1u;
+        uint32_t len = anm_len(sel);
         if (rec_cur >= len) rec_cur = 0;
         if (b & (1u << BTN_OCT_DOWN)) rec_cur = rec_cur ? rec_cur - 1u : 0u;
         if (b & (1u << BTN_OCT_UP)) { anm.trk[sel].step[rec_cur].on = 0; rec_cur = (rec_cur + 1u) % len; }
@@ -1179,9 +1211,10 @@ static void app_step(void)
             else if (w < 8u) { on = anm.solo >> (w - 4u) & 1u; glow = 1; }
         } else if (page == PG_SAVE && w < NPROJ) {   /* the projects: the saved ones glow, the current one lit */
             on = w == proj_cur || w == proj_key; glow = proj_used >> w & 1u;
-        } else if (page == PG_SEQ2 && w < ANM_STEPS && w < anm.trk[sel].len) {
-            on = clk_run && w == anm_pl[sel].pos;
-            glow = anm.trk[sel].step[w].on;
+        } else if (page == PG_SEQ2 && w < 16u && (seq_page < seq_pages() ? seq_page : 0u) * 16u + w < anm_len(sel)) {
+            uint32_t st = (seq_page < seq_pages() ? seq_page : 0u) * 16u + w;
+            on = clk_run && st == anm_pl[sel].pos;
+            glow = anm.trk[sel].step[st].on;
         } else on = keys >> k & 1u;
         fm1_led_key(KEY_LED(k), on);
         if (!on) fm1_led_key_glow(KEY_LED(k), glow);

@@ -27,7 +27,8 @@
 #endif
 
 #define ANM_TRACKS 4u
-#define ANM_STEPS 16u
+#define ANM_STEPS 64u                           /* a STEP track: 4, 8, 16, 32 or 64 steps */
+#define ANM_TURING_MAX 16u                      /* TURING: a register of at most 16 bits */
 #define ANM_PPQN 24u
 
 enum { ANM_MODE_STEP, ANM_MODE_TURING, ANM_NMODE };   /* (ARP, EUCLID, MARKOV, ATLAS, ANSWER, CHORD to come) */
@@ -115,6 +116,14 @@ static int32_t anm_deg_of(uint32_t t, uint32_t note)
     return o * (int32_t)n + (int32_t)i;
 }
 
+/* the steps track t loops over: its length, TURING's at most 16 */
+static uint32_t anm_len(uint32_t t)
+{
+    const anm_track_t *k = &anm.trk[t % ANM_TRACKS];
+    uint32_t len = k->len ? k->len : 1u, cap = k->mode == ANM_MODE_TURING ? ANM_TURING_MAX : ANM_STEPS;
+    return len > cap ? cap : len;
+}
+
 static void anm_release(uint32_t t)
 {
     if (anm_pl[t].gate_left) {
@@ -153,12 +162,11 @@ static void anm_tick(uint32_t tick)
     uint32_t t;
     for (t = 0; t < ANM_TRACKS; t++) {
         anm_track_t *k = &anm.trk[t];
-        uint32_t div = k->div ? k->div : 6u, len = k->len ? k->len : 1u;
+        uint32_t div = k->div ? k->div : 6u, len = anm_len(t);
         if (anm_pl[t].gate_left && !--anm_pl[t].gate_left)
             ANM_NOTE_OFF(t, anm_pl[t].held);
         if (tick % div)
             continue;
-        if (len > ANM_STEPS) len = ANM_STEPS;
         anm_pl[t].pos = tick / div % len;
         {
             uint32_t pos = anm_pl[t].pos, vel, gate, on;
