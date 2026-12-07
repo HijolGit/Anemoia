@@ -16,7 +16,7 @@ budget, so it never crackles.
 - steps land on their own sample; one pool of 8 voices shared by the tracks, stolen oldest first
 - **SUB**: sine, triangle, square, saw, pulse (polyBLEP), a sub-octave, noise; **CHIP**: a triangle at 1, 2, 4 or
   8 bits; for both: a 2-pole LP / BP / HP filter and two ADSRs (amp, filter)
-- a mixer with a meter per track; mute and solo from the keys
+- a home screen as Tessera's: each track a 4 x 4 square of steps with its volume under it; mute and solo from the keys
 - every list (scale, root, engine, wave, filter type, track) stops at its ends
 - SLOOP's screen layout: the four knobs on top, the page's picture below; a dusk palette;
   HOME twice: a pixel-art sunset whose trees sway with the tempo
@@ -29,12 +29,12 @@ budget, so it never crackles.
 | SELECT | on the steps page: the tempo; in a menu (EDIT, ENV, SEQ): its panels, 1/2 and 2/2 |
 | ALGO | the track (T1..T4) |
 | PRESETS | the presets (later) |
-| HOME | the steps (KNOB 1 tempo); again: the sunset |
+| HOME | home: the four tracks (KNOB 1 the selected track's volume, SELECT the tempo); again: the sunset |
 | SEL | the scale and the root (its notes and intervals shown on a keyboard) |
 | SEQ | 1: the track's mode, STEP or TURING (CHANGE, RANGE, DENSITY); 2: STEPS, KNOB 1 the division (1/4 .. 1/32, triplets), the 16 white keys are the steps |
 | EDIT | 1: OSC (KNOB 1 engine SUB / CHIP, KNOB 2 wave); 2: FILTER (type, cutoff, resonance, envelope) |
 | ENV | 1: the amp's ADSR; 2: the filter's |
-| GLO tapped | the MIXER: KNOB 1..4 the level of T1..T4, with meters |
+| GLO tapped | GLOBAL: the MIDI channel, SYNC AUTO / INTERNAL |
 | GLO held | mute / solo, as SLOOP: white keys 1-4 mute T1..T4, keys 5-8 solo them |
 | keys | play the selected track (chords too) |
 

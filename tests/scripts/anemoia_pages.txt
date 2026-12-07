@@ -1,6 +1,6 @@
 # Anemoia's pages, T1 playing throughout (the sunset with the name shows first, until 2.5 s):
 # STEPS; OSC (KNOB 1 the engine, KNOB 2 each SUB wave, then CHIP's); FILTER LP / BP / HP; AMP ENV; FILTER ENV;
-# the MIXER (GLO tapped), T3 down; GLO held: T2 muted, T4 soloed (white keys 2 and 8); ALGO selects the track
+# GLOBAL (GLO tapped); GLO held: T2 muted, T4 soloed (white keys 2 and 8); ALGO selects the track
 100 btn 12
 3000 shot
 3200 btn 6
