@@ -27,6 +27,12 @@
  *              (DRIVE, the reverb's SIZE, the delay's TIME in note values and its FEEDBACK)
  *   GLO        tapped: GLOBAL (KNOB 1 the MIDI channel, 2 SYNC AUTO / INTERNAL; tapped again: back)
  *              held: MUTE / SOLO, as SLOOP's: white keys 1-4 mute T1..T4, keys 5-8 solo them (no notes meanwhile)
+ *   REC        tapped: the REC page for the selected track (tap again: out). KNOB 1 the MODE:
+ *              STEP: each key played is written at the cursor, which moves on (OCT- back a step, OCT+ a rest);
+ *                    KNOB 2 the cursor, 3 the GATE of what is written
+ *              LIVE: what is played goes in on the track's grid (its SEQ DIV, KNOB 2 here too), held as long as held;
+ *                    stopped, REC waits: the first key starts PLAY and the recording (Pause, Rec, Play)
+ *              held: CLEAR the track's steps, after a warning (let go before the bar is full: nothing happens)
  *   SAVE       the 8 PROJECTS, as SLOOP's: a white key 1..8 tapped loads that project (in time, the music goes on),
  *              held a second saves into it (the sound drops out ~50 ms: a flash sector erased); SAVE again: back
  *              (a project: the four tracks, their sounds and presets, the mixer, the sends and the effects, the tempo,
@@ -246,8 +252,8 @@ static void put_hz(char *p, uint32_t hz)        /* 440Hz, 2.4k, 12k */
     else { p = put_u(p, hz / 1000u); put(p, "k"); }
 }
 
-enum { PG_STEPS, PG_OSC, PG_MIX, PG_FILTER, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SEQ, PG_SEQ2, PG_FX, PG_FX2, PG_PRESET, PG_SAVE, PG_SCENE, PG_N };
-static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "MIX", "FILTER", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "SEQ", "STEPS", "SENDS", "FX", "PRESETS", "PROJECTS", ""};
+enum { PG_STEPS, PG_OSC, PG_MIX, PG_FILTER, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SEQ, PG_SEQ2, PG_FX, PG_FX2, PG_PRESET, PG_SAVE, PG_REC, PG_SCENE, PG_N };
+static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "MIX", "FILTER", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "SEQ", "STEPS", "SENDS", "FX", "PRESETS", "PROJECTS", "REC", ""};
 static const char *const SUBW_NAME[SUBW_N] = {"SINE", "TRI", "SQUARE", "SAW", "PULSE"};
 static const char *const CHIPW_NAME[CHIPW_N] = {"1-BIT", "2-BIT", "4-BIT", "8-BIT"};
 static const char *const FLT_NAME[FLT_N] = {"LP", "BP", "HP"};
@@ -262,6 +268,15 @@ static uint32_t div_index(uint32_t d) { uint32_t i; for (i = 0; i < NDIV; i++) i
 static uint32_t glo_down, glo_used, glo_t;     /* GLO: held since glo_t; a key used meanwhile (then no tap) */
 static uint32_t scene_label_t = 0xFFFF0000u;    /* SELECT turned on a scene: when (its name shows a moment) */
 static uint32_t page = PG_SCENE, edit, boot_title = 1;   /* power-on: the sunset with the name, then the steps */
+static uint32_t rec_mode, rec_cur, rec_gate = 1, rec_back = 0;   /* REC: STEP (0) or LIVE (1), the cursor, the gate,
+                                                 * the page to go back to */
+#define REC_STEP 0u
+#define REC_LIVE 1u
+static const char *const REC_MODE_NAME[2] = {"STEP", "LIVE"};
+static const char *const REC_GATE_NAME[4] = {"25%", "50%", "75%", "100%"};
+static uint32_t rec_down, rec_t, rec_cleared, rec_clr_t = 0xFFFF0000u;   /* REC held since, the clear done, when */
+static uint8_t rec_kstep[27];                   /* LIVE: the step key k wrote (+1), and the tick it began */
+static uint32_t rec_ktick[27];
 static uint32_t show_voices, show_cpu, show_t;  /* the CPU line, refreshed 4 times a second */
 
 static void page_knobs(knob_t k[4])             /* what the four knobs are on this page, and their values now */
@@ -310,6 +325,15 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
     }
     case PG_SAVE:                               /* (the projects: no knobs) */
         break;
+    case PG_REC: {                              /* REC: the mode, then the cursor and gate (STEP) or the grid (LIVE) */
+        const anm_track_t *tk = &anm.trk[sel];
+        k[0].label = "MODE"; put(k[0].value, REC_MODE_NAME[rec_mode & 1u]);
+        if (rec_mode == REC_STEP) {
+            k[1].label = "STEP"; put_u(k[1].value, rec_cur + 1u); k[1].bar = (int32_t)(rec_cur * 127u / (tk->len > 1u ? tk->len - 1u : 1u));
+            k[2].label = "GATE"; put(k[2].value, REC_GATE_NAME[rec_gate & 3u]);
+        } else { k[1].label = "DIV"; put(k[1].value, DIV_NAME[div_index(tk->div)]); }
+        break;
+    }
     case PG_PRESET:                             /* PRESETS: the sound chosen, and four knobs to bend it */
         k[0].label = "WAVE";
         put(k[0].value, p->engine == ENG_CHIP ? CHIPW_NAME[p->cwave % CHIPW_N] : SUBW_NAME[p->swave % SUBW_N]);
@@ -356,6 +380,16 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
     anm_patch_t *p = &anm_patch[sel];
     if (page == PG_PRESET || page == PG_OSC || page == PG_MIX || page == PG_FILTER || page == PG_AMP || page == PG_FENV) pre_mod[sel] = 1;
     switch (page) {
+    case PG_REC: {
+        anm_track_t *tk = &anm.trk[sel];
+        uint32_t len = tk->len ? tk->len : 1u;
+        if (i == 0u) rec_mode = (uint32_t)step_in((int32_t)rec_mode, e, 2);
+        else if (rec_mode == REC_STEP) {
+            if (i == 1u) rec_cur = (uint32_t)step_in((int32_t)rec_cur, e, (int32_t)len);
+            if (i == 2u) rec_gate = (uint32_t)step_in((int32_t)rec_gate, e, 4);
+        } else if (i == 1u) tk->div = DIV_TICKS[step_in((int32_t)div_index(tk->div), e, NDIV)];
+        break;
+    }
     case PG_PRESET:
         if (i == 0u) {
             if (p->engine == ENG_CHIP) p->cwave = (uint8_t)step_in(p->cwave, e, CHIPW_N);
@@ -781,6 +815,48 @@ static void vis_presets(void)                   /* PRESETS: the bank as a list, 
     vis_tracks();
 }
 static void vis_projects(void);
+static void vis_rec(void)                       /* REC: the steps, each a bar as high as its note; the cursor (STEP) or
+                                                 * the play head (LIVE); what to do now */
+{
+    const anm_track_t *k = &anm.trk[sel];
+    uint32_t len = k->len ? k->len : 1u, i, pos = anm_pl[sel].pos;
+    char s[24], *q;
+    q = put(s, "T"); q = put_u(q, sel + 1u); put(q, " REC");
+    vis_title(s, REC_MODE_NAME[rec_mode & 1u], C_ACC);
+    for (i = 0; i < len; i++) {
+        int32_t x = 10 + (int32_t)i * 14, h = 4;
+        uint16_t c = C_GRID;
+        if (k->step[i].on) { h = 8 + (k->step[i].deg + 7) * 4; h = h < 6 ? 6 : h > 70 ? 70 : h; c = TRACK_COL[sel]; }
+        if (clk_run && i == pos) c = k->step[i].on ? C_HOT : C_OFF;
+        cv_rect(x, 104 - h, 12, h, c);
+        if (rec_mode == REC_STEP && i == rec_cur) cv_rect(x, 108, 12, 4, C_ACC);   /* (the cursor) */
+    }
+    if (rec_mode == REC_STEP) {
+        text_c(120, 120, "KEYS WRITE AT THE CURSOR", C_TXT);
+        text_c(120, 136, "OCT- BACK   OCT+ A REST", C_OFF);
+    } else if (!clk_run) text_c(120, 124, fm1_ms / 400u & 1u ? "PRESS A KEY TO START" : "", C_ACC);
+    else { cv_rect(52, 125, 7, 7, fm1_ms / 300u & 1u ? RGB(255, 80, 80) : C_GRID); text_c(126, 122, "RECORDING", C_TXT); }
+    text_c(120, 154, "HOLD REC: CLEAR THE TRACK", C_OFF);
+}
+static void vis_clear(void)                     /* REC held: the warning, a bar filling to the clear */
+{
+    char s[24], *q;
+    if (rec_cleared) {
+        q = put(s, "T"); q = put_u(q, sel + 1u); put(q, " CLEARED");
+        text_c(120, 76, s, C_ACC);
+        return;
+    }
+    q = put(s, "CLEAR T"); q = put_u(q, sel + 1u); put(q, "?");
+    text_c(120, 46, s, TRACK_COL[sel]);
+    text_c(120, 66, "ALL ITS STEPS GO", C_TXT);
+    {
+        uint32_t w = (fm1_ms - rec_t - 400u) * 180u / 1500u;
+        cv_rect(30, 92, 180, 10, C_GRID);
+        cv_rect(30, 92, (int32_t)(w > 180u ? 180u : w), 10, RGB(255, 90, 90));
+    }
+    text_c(120, 116, "KEEP HOLDING REC", C_OFF);
+    text_c(120, 132, "LET GO TO CANCEL", C_OFF);
+}
 static void draw_visual(void)
 {
     const anm_patch_t *p = &anm_patch[sel];
@@ -788,6 +864,7 @@ static void draw_visual(void)
     cv_begin(240, VIS_H, C_BG);
     vis_bg();
     if (glo_down && (glo_used || fm1_ms - glo_t >= 300u)) { vis_mutes(); cv_blit(0, VIS_Y); return; }
+    if ((rec_down && fm1_ms - rec_t >= 400u) || fm1_ms - rec_clr_t < 1200u) { vis_clear(); cv_blit(0, VIS_Y); return; }
     if (page == PG_STEPS) vis_steps();
     else {
         if (page == PG_GLOBAL) { vis_global(); cv_blit(0, VIS_Y); return; }
@@ -796,6 +873,7 @@ static void draw_visual(void)
         if (page == PG_FX || page == PG_FX2) { vis_fx(); cv_blit(0, VIS_Y); return; }
         if (page == PG_PRESET) { vis_presets(); cv_blit(0, VIS_Y); return; }
         if (page == PG_SAVE) { vis_projects(); cv_blit(0, VIS_Y); return; }
+        if (page == PG_REC) { vis_rec(); cv_blit(0, VIS_Y); return; }
         q = put(s, "T"); q = put_u(q, sel + 1u); q = put(q, " "); q = put(q, ENG_NAME[p->engine % ENG_N]); q = put(q, " ");
         put(q, PAGE_NAME[page]);
         vis_title(s, page == PG_OSC ? "1/3" : page == PG_MIX ? "2/3" : page == PG_FILTER ? "3/3" : page == PG_AMP ? "1/2" : "2/2", TRACK_COL[sel]);
@@ -899,6 +977,34 @@ static uint32_t sig_bytes(uint32_t h, const uint8_t *b, uint32_t n) { while (n--
 static uint32_t prev, strip_drawn = 1, vis_drawn = 1, scene_shown;
 static uint8_t held[27];
 
+/* REC: key k played note: written into the selected track (it becomes a STEP track) */
+static void rec_key(uint32_t k, uint32_t note)
+{
+    anm_track_t *tk = &anm.trk[sel];
+    uint32_t len = tk->len ? tk->len : 1u, div = tk->div ? tk->div : 6u, s;
+    int32_t deg = anm_deg_of(sel, note);
+    deg = deg < -64 ? -64 : deg > 63 ? 63 : deg;
+    tk->mode = ANM_MODE_STEP;
+    if (rec_mode == REC_STEP) {                 /* at the cursor, then on */
+        uint32_t g = div * (rec_gate + 1u) / 4u;
+        if (rec_cur >= len) rec_cur = 0;
+        anm_set_step(sel, rec_cur, deg, 100u, g ? g : 1u);
+        rec_cur = (rec_cur + 1u) % len;
+        return;
+    }
+    if (!clk_run) {                             /* LIVE, stopped: this key starts it all, on step 1 */
+        clock_toggle();
+        s = 0; rec_ktick[k] = 0;
+    } else {                                    /* the nearest step of the track's grid */
+        uint32_t now = clk_tick ? clk_tick - 1u : 0u;
+        s = (now + div / 2u) / div % len;
+        rec_ktick[k] = now;
+    }
+    anm_set_step(sel, s, deg, 100u, div / 2u ? div / 2u : 1u);
+    anm_pl[sel].skip = (uint8_t)(s + 1u);       /* (heard now: the sequencer does not play it a second time) */
+    rec_kstep[k] = (uint8_t)(s + 1u);
+}
+
 static void app_init(void)
 {
     if (settings_load(&set, sizeof set) || set.ver != SET_VER) set.ver = SET_VER;
@@ -953,11 +1059,20 @@ static void app_step(void)
                     else anm_set_step(sel, w, sp->deg, sp->vel ? sp->vel : 100u, sp->gate ? sp->gate : 4u);
                 }
                 held[k] = 0;
-            } else { held[k] = (uint8_t)(base + k); key_note(1, held[k], 100); }
+            } else {
+                held[k] = (uint8_t)(base + k); key_note(1, held[k], 100);
+                if (page == PG_REC) rec_key(k, held[k]);
+            }
         }
         if (up >> k & 1u && white_index(k) == proj_key) {   /* the project key let go: before the second, a load */
             if (!proj_key_done && page == PG_SAVE) proj_load(proj_key);
             proj_key = 0xFFu;
+        }
+        if (up >> k & 1u && rec_kstep[k]) {    /* LIVE: the note let go: its step lasts as long as it was held */
+            anm_track_t *tk = &anm.trk[sel];
+            uint32_t s = rec_kstep[k] - 1u, now = clk_tick ? clk_tick - 1u : 0u, g = now - rec_ktick[k];
+            if (clk_run && s < ANM_STEPS && tk->step[s].on) tk->step[s].gate = (uint8_t)(g < 1u ? 1u : g > 96u ? 96u : g);
+            rec_kstep[k] = 0;
         }
         if (up >> k & 1u && held[k]) { key_note(0, held[k], 0); held[k] = 0; }
     }
@@ -975,14 +1090,36 @@ static void app_step(void)
         edit = 0;
     }
     if (b & (1u << BTN_SEL)) { page = PG_SCALE; edit = 0; }
+    if (b & (1u << BTN_REC)) { rec_down = 1; rec_t = fm1_ms; rec_cleared = 0; }
+    if (rec_down && !rec_cleared && fm1_ms - rec_t >= 1900u) {   /* REC held through the warning: the track cleared */
+        uint32_t i;
+        for (i = 0; i < ANM_STEPS; i++) anm.trk[sel].step[i].on = 0;
+        rec_cleared = 1; rec_clr_t = fm1_ms; rec_cur = 0;
+    }
+    if (rel & (1u << BTN_REC) && rec_down) {    /* REC let go: a tap opens or closes the REC page; after the warning
+                                                 * began, nothing */
+        if (fm1_ms - rec_t < 400u) {
+            if (page == PG_REC) page = rec_back;
+            else { rec_back = page == PG_SCENE ? PG_STEPS : page; page = PG_REC; }
+            edit = 0;
+        }
+        rec_down = 0;
+    }
     if (b & (1u << BTN_SAVE)) {                 /* SAVE: the projects; again: back home */
         page = page == PG_SAVE ? PG_STEPS : PG_SAVE; edit = 0; proj_key = 0xFFu;
     }   /* SEL: the scale and the root */
     if (b & (1u << BTN_FX)) { page = page == PG_FX ? PG_FX2 : PG_FX; edit = 0; }   /* FX: the sends; again: the effects */
     if (b & (1u << BTN_EDIT)) { page = page == PG_OSC ? PG_MIX : page == PG_MIX ? PG_FILTER : PG_OSC; edit = 0; }   /* OSC, MIX, FILTER, OSC.. */
     if (b & (1u << BTN_ENV)) { page = page == PG_AMP ? PG_FENV : PG_AMP; edit = 0; }
-    if (b & (1u << BTN_OCT_DOWN) && oct > -1) { set.oct = (uint8_t)(oct - 1); dirty = 1; t_change = fm1_ms; }
-    if (b & (1u << BTN_OCT_UP) && oct < 1) { set.oct = (uint8_t)(oct + 1); dirty = 1; t_change = fm1_ms; }
+    if (page == PG_REC && rec_mode == REC_STEP) {   /* step REC: OCT- back a step, OCT+ a rest (the step emptied) */
+        uint32_t len = anm.trk[sel].len ? anm.trk[sel].len : 1u;
+        if (rec_cur >= len) rec_cur = 0;
+        if (b & (1u << BTN_OCT_DOWN)) rec_cur = rec_cur ? rec_cur - 1u : 0u;
+        if (b & (1u << BTN_OCT_UP)) { anm.trk[sel].step[rec_cur].on = 0; rec_cur = (rec_cur + 1u) % len; }
+    } else {
+        if (b & (1u << BTN_OCT_DOWN) && oct > -1) { set.oct = (uint8_t)(oct - 1); dirty = 1; t_change = fm1_ms; }
+        if (b & (1u << BTN_OCT_UP) && oct < 1) { set.oct = (uint8_t)(oct + 1); dirty = 1; t_change = fm1_ms; }
+    }
     if ((e = fm1_enc_take(ENC_SELECT)) != 0) {  /* SELECT: the tempo on the STEPS page; in a menu, its panels (1/2, 2/2:
                                                  * stops at the first and the last) */
         if (page == PG_STEPS) {
@@ -1033,6 +1170,8 @@ static void app_step(void)
     fm1_led_key(BTN_HOME, page == PG_STEPS);
     fm1_led_key(BTN_GLO, page == PG_GLOBAL || glo_down);
     fm1_led_key(BTN_SAVE, page == PG_SAVE);
+    fm1_led_key(BTN_REC, rec_down && fm1_ms - rec_t >= 400u ? fm1_ms / 100u & 1u   /* (the warning: fast) */
+                         : page == PG_REC && (rec_mode == REC_STEP || clk_run || fm1_ms / 400u & 1u));   /* (waiting: slow) */
     for (k = 0; k < 27u; k++) {
         uint32_t w = white_index(k), on = 0, glow = 0;
         if (glo_down) {                         /* the mutes (keys 1-4) and the solos (5-8): lit when on */
@@ -1080,6 +1219,11 @@ static void app_step(void)
           ^ (uint32_t)(glo_down && (glo_used || fm1_ms - glo_t >= 300u)) << 16) * 16777619u;
     st = sig_bytes(st, (const uint8_t *)&anm_patch[sel], sizeof anm_patch[sel]);
     st = sig_bytes(st, pre_idx, ANM_TRACKS); st = sig_bytes(st, pre_mod, ANM_TRACKS);
+    st = (st ^ (rec_down && fm1_ms - rec_t >= 400u ? (fm1_ms - rec_t) / 40u + 1u : 0u) ^ (uint32_t)(fm1_ms - rec_clr_t < 1200u) << 20 ^ rec_cleared << 21) * 16777619u;
+    if (page == PG_REC) {
+        st = (st ^ rec_mode ^ rec_cur << 2 ^ rec_gate << 8 ^ anm_pl[sel].pos << 12 ^ clk_run << 20 ^ (fm1_ms / 300u & 1u) << 21) * 16777619u;
+        st = sig_bytes(st, (const uint8_t *)&anm.trk[sel], sizeof anm.trk[sel]);
+    }
     if (page == PG_SAVE)
         st = (st ^ proj_used ^ proj_cur << 8 ^ (proj_key < NPROJ && !proj_key_done ? (fm1_ms - proj_key_t) / 40u + 1u : 0u) << 12
               ^ (uint32_t)(fm1_ms - proj_msg_t < 1500u) << 24) * 16777619u;

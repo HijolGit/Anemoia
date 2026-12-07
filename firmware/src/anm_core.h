@@ -70,6 +70,7 @@ typedef struct {
     int8_t gen_deg[ANM_STEPS];                  /* screen draws it) */
     uint32_t gate_left;                         /* ticks until the held note ends, 0 = none held */
     uint8_t held;                               /* the note held */
+    uint8_t skip;                               /* REC: step skip-1 was just played by hand: not again this time round */
 } anm_play_t;
 
 static anm_song_t anm;
@@ -100,6 +101,18 @@ static uint32_t anm_note(uint32_t t, int32_t deg)
     o += deg / (int32_t)n;
     note = 60 + (int32_t)(anm.root % 12u) + 12 * (o + anm.trk[t % ANM_TRACKS].oct) + ANM_SCALE_ST[sc][deg % (int32_t)n];
     return note < 0 ? 0u : note > 127 ? 127u : (uint32_t)note;
+}
+
+/* the other way round (REC): the scale degree of a note on track t; a note between two of the scale's takes the one
+ * under it */
+static int32_t anm_deg_of(uint32_t t, uint32_t note)
+{
+    uint32_t sc = anm.scale < ANM_NSCALE ? anm.scale : 0u, n = ANM_SCALE_N[sc], i = 0;
+    int32_t d = (int32_t)note - (60 + (int32_t)(anm.root % 12u) + 12 * anm.trk[t % ANM_TRACKS].oct), o = 0;
+    while (d < 0) { d += 12; o--; }
+    o += d / 12; d %= 12;
+    while (i + 1u < n && ANM_SCALE_ST[sc][i + 1u] <= d) i++;
+    return o * (int32_t)n + (int32_t)i;
 }
 
 static void anm_release(uint32_t t)
@@ -156,6 +169,7 @@ static void anm_tick(uint32_t tick)
                 anm_pl[t].gen_on[pos] = (uint8_t)on; anm_pl[t].gen_deg[pos] = (int8_t)deg;
             } else {
                 const anm_step_t *s = &k->step[pos];
+                if (anm_pl[t].skip == pos + 1u) { anm_pl[t].skip = 0; continue; }   /* (played by hand a moment ago) */
                 on = s->on; deg = s->deg; vel = s->vel ? s->vel : 100u; gate = s->gate ? s->gate : 1u;
             }
             if (!on || k->mute || (anm.solo && !(anm.solo >> t & 1u)))   /* (muted, or another soloed) */

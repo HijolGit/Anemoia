@@ -1,0 +1,23 @@
+100 btn 8
+200 btn 13
+300 keys 1
+400 keys 0
+500 keys 4
+600 keys 0
+700 btn 1
+800 keys 16
+900 keys 0
+1000 shot
+1100 enc 2 1
+1200 shot
+1300 keys 1
+1500 keys 0
+2000 keys 4
+2100 keys 0
+2500 shot
+2600 btndown 13
+3200 shot
+4700 shot
+4800 btnup 13
+5000 shot
+5100 end
