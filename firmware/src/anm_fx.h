@@ -148,7 +148,8 @@ static inline int32_t rv_apmod(uint32_t k, int32_t x, int32_t g, int32_t swing8)
 }
 /* the knobs worked out once a block: the decay (Q15) by type and DECAY, the damping by TONE, the swing by MOD, the
  * pre-delay (it grows with the space) */
-static int32_t rvk_dec, rvk_damp, rvk_sw;
+static int32_t rvk_dec, rvk_damp, rvk_sw, rv_env;
+#define RV_CEIL 9000                            /* the loudest the tank takes in */
 static uint32_t rvk_pre, rvk_type, rvk_ph;
 static void rv_knobs(void)
 {
@@ -169,6 +170,16 @@ static void rv_frame(int32_t in, int32_t *ol, int32_t *or_)
 {
     uint32_t type = rvk_type, k, rd;
     int32_t dec = rvk_dec, damp = rvk_damp, sw = rvk_sw, s0, s1, x, l, r, a, b;
+    /* a loud input is turned down under the tank's ceiling (a limiter: its peak at once, letting go in ~0.2 s), so
+     * nothing in the tank ever clips: a clipped tail crackles */
+    {
+        int32_t m = in < 0 ? -in : in;
+        rv_env = m > rv_env ? m : rv_env - (rv_env >> 12);
+        if (rv_env > RV_CEIL) {                 /* (32-bit: the gain in Q15, then the input in Q8 steps) */
+            int32_t g = (int32_t)(((uint32_t)RV_CEIL << 15) / (uint32_t)rv_env);
+            in = (in >> 4) * g >> 11;
+        }
+    }
     /* the pre-delay */
     rv_pre[rv_prew] = sat16(in);
     rd = rv_prew >= rvk_pre ? rv_prew - rvk_pre : rv_prew + RV_PRE_N - rvk_pre;
@@ -194,7 +205,7 @@ static void rv_frame(int32_t in, int32_t *ol, int32_t *or_)
     /* the tank: each side from the input and the other side's end */
     rv_ph += rvk_ph;
     s0 = (vp_sine(rv_ph) * sw) >> 15; s1 = (vp_sine(rv_ph + 0x40000000u) * sw) >> 15;
-    a = fx_mul15(rv_dr, dec); if (a > -4 && a < 4) a = 0;   /* (the last few units die: no tail humming forever) */
+    a = fx_mul15(rv_dr, dec); if (a > -2 && a < 2) a = 0;   /* (the last few units die: no tail humming forever) */
     a = rv_apmod(RV_LAP, x + a, -22938, s0 + sw);   /* (decay diffusion 1: 0.70, negative) */
     rv_write(RV_LD1, a);
     a = rv_read(RV_LD1, rv_len[RV_LD1] - 1u);
@@ -202,7 +213,7 @@ static void rv_frame(int32_t in, int32_t *ol, int32_t *or_)
     a = rv_ap(RV_LAP2, fx_mul15(rv_fl, dec), 16384);   /* (decay diffusion 2: 0.50) */
     rv_write(RV_LD2, a);
     rv_dl = rv_read(RV_LD2, rv_len[RV_LD2] - 1u);
-    b = fx_mul15(rv_dl, dec); if (b > -4 && b < 4) b = 0;
+    b = fx_mul15(rv_dl, dec); if (b > -2 && b < 2) b = 0;
     b = rv_apmod(RV_RAP, x + b, -22938, s1 + sw);
     rv_write(RV_RD1, b);
     b = rv_read(RV_RD1, rv_len[RV_RD1] - 1u);
@@ -274,7 +285,7 @@ static void fx_render(int32_t *out, uint32_t n)
         if (rv_odd ^= 1u) { l += (rv_l0 + rv_l1) >> 1; r += (rv_r0 + rv_r1) >> 1; }
         else {
             int32_t ol, orr;
-            rv_frame(rv_acc >> 2, &ol, &orr);   /* (the two frames' mean, then a half: headroom in the tank) */
+            rv_frame(rv_acc >> 2, &ol, &orr);   /* (the two frames' mean, then a half) */
             rv_acc = 0;
             rv_l0 = rv_l1; rv_r0 = rv_r1; rv_l1 = ol; rv_r1 = orr;
             l += rv_l1; r += rv_r1;

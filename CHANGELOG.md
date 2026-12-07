@@ -10,6 +10,8 @@ Every Anemoia release. The packages and their build attestations are on the
 - **REVERB**, its own page (FX 2/3): four kinds, **ROOM**, **HALL** (a long pre-delay and a swirl), **PLATE**,
   **SPRING** (the chirp), on one plate-style tank (Dattorro); DECAY, TONE (dark to bright), MOD (the tail's
   movement). The four share one memory, the size of the largest: switching costs nothing in RAM
+- No more crackle under a long reverb: the reverb turns a loud input down before its tank (a clipped tail
+  crackled), and a master limiter keeps the mix under the output's hard clip
 - FX 3/3: DRIVE, the chorus's RATE, the delay's TIME and FEEDBACK. Projects keep all of it (older ones open with HALL)
 
 ## 1.0 – 2026-12-07

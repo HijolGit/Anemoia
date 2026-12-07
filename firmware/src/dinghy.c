@@ -177,6 +177,36 @@ static void proj_take(void)                     /* (in the interrupt) the loaded
 
 static void arp_tick(void);
 static uint32_t arp_ft, arp_tk;                 /* ARP: frames into its tick, its ticks */
+/* the master limiter: the output's ceiling is a hard clip, and a clipped mix crackles (a long reverb's tail over
+ * the voices gets there). Each block's own peak is known before it leaves: the gain glides across the block to
+ * what keeps that peak under LIM_CEIL, at once down, back up in ~0.3 s */
+#define LIM_CEIL 30000
+static int32_t lim_g = 32767;                   /* Q15 */
+static void lim_block(int32_t *out, uint32_t n)
+{
+    uint32_t i, pk = 0, span;
+    int32_t want = 32767, g0 = lim_g, g1, step;
+    for (i = 0; i < 2u * n; i++) {
+        uint32_t m = (uint32_t)(out[i] < 0 ? -out[i] : out[i]);
+        if (m > pk) pk = m;
+    }
+    if (pk > LIM_CEIL) want = (int32_t)(((uint32_t)LIM_CEIL << 15) / pk);
+    g1 = g0 + 64 > want ? want : g0 + 64;       /* (64 a block: from -6 dB back to 0 in ~0.3 s) */
+    if (g1 > 32767) g1 = 32767;
+    if ((g0 == 32767 && g1 == 32767) || !n) { lim_g = g1; return; }
+    /* down: a glide over the first 32 frames, then held (a peak in those few is the hard clip's); up: over the block */
+    span = g1 < g0 ? (n < 32u ? n : 32u) : n;
+    step = (g1 - g0) / (int32_t)span;
+    for (i = 0; i < n; i++) {
+        int32_t g = i < span ? g0 + step * (int32_t)i : g1, a = out[2u * i], b = out[2u * i + 1u];
+        a = a > 524287 ? 524287 : a < -524287 ? -524287 : a;   /* (32-bit: 3 bits off the top, the gain in Q12) */
+        b = b > 524287 ? 524287 : b < -524287 ? -524287 : b;
+        out[2u * i] = (a >> 3) * g >> 12;
+        out[2u * i + 1u] = (b >> 3) * g >> 12;
+    }
+    lim_g = g1;
+}
+
 static void app_audio(int32_t *out, uint32_t n)
 {
     uint32_t t0 = AUDIO_T0();
@@ -218,6 +248,7 @@ static void app_audio(int32_t *out, uint32_t n)
     vol = midi_vol_q15();
     if (vol < 32767)
         for (i = 0; i < 2u * n; i++) out[i] = (out[i] * vol) >> 15;
+    lim_block(out, n);
     audio_us = AUDIO_US(t0);
 }
 
