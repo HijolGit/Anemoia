@@ -33,7 +33,7 @@ budget, so it never crackles.
 | HOME | home: the four tracks (KNOB 1 the selected track's volume, 2 its octave (-1 .. +1), 3 the swing, 4 its pan; SELECT the tempo); again: a scene, SELECT picks SUNSET or CAMPFIRE |
 | SEL | the scale and the root (its notes and intervals shown on a keyboard) |
 | SEQ | 1: the track's mode, STEP or TURING (CHANGE, RANGE, DENSITY); 2: STEPS, KNOB 1 the division (1/4 .. 1/32, triplets), the 16 white keys are the steps |
-| EDIT | 1: OSC (KNOB 1 engine SUB / CHIP, KNOB 2 wave); 2: FILTER (type, cutoff, resonance, envelope) |
+| EDIT | 1: OSC (KNOB 1 engine SUB / CHIP, KNOB 2 wave); 2: MIX, SUB only (SUB octave, NOISE, PW for PULSE); 3: FILTER (type, cutoff, resonance, envelope) |
 | ENV | 1: the amp's ADSR; 2: the filter's |
 | FX | 1: the selected track's sends (DIST, CHORUS, REVERB, DELAY); 2: the effects (DRIVE, SIZE, the delay's TIME and FEEDBACK) |
 | GLO tapped | GLOBAL: the MIDI channel, SYNC AUTO / INTERNAL |

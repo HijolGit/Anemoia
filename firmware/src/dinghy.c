@@ -20,7 +20,8 @@
  *              16 white keys are the track's steps (tap = on / off)
  *   EDIT       tap 1: OSC (KNOB 1 the engine, SUB or CHIP; KNOB 2 its wave: SUB sine, triangle, square, saw,
  *              pulse; CHIP a triangle at 1, 2, 4 or 8 bits)
- *              tap 2: FILTER (KNOB 1 type LP / BP / HP, 2 cutoff, 3 resonance, 4 how far its envelope opens it)
+ *              tap 2: MIX, SUB only (KNOB 1 the SUB octave's level, 2 the NOISE, 3 PULSE's width: PW)
+ *              tap 3: FILTER (KNOB 1 type LP / BP / HP, 2 cutoff, 3 resonance, 4 how far its envelope opens it)
  *   ENV        tap 1: the AMP envelope, tap 2: the FILTER's (KNOB 1..4: attack, decay, sustain, release)
  *   FX         tap 1: the selected track's SENDS (KNOB 1..4: DIST, CHORUS, REVERB, DELAY); tap 2: the effects
  *              (DRIVE, the reverb's SIZE, the delay's TIME in note values and its FEEDBACK)
@@ -207,8 +208,8 @@ static void put_hz(char *p, uint32_t hz)        /* 440Hz, 2.4k, 12k */
     else { p = put_u(p, hz / 1000u); put(p, "k"); }
 }
 
-enum { PG_STEPS, PG_OSC, PG_FILTER, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SEQ, PG_SEQ2, PG_FX, PG_FX2, PG_PRESET, PG_SCENE, PG_N };
-static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "FILTER", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "SEQ", "STEPS", "SENDS", "FX", "PRESETS", ""};
+enum { PG_STEPS, PG_OSC, PG_MIX, PG_FILTER, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SEQ, PG_SEQ2, PG_FX, PG_FX2, PG_PRESET, PG_SCENE, PG_N };
+static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "MIX", "FILTER", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "SEQ", "STEPS", "SENDS", "FX", "PRESETS", ""};
 static const char *const SUBW_NAME[SUBW_N] = {"SINE", "TRI", "SQUARE", "SAW", "PULSE"};
 static const char *const CHIPW_NAME[CHIPW_N] = {"1-BIT", "2-BIT", "4-BIT", "8-BIT"};
 static const char *const FLT_NAME[FLT_N] = {"LP", "BP", "HP"};
@@ -287,6 +288,13 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
         k[0].label = "MIDI CH"; if (set.ch) put_u(k[0].value, set.ch); else put(k[0].value, "OMNI");
         k[1].label = "SYNC"; put(k[1].value, set.sync ? "INT" : "AUTO");
         break;
+    case PG_MIX:                                /* what SUB mixes into its wave (CHIP: nothing) */
+        if (p->engine != ENG_SUB) break;
+        k[0].label = "SUB"; put_u(k[0].value, p->sub * 100u / 127u); k[0].bar = p->sub;
+        k[1].label = "NOISE"; put_u(k[1].value, p->noise * 100u / 127u); k[1].bar = p->noise;
+        if (p->swave == SUBW_PULSE) k[2].label = "PW";   /* (PULSE's alone) */
+        put(put_u(k[2].value, 6u + p->pw * 88u / 127u), "%"); k[2].bar = p->pw;
+        break;
     case PG_FILTER:
         k[0].label = "TYPE"; put(k[0].value, FLT_NAME[p->fmode % FLT_N]);
         k[1].label = "CUTOFF"; put_hz(k[1].value, ANM_CUT_HZ[p->cutoff & 127u]); k[1].bar = p->cutoff;
@@ -308,7 +316,7 @@ static int32_t step_in(int32_t v, int32_t e, int32_t n) { v += e; return v < 0 ?
 static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on this page: heard at once */
 {
     anm_patch_t *p = &anm_patch[sel];
-    if (page == PG_PRESET || page == PG_OSC || page == PG_FILTER || page == PG_AMP || page == PG_FENV) pre_mod[sel] = 1;
+    if (page == PG_PRESET || page == PG_OSC || page == PG_MIX || page == PG_FILTER || page == PG_AMP || page == PG_FENV) pre_mod[sel] = 1;
     switch (page) {
     case PG_PRESET:
         if (i == 0u) {
@@ -363,6 +371,12 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
         if (i == 0u) { set.ch = (uint8_t)step_in(set.ch, e, 17); }
         if (i == 1u) { set.sync = (uint8_t)step_in(set.sync, e, 2); clock_set_sync(set.sync); }
         dirty = 1; t_change = fm1_ms;
+        break;
+    case PG_MIX:
+        if (p->engine != ENG_SUB) break;
+        if (i == 0u) p->sub = (uint8_t)clamp127(p->sub + 2 * e);
+        if (i == 1u) p->noise = (uint8_t)clamp127(p->noise + 2 * e);
+        if (i == 2u && p->swave == SUBW_PULSE) p->pw = (uint8_t)clamp127(p->pw + 2 * e);
         break;
     case PG_FILTER:
         if (i == 0u) p->fmode = (uint8_t)step_in(p->fmode, e, FLT_N);
@@ -470,6 +484,26 @@ static void vis_osc(const anm_patch_t *p)       /* two cycles of the wave, as th
     }
 }
 
+static void vis_mix(const anm_patch_t *p)       /* MIX: two cycles of the wave with the SUB octave and the noise in,
+                                                 * as the voice adds them (CHIP: none) */
+{
+    int32_t x, py = 0, yc = 80;
+    uint32_t lfsr = 22222u, sph = 0;
+    int32_t sub_a = (8192 * p->sub * 129) >> 14, noi_l = p->noise * 100;
+    if (p->engine != ENG_SUB) { text_c(120, 70, "SUB ONLY", C_OFF); text_c(120, 88, "(CHIP HAS ITS BITS)", C_OFF); return; }
+    cv_rect(10, yc, 220, 1, C_GRID);
+    for (x = 0; x < 220; x++) {
+        uint32_t ph = (uint32_t)x * (0xFFFFFFFFu / 110u);
+        int32_t v = vp_osc(p->engine, p->swave, p->pw, ph, 0), y;
+        sph = ph >> 1; if (x >= 110) sph += 0x80000000u;
+        v += sph & 0x80000000u ? -sub_a : sub_a;
+        lfsr = lfsr * 1664525u + 1013904223u; v += (((int32_t)lfsr >> 18) * noi_l) >> 13;
+        y = yc - v * 40 / 16384;
+        y = y < 22 ? 22 : y > 138 ? 138 : y;
+        if (x) cv_line(10 + x - 1, py, 10 + x, y, TRACK_COL[sel]);
+        py = y;
+    }
+}
 static int32_t log2_q8(uint64_t v)              /* log2(v), Q8, roughly (the top bit and the next 8): for drawing */
 {
     int32_t e = 0;
@@ -724,8 +758,9 @@ static void draw_visual(void)
         if (page == PG_PRESET) { vis_presets(); cv_blit(0, VIS_Y); return; }
         q = put(s, "T"); q = put_u(q, sel + 1u); q = put(q, " "); q = put(q, ENG_NAME[p->engine % ENG_N]); q = put(q, " ");
         put(q, PAGE_NAME[page]);
-        vis_title(s, page == PG_OSC || page == PG_AMP ? "1/2" : "2/2", TRACK_COL[sel]);
+        vis_title(s, page == PG_OSC ? "1/3" : page == PG_MIX ? "2/3" : page == PG_FILTER ? "3/3" : page == PG_AMP ? "1/2" : "2/2", TRACK_COL[sel]);
         if (page == PG_OSC) vis_osc(p);
+        else if (page == PG_MIX) vis_mix(p);
         else if (page == PG_FILTER) vis_filter(p);
         else vis_env(page == PG_AMP ? &p->a : &p->fa);
         vis_tracks();
@@ -819,7 +854,7 @@ static void app_step(void)
     }
     if (b & (1u << BTN_SEL)) { page = PG_SCALE; edit = 0; }   /* SEL: the scale and the root */
     if (b & (1u << BTN_FX)) { page = page == PG_FX ? PG_FX2 : PG_FX; edit = 0; }   /* FX: the sends; again: the effects */
-    if (b & (1u << BTN_EDIT)) { page = page == PG_OSC ? PG_FILTER : PG_OSC; edit = 0; }
+    if (b & (1u << BTN_EDIT)) { page = page == PG_OSC ? PG_MIX : page == PG_MIX ? PG_FILTER : PG_OSC; edit = 0; }   /* OSC, MIX, FILTER, OSC.. */
     if (b & (1u << BTN_ENV)) { page = page == PG_AMP ? PG_FENV : PG_AMP; edit = 0; }
     if (b & (1u << BTN_OCT_DOWN) && oct > -1) { set.oct = (uint8_t)(oct - 1); dirty = 1; t_change = fm1_ms; }
     if (b & (1u << BTN_OCT_UP) && oct < 1) { set.oct = (uint8_t)(oct + 1); dirty = 1; t_change = fm1_ms; }
@@ -829,7 +864,8 @@ static void app_step(void)
             int32_t c = (int32_t)set.tempo + e;
             set.tempo = (uint8_t)(c < 40 ? 40 : c > 240 ? 240 : c); clk_tempo = set.tempo; dirty = 1; t_change = fm1_ms;
         }
-        else if (page == PG_OSC || page == PG_FILTER) page = e > 0 ? PG_FILTER : PG_OSC;
+        else if (page == PG_OSC || page == PG_MIX || page == PG_FILTER)
+            page = (uint32_t)(PG_OSC + step_in((int32_t)(page - PG_OSC), e, 3));   /* (OSC, MIX, FILTER: in a row) */
         else if (page == PG_AMP || page == PG_FENV) page = e > 0 ? PG_FENV : PG_AMP;
         else if (page == PG_SEQ || page == PG_SEQ2) page = e > 0 ? PG_SEQ2 : PG_SEQ;
         else if (page == PG_FX || page == PG_FX2) page = e > 0 ? PG_FX2 : PG_FX;
@@ -867,7 +903,7 @@ static void app_step(void)
     fm1_led_key(BTN_SEQ, page == PG_SEQ || page == PG_SEQ2);
     fm1_led_key(BTN_SEL, page == PG_SCALE);
     fm1_led_key(BTN_FX, page == PG_FX || page == PG_FX2);
-    fm1_led_key(BTN_EDIT, page == PG_OSC || page == PG_FILTER);
+    fm1_led_key(BTN_EDIT, page == PG_OSC || page == PG_MIX || page == PG_FILTER);
     fm1_led_key(BTN_ENV, page == PG_AMP || page == PG_FENV);
     fm1_led_key(BTN_HOME, page == PG_STEPS);
     fm1_led_key(BTN_GLO, page == PG_GLOBAL || glo_down);
