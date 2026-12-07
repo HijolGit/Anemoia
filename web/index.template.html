@@ -17,19 +17,28 @@
   .sub { color: var(--mauve); margin-bottom: 16px; font-size: 12px; text-align: center; }
   .unit { background: linear-gradient(180deg, #2e1d38, #22152a); border: 1px solid var(--edge); border-radius: 14px;
           padding: 18px; box-shadow: 0 20px 60px #0008, inset 0 1px 0 #ffffff10; max-width: 100%; }
-  .top { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
-  canvas#screen { width: 480px; height: 480px; image-rendering: pixelated; border-radius: 6px; border: 3px solid #0c060f;
+  /* the FM-1's panel: the left strip (MASTER, SELECT, PRESETS, ALGORITHM, OCT), the screen, the right side (KNOB 1-4,
+     two rows of six buttons), the keys under it all */
+  .top { display: grid; grid-template-columns: auto auto auto; gap: 20px; align-items: start; justify-content: center; }
+  @media (max-width: 900px) { .top { grid-template-columns: auto auto; } .right { grid-column: 1 / -1; } }
+  .left { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .left .octs { display: flex; gap: 6px; margin-top: 4px; }
+  .left .octs .btn { width: 44px; }
+  .master { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .master input { width: 64px; }
+  .master span, .enc span { font-size: 10px; color: var(--mauve); letter-spacing: .08em; }
+  .right { display: flex; flex-direction: column; gap: 14px; align-items: center; }
+  .knobs4 { display: grid; grid-template-columns: repeat(4, 64px); gap: 8px; }
+  .rows6 { display: grid; grid-template-columns: repeat(6, 52px); gap: 7px; }
+  canvas#screen { width: 400px; height: 400px; image-rendering: pixelated; border-radius: 6px; border: 3px solid #0c060f;
                   background: #000; box-shadow: 0 0 0 1px var(--edge), 0 0 40px #ffaa8018; max-width: 92vw; height: auto; aspect-ratio: 1; }
   .side { display: flex; flex-direction: column; gap: 14px; }
-  .encs { display: grid; grid-template-columns: repeat(4, 74px); gap: 12px 8px; }
   .enc { display: flex; flex-direction: column; align-items: center; gap: 4px; }
   .knob { width: 50px; height: 50px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #4a3456, #1e1226 70%);
           border: 2px solid var(--kc, var(--edge)); position: relative; cursor: ns-resize; touch-action: none; }
   .knob::after { content: ""; position: absolute; left: 50%; top: 5px; width: 3px; height: 15px; margin-left: -1.5px;
                  background: var(--cream); border-radius: 2px; transform-origin: 50% 20px; transform: rotate(var(--a, 0deg)); }
-  .enc span { font-size: 10px; color: var(--mauve); letter-spacing: .08em; }
-  .buttons { display: grid; grid-template-columns: repeat(7, 58px); gap: 8px; margin-top: 16px; justify-content: center; }
-  .btn { height: 34px; border-radius: 7px; border: 1px solid var(--edge); background: linear-gradient(180deg, #3a2646, #2a1a33);
+  .btn { height: 34px; width: 52px; border-radius: 7px; border: 1px solid var(--edge); background: linear-gradient(180deg, #3a2646, #2a1a33);
          color: var(--cream); font: inherit; font-size: 10px; letter-spacing: .06em; cursor: pointer; position: relative; }
   .btn:active, .btn.down { background: #4c3258; }
   .btn::before { content: ""; position: absolute; top: 4px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: #3a2a42; }
@@ -57,14 +66,19 @@
 <div class="sub">simulator · the firmware's own code, compiled for the browser · version __VERSION__</div>
 <div class="unit">
   <div class="top">
+    <div class="left">
+      <div class="master"><input id="master" type="range" min="0" max="1023" value="820"><span>MASTER</span></div>
+      <div id="enc-0"></div><div id="enc-6"></div><div id="enc-1"></div>
+      <div class="octs" id="octs"></div>
+    </div>
     <canvas id="screen" width="240" height="240"></canvas>
-    <div class="side">
-      <div class="encs" id="encs"></div>
-      <div class="row"><span>MASTER</span><input id="master" type="range" min="0" max="1023" value="820"></div>
+    <div class="right">
+      <div class="knobs4"><div id="enc-2"></div><div id="enc-3"></div><div id="enc-4"></div><div id="enc-5"></div></div>
+      <div class="rows6" id="row1"></div>
+      <div class="rows6" id="row2"></div>
       <div class="row" id="status">—</div>
     </div>
   </div>
-  <div class="buttons" id="buttons"></div>
   <div class="keys" id="keys"></div>
 </div>
 <div class="help">
@@ -77,10 +91,12 @@
 </div>
 <script>
 const WASM_B64 = "__WASM__";
-const ENCS = [["SELECT", 0, "#7a6080"], ["ALGO", 1, "#7a6080"], ["KNOB 1", 2, "#a88ae0"], ["KNOB 2", 3, "#e88aa8"],
+const ENCS = [["SELECT", 0, "#7a6080"], ["ALGORITHM", 1, "#7a6080"], ["KNOB 1", 2, "#a88ae0"], ["KNOB 2", 3, "#e88aa8"],
               ["KNOB 3", 4, "#ffaa80"], ["KNOB 4", 5, "#ffd27a"], ["PRESETS", 6, "#7a6080"]];
-const BTNS = [["OCT−", 0], ["OCT+", 1], ["FX", 2], ["SEL", 3], ["ENV", 4], ["LFO", 5], ["EDIT", 6],
-              ["GLO", 7], ["HOME", 8], ["SAVE", 9], ["ARP", 10], ["SEQ", 11], ["PLAY", 12], ["REC", 13]];
+/* the buttons where the FM-1 has them: OCT on the left strip, then the right side's two rows of six */
+const BTNS = [["OCT−", 0, "octs"], ["OCT+", 1, "octs"], ["FX", 2, "row1"], ["SEL", 3, "row1"], ["ENV", 4, "row1"],
+              ["LFO", 5, "row1"], ["EDIT", 6, "row1"], ["GLO", 7, "row1"], ["HOME", 8, "row2"], ["SAVE", 9, "row2"],
+              ["ARP", 10, "row2"], ["SEQ", 11, "row2"], ["PLAY", 12, "row2"], ["REC", 13, "row2"]];
 const KEYMAP = "awsedftgyhujkolp;'";            // C4 (key 7) upwards, chromatic
 const WHITE8 = [0, 2, 4, 6, 7, 9, 11, 12];        // digits 1..8: the first eight white keys (F3 .. F4)
 let ex, mem, fbView, ringView, ringFrames, readPos = 0, keysMask = 0, mouseKey = -1;
@@ -140,7 +156,6 @@ function draw() {
 }
 
 function buildPanel() {
-  const encs = document.getElementById("encs");
   for (const [name, id, col] of ENCS) {
     const w = document.createElement("div"); w.className = "enc";
     const k = document.createElement("div"); k.className = "knob"; k.style.setProperty("--kc", col);
@@ -152,15 +167,14 @@ function buildPanel() {
     k.addEventListener("pointerup", (e) => { if (!k.dataset.moved) { const r = k.getBoundingClientRect(); turn(e.clientX < r.left + r.width / 2 ? -1 : 1); } lastY = null; });
     k.addEventListener("wheel", (e) => { e.preventDefault(); turn(e.deltaY < 0 ? 1 : -1); }, { passive: false });
     const l = document.createElement("span"); l.textContent = name;
-    w.append(k, l); encs.append(w);
+    w.append(k, l); document.getElementById("enc-" + id).append(w);
   }
-  const bs = document.getElementById("buttons");
-  for (const [name, id] of BTNS) {
+  for (const [name, id, where] of BTNS) {
     const b = document.createElement("button"); b.className = "btn"; b.id = "b" + id; b.textContent = name;
     b.addEventListener("pointerdown", () => ex.web_btn(id, 1));
     b.addEventListener("pointerup", () => ex.web_btn(id, 0));
     b.addEventListener("pointerleave", (e) => { if (e.buttons) ex.web_btn(id, 0); });
-    bs.append(b);
+    document.getElementById(where).append(b);
   }
   const kb = document.getElementById("keys");
   let wx = 0;
