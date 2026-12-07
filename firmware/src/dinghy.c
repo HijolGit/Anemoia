@@ -11,7 +11,8 @@
  *   HOME       the STEPS page: KNOB 1 the tempo; on it, HOME again: the sunset (anm_scene.h), its
  *              trees in a wind that follows the tempo (HOME again, or any page: back)
  *   SEQ        tap 1: the track's SEQ page: KNOB 1 MODE (STEP or TURING); TURING: KNOB 2 CHANGE (0 locked .. a coin),
- *              3 RANGE (1..21 scale degrees), 4 DENSITY; tap 2: step edit, the 16 white keys are the track's steps
+ *              3 RANGE (1..21 scale degrees), 4 DENSITY; tap 2: STEPS, KNOB 1 DIV (1/4 .. 1/32, triplets too), the
+ *              16 white keys are the track's steps (tap = on / off)
  *   EDIT       tap 1: OSC (KNOB 1 the engine, SUB or CHIP; KNOB 2 its wave: SUB sine, triangle, square, saw,
  *              pulse; CHIP a triangle at 1, 2, 4 or 8 bits)
  *              tap 2: FILTER (KNOB 1 type LP / BP / HP, 2 cutoff, 3 resonance, 4 how far its envelope opens it)
@@ -163,14 +164,19 @@ static void put_hz(char *p, uint32_t hz)        /* 440Hz, 2.4k, 12k */
     else { p = put_u(p, hz / 1000u); put(p, "k"); }
 }
 
-enum { PG_STEPS, PG_OSC, PG_FILTER, PG_AMP, PG_FENV, PG_MIXER, PG_SCALE, PG_SEQ, PG_SCENE, PG_N };
-static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "FILTER", "AMP ENV", "FILTER ENV", "MIXER", "SCALE", "SEQ", ""};
+enum { PG_STEPS, PG_OSC, PG_FILTER, PG_AMP, PG_FENV, PG_MIXER, PG_SCALE, PG_SEQ, PG_SEQ2, PG_SCENE, PG_N };
+static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "FILTER", "AMP ENV", "FILTER ENV", "MIXER", "SCALE", "SEQ", "STEPS", ""};
 static const char *const SUBW_NAME[SUBW_N] = {"SINE", "TRI", "SQUARE", "SAW", "PULSE"};
 static const char *const CHIPW_NAME[CHIPW_N] = {"1-BIT", "2-BIT", "4-BIT", "8-BIT"};
 static const char *const FLT_NAME[FLT_N] = {"LP", "BP", "HP"};
 static const char *const ENG_NAME[ENG_N] = {"SUB", "CHIP"};
 
-typedef struct { const char *label; char value[10]; int32_t bar; } knob_t;   /* bar 0..127, -1: a choice (no dial) */
+typedef struct { const char *label; char value[10]; int32_t bar; } knob_t;
+/* a track's division: ticks a step (24 a quarter), slowest to fastest */
+static const uint8_t DIV_TICKS[] = {24, 12, 8, 6, 4, 3};
+static const char *const DIV_NAME[] = {"1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"};
+#define NDIV 6
+static uint32_t div_index(uint32_t d) { uint32_t i; for (i = 0; i < NDIV; i++) if (DIV_TICKS[i] == d) return i; return 3; }   /* bar 0..127, -1: a choice (no dial) */
 static uint32_t glo_down, glo_used, glo_t;     /* GLO: held since glo_t; a key used meanwhile (then no tap) */
 static uint32_t vp_meter_show[ANM_TRACKS];      /* the MIXER's meters as drawn: they fall back slowly */
 static uint32_t page = PG_SCENE, edit, boot_title = 1;   /* power-on: the sunset with the name, then the steps */
@@ -188,6 +194,9 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
     case PG_SCALE:                              /* SEL: the scale all the tracks share */
         k[0].label = "SCALE"; put(k[0].value, ANM_SCALE_NAME[anm.scale % ANM_NSCALE]);
         k[1].label = "ROOT"; put(k[1].value, NOTE_NAME[anm.root % 12u]);
+        break;
+    case PG_SEQ2:                               /* SEQ 2/2: the track's division; the white keys edit its steps */
+        k[0].label = "DIV"; put(k[0].value, DIV_NAME[div_index(anm.trk[sel].div)]);
         break;
     case PG_SEQ: {                              /* SEQ: what plays the track (STEP, or a generator, and its knobs) */
         const anm_track_t *tk = &anm.trk[sel];
@@ -240,6 +249,9 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
         if (i == 0u) { set.scale = (uint8_t)step_in(set.scale, e, ANM_NSCALE); anm.scale = set.scale; }
         if (i == 1u) { set.root = (uint8_t)step_in(set.root, e, 12); anm.root = set.root; }
         dirty = 1; t_change = fm1_ms;
+        break;
+    case PG_SEQ2:
+        if (i == 0u) anm.trk[sel].div = DIV_TICKS[step_in((int32_t)div_index(anm.trk[sel].div), e, NDIV)];
         break;
     case PG_SEQ: {
         anm_track_t *tk = &anm.trk[sel];
@@ -325,7 +337,7 @@ static void vis_steps(void)
         int32_t y = 26 + (int32_t)t * 30;
         uint32_t len = k->len ? k->len : 1u, pos = anm_pl[t].pos;
         char lab[3] = {'T', (char)('1' + t), 0};
-        if (t == sel) cv_rect(0, y - 4, 240, 28, edit ? C_EDIT : C_SEL);
+        if (t == sel) cv_rect(0, y - 4, 240, 28, C_SEL);
         cv_text(4, y + 2, &FONT_S, lab, t == sel ? TRACK_COL[t] : C_OFF);
         for (i = 0; i < ANM_STEPS && i < len; i++) {
             int32_t x = 28 + (int32_t)i * 13;
@@ -338,11 +350,8 @@ static void vis_steps(void)
             } else cv_rect(x, y + (i % 4u ? 3 : 0), 11, i % 4u ? 14 : 20, col);
         }
     }
-    if (edit) { q = put(s, "EDIT T"); q = put_u(q, sel + 1u); put(q, ": WHITE KEYS = STEPS"); text_c(120, 150, s, C_ACC); }
-    else {
-        q = put(s, "VOICES "); q = put_u(q, show_voices); q = put(q, "/8   CPU "); q = put_u(q, show_cpu); put(q, "%");
-        text_c(120, 150, s, C_OFF);
-    }
+    q = put(s, "VOICES "); q = put_u(q, show_voices); q = put(q, "/8   CPU "); q = put_u(q, show_cpu); put(q, "%");
+    text_c(120, 150, s, C_OFF);
 }
 static void vis_osc(const anm_patch_t *p)       /* two cycles of the wave, as the engine makes it */
 {
@@ -463,33 +472,55 @@ static void vis_tracks(void)                    /* the four tracks at the foot o
         text_c(x + 6, 156, lab, t == sel ? TRACK_COL[t] : C_OFF);
     }
 }
-static void vis_scale(void)                     /* SEL: an octave of keys from the root, the scale's notes lit */
+static void vis_scale(void)                     /* SEL: an octave of keys, C to B, the scale's notes marked (the root
+                                                 * in peach); its notes and their intervals written under it */
 {
     static const int8_t WK[7] = {0, 2, 4, 5, 7, 9, 11}, BK[5] = {1, 3, 6, 8, 10}, BX[5] = {1, 2, 4, 5, 6};
-    uint32_t sc = anm.scale % ANM_NSCALE, i, j, inscale[12] = {0};
-    char s[24], *q;
-    for (i = 0; i < ANM_SCALE_N[sc]; i++) inscale[(anm.root + ANM_SCALE_ST[sc][i]) % 12u] = 1;
-    q = put(s, NOTE_NAME[anm.root % 12u]); q = put(q, " "); put(q, ANM_SCALE_NAME[sc]);
+    static const char *const IV[12] = {"1", "b2", "2", "b3", "3", "4", "#4", "5", "b6", "6", "b7", "7"};
+    uint32_t sc = anm.scale % ANM_NSCALE, i, j, root = anm.root % 12u, inscale[12] = {0};
+    int32_t x0 = 15, kw = 30, top = 26, wh = 74, bh = 44;
+    char s[48], *q;
+    for (i = 0; i < ANM_SCALE_N[sc]; i++) inscale[(root + ANM_SCALE_ST[sc][i]) % 12u] = 1;
+    q = put(s, NOTE_NAME[root]); q = put(q, " "); put(q, ANM_SCALE_LONG[sc]);
     vis_title(s, 0, C_ACC);
-    for (i = 0; i < 7u; i++) {                  /* C .. B: white keys, then the black ones over them */
-        int32_t x = 15 + (int32_t)i * 30, n = WK[i];
-        cv_rect(x, 34, 28, 96, inscale[n] ? (n == anm.root % 12u ? C_ACC : C_TXT) : RGB(70, 52, 78));
-        text_c(x + 14, 110, NOTE_NAME[n], inscale[n] ? C_BG : C_OFF);
+    for (i = 0; i < 7u; i++) {                  /* the white keys, a dot on the scale's */
+        int32_t x = x0 + (int32_t)i * kw, n = WK[i];
+        cv_rect(x, top, kw - 2, wh, RGB(232, 214, 202));
+        if (inscale[n]) cv_rect(x + kw / 2 - 6, top + wh - 16, 10, 10, (uint32_t)n == root ? C_ACC : RGB(120, 90, 170));
     }
-    for (j = 0; j < 5u; j++) {
-        int32_t x = 15 + BX[j] * 30 - 9, n = BK[j];
-        cv_rect(x - 1, 33, 20, 60, C_BG);
-        cv_rect(x, 34, 18, 58, inscale[n] ? (n == anm.root % 12u ? C_ACC : RGB(200, 170, 190)) : RGB(40, 28, 46));
+    for (j = 0; j < 5u; j++) {                  /* the black keys over them, a dot on the scale's */
+        int32_t x = x0 + BX[j] * kw - 10, n = BK[j];
+        cv_rect(x, top, 18, bh, RGB(26, 16, 30));
+        if (inscale[n]) cv_rect(x + 4, top + bh - 14, 10, 10, (uint32_t)n == root ? C_ACC : RGB(184, 150, 224));
     }
-    text_c(120, 142, "ALL TRACKS SHARE IT", C_OFF);
+    for (i = 0; i < 7u; i++) text_c(x0 + (int32_t)i * kw + kw / 2 - 1, top + wh + 2, NOTE_NAME[WK[i]], inscale[WK[i]] ? C_TXT : C_GRID);
+    q = s; *q = 0;                              /* the notes, from the root */
+    for (i = 0; i < ANM_SCALE_N[sc] && i < 7u; i++) { q = put(q, NOTE_NAME[(root + ANM_SCALE_ST[sc][i]) % 12u]); q = put(q, " "); }
+    text_c(120, 126, ANM_SCALE_N[sc] > 7u ? "ALL TWELVE NOTES" : s, C_TXT);
+    q = s; *q = 0;                              /* their intervals */
+    for (i = 0; i < ANM_SCALE_N[sc] && i < 7u; i++) { q = put(q, IV[ANM_SCALE_ST[sc][i]]); q = put(q, " "); }
+    text_c(120, 146, ANM_SCALE_N[sc] > 7u ? "" : s, C_OFF);
 }
 static void vis_seq(void)                       /* SEQ: TURING's register and what it played; STEP: the steps */
 {
     const anm_track_t *k = &anm.trk[sel];
     uint32_t len = k->len ? k->len : 1u, i, pos = anm_pl[sel].pos;
     char s[24], *q;
+    if (page == PG_SEQ2) {                      /* 2/2: the steps, as the white keys edit them; the division */
+        q = put(s, "T"); q = put_u(q, sel + 1u); put(q, " SEQ STEPS");
+        vis_title(s, "2/2", TRACK_COL[sel]);
+        for (i = 0; i < len; i++) {
+            int32_t x = 10 + (int32_t)i * 14;
+            uint16_t c = k->step[i].on ? (clk_run && i == pos ? C_HOT : TRACK_COL[sel]) : (clk_run && i == pos ? C_OFF : C_GRID);
+            cv_rect(x, 40 + (i % 4u ? 4 : 0), 12, i % 4u ? 30 : 38, c);
+        }
+        text_c(120, 96, "WHITE KEYS = STEPS", C_ACC);
+        if (k->mode != ANM_MODE_STEP) text_c(120, 116, "(PLAYED IN STEP MODE)", C_OFF);
+        vis_tracks();
+        return;
+    }
     q = put(s, "T"); q = put_u(q, sel + 1u); q = put(q, " SEQ "); put(q, ANM_MODE_NAME[k->mode % ANM_NMODE]);
-    vis_title(s, k->mode == ANM_MODE_TURING ? (k->change ? "DRIFTS" : "LOCKED") : 0, TRACK_COL[sel]);
+    vis_title(s, k->mode == ANM_MODE_TURING ? (k->change ? "DRIFTS 1/2" : "LOCKED 1/2") : "1/2", TRACK_COL[sel]);
     if (k->mode == ANM_MODE_TURING) {
         for (i = 0; i < len; i++) {             /* the register: a cell a bit (the loop), lit where it is 1 */
             int32_t x = 10 + (int32_t)i * 14;
@@ -507,7 +538,7 @@ static void vis_seq(void)                       /* SEQ: TURING's register and wh
             uint16_t c = k->step[i].on ? (clk_run && i == pos ? C_HOT : TRACK_COL[sel]) : (clk_run && i == pos ? C_OFF : C_GRID);
             cv_rect(x, 60 + (i % 4u ? 4 : 0), 12, i % 4u ? 30 : 38, c);
         }
-        text_c(120, 128, "SEQ AGAIN: EDIT THE STEPS", C_OFF);
+        text_c(120, 128, "SEQ AGAIN: THE STEPS, THE DIV", C_OFF);
     }
     vis_tracks();
 }
@@ -522,7 +553,7 @@ static void draw_visual(void)
     else {
         if (page == PG_MIXER) { vis_title("MIXER", 0, C_ACC); vis_mixer(); cv_blit(0, VIS_Y); return; }
         if (page == PG_SCALE) { vis_scale(); cv_blit(0, VIS_Y); return; }
-        if (page == PG_SEQ) { vis_seq(); cv_blit(0, VIS_Y); return; }
+        if (page == PG_SEQ || page == PG_SEQ2) { vis_seq(); cv_blit(0, VIS_Y); return; }
         q = put(s, "T"); q = put_u(q, sel + 1u); q = put(q, " "); q = put(q, ENG_NAME[p->engine % ENG_N]); q = put(q, " ");
         put(q, PAGE_NAME[page]);
         vis_title(s, page == PG_OSC || page == PG_AMP ? "1/2" : "2/2", TRACK_COL[sel]);
@@ -596,7 +627,7 @@ static void app_step(void)
                 else if (w < 8u) anm.solo ^= (uint8_t)(1u << (w - 4u));
                 glo_used = 1;
                 held[k] = 0;
-            } else if (edit && page == PG_STEPS) {
+            } else if (page == PG_SEQ2) {
                 uint32_t w = white_index(k);
                 if (w < ANM_STEPS) {
                     anm_step_t *sp = &anm.trk[sel].step[w];
@@ -612,10 +643,10 @@ static void app_step(void)
     /* the buttons: pages (tap again: the next one of the pair), the transport, the octave */
     if (b & (1u << BTN_PLAY)) clock_toggle();
     if (b & ~(1u << BTN_PLAY | 1u << BTN_OCT_DOWN | 1u << BTN_OCT_UP)) boot_title = 0;   /* (a page asked for: no more title) */
-    if (b & (1u << BTN_HOME)) { page = page == PG_STEPS && !edit ? PG_SCENE : PG_STEPS; edit = 0; }
+    if (b & (1u << BTN_HOME)) { page = page == PG_STEPS ? PG_SCENE : PG_STEPS; edit = 0; }
     if (b & (1u << BTN_SEQ)) {                  /* SEQ: the track's SEQ page (mode, generator); again: edit its steps */
-        if (page == PG_SEQ) page = PG_STEPS, edit = 1;
-        else { page = PG_SEQ; edit = 0; }
+        page = page == PG_SEQ ? PG_SEQ2 : PG_SEQ;
+        edit = 0;
     }
     if (b & (1u << BTN_SEL)) { page = PG_SCALE; edit = 0; }   /* SEL: the scale and the root */
     if (b & (1u << BTN_EDIT)) { page = page == PG_OSC ? PG_FILTER : PG_OSC; edit = 0; }
@@ -643,18 +674,18 @@ static void app_step(void)
         if (clk_ui_beat != beat_seen) { beat_seen = clk_ui_beat; beat_t = fm1_ms; }
         fm1_led_key(BTN_PLAY, clk_run && fm1_ms - beat_t > 90u);
     }
-    fm1_led_key(BTN_SEQ, (edit && page == PG_STEPS) || page == PG_SEQ);
+    fm1_led_key(BTN_SEQ, page == PG_SEQ || page == PG_SEQ2);
     fm1_led_key(BTN_SEL, page == PG_SCALE);
     fm1_led_key(BTN_EDIT, page == PG_OSC || page == PG_FILTER);
     fm1_led_key(BTN_ENV, page == PG_AMP || page == PG_FENV);
-    fm1_led_key(BTN_HOME, page == PG_STEPS && !edit);
+    fm1_led_key(BTN_HOME, page == PG_STEPS);
     fm1_led_key(BTN_GLO, page == PG_MIXER || glo_down);
     for (k = 0; k < 27u; k++) {
         uint32_t w = white_index(k), on = 0, glow = 0;
         if (glo_down) {                         /* the mutes (keys 1-4) and the solos (5-8): lit when on */
             if (w < 4u) { on = anm.trk[w].mute; glow = 1; }
             else if (w < 8u) { on = anm.solo >> (w - 4u) & 1u; glow = 1; }
-        } else if (edit && page == PG_STEPS && w < ANM_STEPS && w < anm.trk[sel].len) {
+        } else if (page == PG_SEQ2 && w < ANM_STEPS && w < anm.trk[sel].len) {
             on = clk_run && w == anm_pl[sel].pos;
             glow = anm.trk[sel].step[w].on;
         } else on = keys >> k & 1u;
@@ -701,7 +732,7 @@ static void app_step(void)
         }
         for (k = 0; k < 4u; k++) st = (st ^ vp_meter_show[k] >> 9 ^ vp_level[k] << 8) * 16777619u;
     }
-    if (page == PG_SEQ || page == PG_SCALE) {
+    if (page == PG_SEQ || page == PG_SEQ2 || page == PG_SCALE) {
         st = (st ^ anm_pl[sel].pos ^ clk_run << 5 ^ anm.root << 8 ^ anm.scale << 12) * 16777619u;
         st = sig_bytes(st, (const uint8_t *)&anm.trk[sel], sizeof anm.trk[sel]);
         st = sig_bytes(st, anm_pl[sel].gen_on, ANM_STEPS);

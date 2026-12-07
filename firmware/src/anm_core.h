@@ -83,6 +83,8 @@ static const uint8_t ANM_SCALE_ST[ANM_NSCALE][12] = {
     {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11},
 };
 static const char *const ANM_SCALE_NAME[ANM_NSCALE] = {"MAJOR", "MINOR", "DORIAN", "PENTA-", "PENTA+", "CHROMA"};
+static const char *const ANM_SCALE_LONG[ANM_NSCALE] = {"MAJOR", "MINOR", "DORIAN", "MINOR PENTATONIC", "MAJOR PENTATONIC",
+                                                       "CHROMATIC"};
 
 static uint32_t anm_note(uint32_t t, int32_t deg)
 {

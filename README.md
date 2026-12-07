@@ -30,8 +30,8 @@ budget, so it never crackles.
 | ALGO | the track (T1..T4) |
 | PRESETS | the presets (later) |
 | HOME | the steps (KNOB 1 tempo); again: the sunset |
-| SEL | the scale and the root |
-| SEQ | 1: the track's mode, STEP or TURING (CHANGE, RANGE, DENSITY); 2: step edit, the 16 white keys are the steps |
+| SEL | the scale and the root (its notes and intervals shown on a keyboard) |
+| SEQ | 1: the track's mode, STEP or TURING (CHANGE, RANGE, DENSITY); 2: STEPS, KNOB 1 the division (1/4 .. 1/32, triplets), the 16 white keys are the steps |
 | EDIT | 1: OSC (KNOB 1 engine SUB / CHIP, KNOB 2 wave); 2: FILTER (type, cutoff, resonance, envelope) |
 | ENV | 1: the amp's ADSR; 2: the filter's |
 | GLO tapped | the MIXER: KNOB 1..4 the level of T1..T4, with meters |
