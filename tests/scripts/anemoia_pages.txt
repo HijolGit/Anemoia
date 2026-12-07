@@ -1,17 +1,18 @@
-# Anemoia's pages: STEPS, OSC (each SUB wave), FILTER, AMP ENV, FILTER ENV, CHIP's waves; T1 playing throughout
-# (from 3 s: the sunset with the name shows first)
+# Anemoia's pages, T1 playing throughout (the sunset with the name shows first, until 2.5 s):
+# STEPS; OSC (KNOB 1 the engine, KNOB 2 each SUB wave, then CHIP's); FILTER LP / BP / HP; AMP ENV; FILTER ENV;
+# the MIXER (GLO held), T3 down; ALGO selects the track like SELECT
 100 btn 12
 3000 shot
 3200 btn 6
-3300 enc 2 -3
+3300 enc 3 -4
 3400 shot
-3600 enc 2 1
+3600 enc 3 1
 3700 shot
-3900 enc 2 1
+3900 enc 3 1
 4000 shot
-4200 enc 2 1
+4200 enc 3 1
 4300 shot
-4500 enc 2 1
+4500 enc 3 1
 4600 shot
 4800 btn 6
 4900 enc 4 10
@@ -26,13 +27,19 @@
 6100 shot
 6300 btn 4
 6400 shot
-6600 enc 1 1
-6700 btn 6
-6800 shot
-7000 enc 2 1
-7100 shot
-7300 enc 2 1
-7400 shot
-8500 btn 8
-8600 shot
-9000 end
+6600 btn 6
+6700 enc 2 1
+6800 enc 3 3
+6900 shot
+7100 enc 3 -3
+7200 shot
+7400 btndown 7
+8000 btnup 7
+8100 enc 4 -20
+8400 shot
+8600 enc 1 1
+8700 btn 6
+8900 shot
+9200 btn 8
+9400 shot
+9600 end

@@ -59,6 +59,9 @@ static anm_voice_t vp[ANM_NV];
 static uint32_t vp_ages;
 static uint8_t vp_poly[ANM_TRACKS];             /* the sequencer: 1 the track plays chords (CHORD), 0 mono; the keyboard
                                                  * always plays chords */
+static uint8_t vp_level[ANM_TRACKS] = {127, 127, 127, 127};   /* the MIXER: each track's level (127 = x 1, the most) */
+static volatile uint32_t vp_meter[ANM_TRACKS];  /* the loudest sample of each track since the screen last looked */
+static uint32_t vp_meter_show[ANM_TRACKS];      /* (the screen's: falls back slowly) */
 static volatile uint32_t vp_active;             /* voices sounding after the last block (the screen shows it) */
 static uint32_t vp_frames;                      /* frames rendered since power-on (the tests time the notes by it) */
 
@@ -205,7 +208,8 @@ static void vp_voice(anm_voice_t *x, const anm_patch_t *p, int32_t *out, uint32_
 {
     uint32_t i, ph = x->ph, inc = x->inc, sph = x->sub_ph, lfsr = x->lfsr, eng = p->engine;
     uint32_t wave = eng == ENG_CHIP ? p->cwave : p->swave, pw = p->pw;
-    int32_t a = x->amp, ic1 = x->ic1, ic2 = x->ic2, idx, mode = p->fmode;
+    int32_t a = (x->amp * vp_level[x->track % ANM_TRACKS]) >> 7, ic1 = x->ic1, ic2 = x->ic2, idx, mode = p->fmode;
+    uint32_t peak = 0;
     int32_t sub_a = eng == ENG_SUB ? (8192 * p->sub * 129) >> 14 : 0, noi_l = eng == ENG_SUB ? p->noise * 100 : 0;
     uint32_t g, k, den, h, a2, a3;
 
@@ -234,12 +238,14 @@ static void vp_voice(anm_voice_t *x, const anm_patch_t *p, int32_t *out, uint32_
         y = mode == FLT_LP ? v2 : mode == FLT_BP ? v1 : s - (int32_t)(((int64_t)k * v1) >> 16) - v2;
         y = (int32_t)(((int64_t)y * a) >> 14);  /* (the amp: x 2, the waves sit at half scale) */
         y = y > 32767 ? 32767 : y < -32767 ? -32767 : y;   /* (a screaming resonance stays one voice loud) */
+        if ((uint32_t)(y < 0 ? -y : y) > peak) peak = (uint32_t)(y < 0 ? -y : y);
         out[2u * i] += y;
         out[2u * i + 1u] += y;
     }
     if (ic1 > SVF_LIM) ic1 = SVF_LIM; else if (ic1 < -SVF_LIM) ic1 = -SVF_LIM;   /* (once a chunk: a resonance cannot */
     if (ic2 > SVF_LIM) ic2 = SVF_LIM; else if (ic2 < -SVF_LIM) ic2 = -SVF_LIM;   /* run away, 16 frames cannot overflow) */
     x->ph = ph; x->sub_ph = sph; x->lfsr = lfsr; x->ic1 = ic1; x->ic2 = ic2;
+    if (peak > vp_meter[x->track % ANM_TRACKS]) vp_meter[x->track % ANM_TRACKS] = peak;   /* (the MIXER's meter) */
 }
 
 static void vp_render(int32_t *out, uint32_t n)

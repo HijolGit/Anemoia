@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Anemoia · simulateur FM-1</title>
+<title>Anemoia · FM-1 simulator</title>
 <style>
   :root {
     --plum: #150c1a; --plum2: #21142a; --panel: #2a1a33; --edge: #3d2848; --mauve: #7a6080; --cream: #f0d8c8;
@@ -52,9 +52,9 @@
 </style>
 </head>
 <body>
-<div id="start"><b>ANEMOIA</b><div>Clique pour allumer le FM-1 (le son démarre avec)</div></div>
+<div id="start"><b>ANEMOIA</b><div>Click to switch the FM-1 on (the sound starts with it)</div></div>
 <h1>ANEMOIA</h1>
-<div class="sub">simulateur · le vrai code du firmware, compilé pour le navigateur · version __VERSION__</div>
+<div class="sub">simulator · the firmware's own code, compiled for the browser · version __VERSION__</div>
 <div class="unit">
   <div class="top">
     <canvas id="screen" width="240" height="240"></canvas>
@@ -68,11 +68,11 @@
   <div class="keys" id="keys"></div>
 </div>
 <div class="help">
-  <b>Knobs</b> : glisse vers le haut / le bas, ou molette, ou clic gauche / droit sur le bouton (un cran). ·
-  <b>Clavier de l'ordi</b> : A W S E D F T G Y H U J K O L P = do4 → ré#5, Z / X = OCT− / OCT+, Espace = PLAY,
-  Entrée = HOME, Tab = EDIT ·
-  <b>Pages</b> : HOME (pas ; encore = le coucher de soleil), SEQ (édition des pas), EDIT (OSC / FILTER), ENV (ampli / filtre),
-  SELECT = piste, ALGO = SUB / CHIP.
+  <b>Knobs</b>: drag up / down, or the wheel, or click their left / right half (one detent). ·
+  <b>Computer keys</b>: A W S E D F T G Y H U J K O L P = C4 → D#5, Z / X = OCT− / OCT+, Space = PLAY,
+  Enter = HOME, Tab = EDIT ·
+  <b>Pages</b>: HOME (the steps; again: the sunset), SEQ (step edit), EDIT (OSC: engine and wave / FILTER),
+  ENV (amp / filter), GLO held (the MIXER); SELECT or ALGO = the track.
 </div>
 <script>
 const WASM_B64 = "__WASM__";
@@ -133,7 +133,7 @@ function draw() {
     el.classList.toggle("lit", !!bit(leds, hi, 14 + k));
     el.classList.toggle("glow", !!bit(glow, ghi, 14 + k));
   }
-  document.getElementById("status").textContent = (actx ? "son : " + actx.state : "son : éteint") + " · " + (ex.web_ms() / 1000).toFixed(1) + " s";
+  document.getElementById("status").textContent = (actx ? "sound: " + actx.state : "sound: off") + " · " + (ex.web_ms() / 1000).toFixed(1) + " s";
   requestAnimationFrame(draw);
 }
 
@@ -199,7 +199,7 @@ window.addEventListener("keyup", (e) => {
 
 document.getElementById("start").addEventListener("click", async () => {
   document.getElementById("start").style.display = "none";
-  try { await boot(); } catch (err) { document.body.prepend("Erreur : " + err); return; }
+  try { await boot(); } catch (err) { document.body.prepend("Error: " + err); return; }
   try { startAudio(); } catch (err) {
     // no sound possible: run on a timer instead
     setInterval(() => ex.web_run(16), 16);

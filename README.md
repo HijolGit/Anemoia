@@ -2,43 +2,46 @@
 
 # Anemoia
 
-Un firmware génératif et léger pour le **M-VAVE FM-1** : quatre pistes, une gamme commune, des moteurs sonores
-légers (SUB soustractif, CHIP), et une interface pensée pour ne jamais faire peur. Dans l'esprit de Tessera, en plus
-léger : un budget de voix fixe, pour ne jamais craquer.
+A light generative firmware for the **M-VAVE FM-1**: four tracks, one shared scale, light sound engines (SUB
+subtractive, CHIP), and an interface meant never to be daunting. In the spirit of Tessera, lighter: a fixed voice
+budget, so it never crackles.
 
-**Statut : en développement, pas encore testé sur le FM-1.**
+**Status: in development, not yet tried on an FM-1.** Play it in the browser: `sh web/build.sh` →
+`build/web/index.html` (the firmware itself, compiled to WebAssembly).
 
-## Ce qu'il fait aujourd'hui
+## What it does today
 
-- 4 pistes de pas (16 pas, chacune sa longueur et sa division), une gamme et une tonique communes
-- les pas tombent à l'échantillon près ; un pool de 8 voix partagé, vol de voix déterministe
-- **SUB** : sinus, triangle, carré, dent de scie, pulse (polyBLEP), sous-octave, bruit ; **CHIP** : un triangle à 1, 2,
-  4 ou 8 bits ; pour les deux : un filtre 2 pôles LP / BP / HP et deux ADSR (ampli, filtre)
-- l'écran à la SLOOP : les quatre knobs en haut, l'image de la page dessous ; une palette de crépuscule ;
-  HOME deux fois : le coucher de soleil, ses arbres dans un vent qui suit le tempo
+- 4 step tracks (16 steps, each its own length and division), one scale and root for all
+- steps land on their own sample; one pool of 8 voices shared by the tracks, stolen oldest first
+- **SUB**: sine, triangle, square, saw, pulse (polyBLEP), a sub-octave, noise; **CHIP**: a triangle at 1, 2, 4 or
+  8 bits; for both: a 2-pole LP / BP / HP filter and two ADSRs (amp, filter)
+- a mixer with a meter per track
+- SLOOP's screen layout: the four knobs on top, the page's picture below; a dusk palette;
+  HOME twice: a pixel-art sunset whose trees sway with the tempo
 
-## Les commandes
+## Controls
 
 | | |
 | --- | --- |
-| PLAY | lance / arrête |
-| SELECT | la piste (T1..T4) |
-| ALGO | le moteur de la piste : SUB ou CHIP |
-| HOME | les pas (KNOB 1 tempo, 2 gamme, 3 tonique) ; encore : le coucher de soleil |
-| SEQ | les pas en édition : les 16 touches blanches |
-| EDIT | 1 : OSC (KNOB 1 l'onde) ; 2 : FILTER (type, coupure, résonance, enveloppe) |
-| ENV | 1 : l'ADSR de l'ampli ; 2 : celle du filtre |
-| touches | jouent la piste sélectionnée (accords aussi) |
+| PLAY | start / stop |
+| SELECT, ALGO | the track (T1..T4) |
+| PRESETS | the presets (later) |
+| HOME | the steps (KNOB 1 tempo, 2 scale, 3 root); again: the sunset |
+| SEQ | step edit: the 16 white keys are the steps |
+| EDIT | 1: OSC (KNOB 1 engine SUB / CHIP, KNOB 2 wave); 2: FILTER (type, cutoff, resonance, envelope) |
+| ENV | 1: the amp's ADSR; 2: the filter's |
+| GLO (held) | the MIXER: KNOB 1..4 the level of T1..T4 |
+| keys | play the selected track (chords too) |
 
-## Construire, tester
+## Build, test
 
-Le firmware se construit sur GitHub (Actions → *release* → *Run workflow*) : le `.fwsc` est dans les artefacts.
-En local (Linux), le simulateur : `sh tests/run_host.sh tests/scripts/anemoia_scene.txt` → `build/host/` (le son en
-WAV, l'écran en PNG). Les tests : `sh tests/run_tests.sh`.
+The firmware builds on GitHub (Actions → *release* → *Run workflow*): the `.fwsc` is in the artifacts.
+Locally (Linux): the host simulator `sh tests/run_host.sh tests/scripts/anemoia_pages.txt` → `build/host/` (the
+sound as WAV, the screen as PNG); the tests `sh tests/run_tests.sh`; the web simulator `sh web/build.sh`.
 
-## Crédits
+## Credits
 
-Anemoia est bâti sur [Dinghy](https://github.com/zvenson/dinghy) (zvenson), lui-même sur Felucca (Leo Kuroshita,
-Hügelton Instruments) et SLOOP (isod89) : la plateforme (mises à jour, USB, MIDI, écran, stockage) est la leur
-([docs/DINGHY.md](docs/DINGHY.md)). L'écran suit la disposition de SLOOP ; les générateurs à venir s'inspirent de
+Anemoia is built on [Dinghy](https://github.com/zvenson/dinghy) (zvenson), itself on Felucca (Leo Kuroshita,
+Hügelton Instruments) and SLOOP (isod89): the platform (updates, USB, MIDI, screen, storage) is theirs
+([docs/DINGHY.md](docs/DINGHY.md)). The screen follows SLOOP's layout; the generators to come draw on
 [Tessera](https://github.com/Rastapopolix/tessera) (Rastapopolix). GPL-3.0-only.

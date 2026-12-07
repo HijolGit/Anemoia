@@ -5,13 +5,15 @@
  *
  *   The screen, as SLOOP's: the four KNOBs' dials, labels and values on top; the page's picture under them.
  *   PLAY       starts / stops the four tracks (our tempo; a MIDI clock coming in leads)
- *   SELECT     turned: the track (T1..T4)          ALGO  turned: the track's engine, SUB or CHIP
+ *   SELECT     turned: the track (T1..T4); ALGO does the same     PRESETS  the presets (later)
  *   HOME       the STEPS page: KNOB 1 tempo, 2 scale, 3 root; on it, HOME again: the sunset (anm_scene.h), its
  *              trees in a wind that follows the tempo (HOME again, or any page: back)
  *   SEQ        the STEPS page, step edit on / off: the 16 white keys are the selected track's steps (tap = on / off)
- *   EDIT       tap 1: OSC (KNOB 1 the wave: SUB sine, triangle, square, saw, pulse; CHIP 1, 2, 4, 8 bit)
+ *   EDIT       tap 1: OSC (KNOB 1 the engine, SUB or CHIP; KNOB 2 its wave: SUB sine, triangle, square, saw,
+ *              pulse; CHIP a triangle at 1, 2, 4 or 8 bits)
  *              tap 2: FILTER (KNOB 1 type LP / BP / HP, 2 cutoff, 3 resonance, 4 how far its envelope opens it)
  *   ENV        tap 1: the AMP envelope, tap 2: the FILTER's (KNOB 1..4: attack, decay, sustain, release)
+ *   GLO        held: the MIXER (KNOB 1..4: the level of T1..T4, with their meters); tapped: free for now
  *   keys       play the selected track (chords too), and go out over USB-MIDI; OCT- OCT+ their octave
  *   MASTER     the volume          MIDI in  notes play the selected track; a MIDI clock runs the transport
  * Every knob is heard at once: nothing to confirm.
@@ -157,10 +159,10 @@ static void put_hz(char *p, uint32_t hz)        /* 440Hz, 2.4k, 12k */
     else { p = put_u(p, hz / 1000u); put(p, "k"); }
 }
 
-enum { PG_STEPS, PG_OSC, PG_FILTER, PG_AMP, PG_FENV, PG_SCENE, PG_N };
-static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "FILTER", "AMP ENV", "FILTER ENV", ""};
+enum { PG_STEPS, PG_OSC, PG_FILTER, PG_AMP, PG_FENV, PG_MIXER, PG_SCENE, PG_N };
+static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "FILTER", "AMP ENV", "FILTER ENV", "MIXER", ""};
 static const char *const SUBW_NAME[SUBW_N] = {"SINE", "TRI", "SQUARE", "SAW", "PULSE"};
-static const char *const CHIPW_NAME[CHIPW_N] = {"1 BIT", "2 BIT", "4 BIT", "8 BIT"};
+static const char *const CHIPW_NAME[CHIPW_N] = {"1-BIT", "2-BIT", "4-BIT", "8-BIT"};
 static const char *const FLT_NAME[FLT_N] = {"LP", "BP", "HP"};
 static const char *const ENG_NAME[ENG_N] = {"SUB", "CHIP"};
 
@@ -179,9 +181,16 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
         k[1].label = "SCALE"; put(k[1].value, ANM_SCALE_NAME[anm.scale % ANM_NSCALE]);
         k[2].label = "ROOT"; put(k[2].value, NOTE_NAME[anm.root % 12u]);
         break;
-    case PG_OSC:
-        k[0].label = "WAVE";
-        put(k[0].value, p->engine == ENG_CHIP ? CHIPW_NAME[p->cwave % CHIPW_N] : SUBW_NAME[p->swave % SUBW_N]);
+    case PG_OSC:                                /* the engine, then that engine's waves */
+        k[0].label = "ENGINE"; put(k[0].value, ENG_NAME[p->engine % ENG_N]);
+        k[1].label = "WAVE";
+        put(k[1].value, p->engine == ENG_CHIP ? CHIPW_NAME[p->cwave % CHIPW_N] : SUBW_NAME[p->swave % SUBW_N]);
+        break;
+    case PG_MIXER:
+        for (i = 0; i < 4u; i++) {
+            static const char *const T[4] = {"T1", "T2", "T3", "T4"};
+            k[i].label = T[i]; put_u(k[i].value, (uint32_t)vp_level[i] * 100u / 127u); k[i].bar = vp_level[i];
+        }
         break;
     case PG_FILTER:
         k[0].label = "TYPE"; put(k[0].value, FLT_NAME[p->fmode % FLT_N]);
@@ -212,10 +221,14 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
         dirty = 1; t_change = fm1_ms;
         break;
     case PG_OSC:
-        if (i == 0u) {
+        if (i == 0u) p->engine = (uint8_t)cycle(p->engine, e, ENG_N);
+        if (i == 1u) {
             if (p->engine == ENG_CHIP) p->cwave = (uint8_t)cycle(p->cwave, e, CHIPW_N);
             else p->swave = (uint8_t)cycle(p->swave, e, SUBW_N);
         }
+        break;
+    case PG_MIXER:
+        vp_level[i] = (uint8_t)clamp127(vp_level[i] + 2 * e);
         break;
     case PG_FILTER:
         if (i == 0u) p->fmode = (uint8_t)cycle(p->fmode, e, FLT_N);
@@ -372,6 +385,30 @@ static void vis_bg(void)                        /* the plum, warming towards the
         }
     }
 }
+static void vis_mixer(void)                     /* four faders, each with its track's meter beside it */
+{
+    uint32_t t;
+    for (t = 0; t < 4u; t++) {
+        int32_t x = 22 + (int32_t)t * 56, top = 26, h = 110, lv = vp_level[t] * h / 127;
+        int32_t m = (int32_t)vp_meter_show[t] * h / 32767, j;
+        char lab[3] = {'T', (char)('1' + t), 0};
+        cv_rect(x + 8, top, 4, h, C_GRID);                       /* the fader's slot */
+        cv_rect(x, top + h - lv - 3, 20, 6, TRACK_COL[t]);       /* its cap */
+        for (j = 0; j < h; j += 4)                               /* the meter: segments, lit up to the level heard */
+            cv_rect(x + 26, top + h - j - 3, 8, 3, j < m ? (j > h * 3 / 4 ? C_ACC : TRACK_COL[t]) : C_GRID);
+        text_c(x + 16, top + h + 6, lab, t == sel ? TRACK_COL[t] : C_OFF);
+    }
+}
+static void vis_tracks(void)                    /* the four tracks at the foot of a page, the selected one lit */
+{
+    uint32_t t;
+    for (t = 0; t < 4u; t++) {
+        char lab[3] = {'T', (char)('1' + t), 0};
+        int32_t x = 36 + (int32_t)t * 48;
+        if (t == sel) cv_rect(x - 14, 154, 40, 20, C_SEL);
+        text_c(x + 6, 156, lab, t == sel ? TRACK_COL[t] : C_OFF);
+    }
+}
 static void draw_visual(void)
 {
     const anm_patch_t *p = &anm_patch[sel];
@@ -380,13 +417,14 @@ static void draw_visual(void)
     vis_bg();
     if (page == PG_STEPS) vis_steps();
     else {
+        if (page == PG_MIXER) { vis_title("MIXER", 0, C_ACC); vis_mixer(); cv_blit(0, VIS_Y); return; }
         q = put(s, "T"); q = put_u(q, sel + 1u); q = put(q, " "); q = put(q, ENG_NAME[p->engine % ENG_N]); q = put(q, " ");
         put(q, PAGE_NAME[page]);
         vis_title(s, page == PG_OSC || page == PG_AMP ? "1/2" : "2/2", TRACK_COL[sel]);
         if (page == PG_OSC) vis_osc(p);
         else if (page == PG_FILTER) vis_filter(p);
         else vis_env(page == PG_AMP ? &p->a : &p->fa);
-        text_c(120, 158, "ALGO: SUB / CHIP", C_OFF);
+        vis_tracks();
     }
     cv_blit(0, VIS_Y);
 }
@@ -468,8 +506,14 @@ static void app_step(void)
     if (b & (1u << BTN_OCT_DOWN) && oct > -2) { set.oct = (uint8_t)(oct - 1); dirty = 1; t_change = fm1_ms; }
     if (b & (1u << BTN_OCT_UP) && oct < 2) { set.oct = (uint8_t)(oct + 1); dirty = 1; t_change = fm1_ms; }
     if ((e = fm1_enc_take(ENC_SELECT)) != 0) sel = (uint32_t)cycle((int32_t)sel, e, 4);
-    if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0)  /* the engine (presets, later) */
-        anm_patch[sel].engine = (uint8_t)cycle(anm_patch[sel].engine, e, ENG_N);
+    if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0) sel = (uint32_t)cycle((int32_t)sel, e, 4);   /* (ALGO: the track too) */
+    (void)fm1_enc_take(ENC_PRESETS);            /* (the presets: later) */
+    {                                           /* GLO held 400 ms: the MIXER (it stays; any page button leaves it) */
+        static uint32_t glo_t, glo_down;
+        if (b & (1u << BTN_GLO)) { glo_t = fm1_ms; glo_down = 1; }
+        if (glo_down && !(fm1_in.buttons & (1u << BTN_GLO))) glo_down = 0;
+        if (glo_down && fm1_ms - glo_t >= 400u) { glo_down = 0; page = PG_MIXER; edit = 0; }
+    }
     for (k = 0; k < 4u; k++)
         if ((e = fm1_enc_take(ENC_KNOB1 + k)) != 0) { knob_turn(k, e); hot_k = k; hot_t = fm1_ms; }
     midi_ch = set.ch;
@@ -485,6 +529,7 @@ static void app_step(void)
     fm1_led_key(BTN_EDIT, page == PG_OSC || page == PG_FILTER);
     fm1_led_key(BTN_ENV, page == PG_AMP || page == PG_FENV);
     fm1_led_key(BTN_HOME, page == PG_STEPS && !edit);
+    fm1_led_key(BTN_GLO, page == PG_MIXER);
     for (k = 0; k < 27u; k++) {
         uint32_t w = white_index(k), on = 0, glow = 0;
         if (edit && page == PG_STEPS && w < ANM_STEPS && w < anm.trk[sel].len) {
@@ -520,6 +565,18 @@ static void app_step(void)
     if (st != strip_drawn) { strip_drawn = st; draw_strip(kn); }
     st = (2166136261u ^ page ^ sel << 3 ^ edit << 5) * 16777619u;
     st = sig_bytes(st, (const uint8_t *)&anm_patch[sel], sizeof anm_patch[sel]);
+    if (page == PG_MIXER) {                     /* the meters: 20 times a second, falling slowly */
+        static uint32_t meter_t;
+        if (fm1_ms - meter_t >= 50u) {
+            meter_t = fm1_ms;
+            for (k = 0; k < 4u; k++) {
+                uint32_t m = vp_meter[k];
+                vp_meter[k] = 0;
+                vp_meter_show[k] = m > vp_meter_show[k] ? m : vp_meter_show[k] * 7u / 8u;
+            }
+        }
+        for (k = 0; k < 4u; k++) st = (st ^ vp_meter_show[k] >> 9 ^ vp_level[k] << 8) * 16777619u;
+    }
     if (page == PG_STEPS) {
         st = (st ^ (anm_pl[0].pos | anm_pl[1].pos << 4 | anm_pl[2].pos << 8 | anm_pl[3].pos << 12 | clk_run << 16)) * 16777619u;
         st = (st ^ (clock_bpm10() | anm.root << 12 | anm.scale << 16)) * 16777619u;
