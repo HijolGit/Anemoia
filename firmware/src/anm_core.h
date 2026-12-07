@@ -43,6 +43,7 @@ typedef struct {
 } anm_track_t;
 
 typedef struct {
+    uint8_t solo;                               /* bit t: track t soloed (any set: only those play) */
     uint8_t root;                               /* 0..11: C .. B */
     uint8_t scale;                              /* ANM_SCALE_... */
     anm_track_t trk[ANM_TRACKS];
@@ -104,7 +105,7 @@ static void anm_tick(uint32_t tick)
         anm_pl[t].pos = tick / div % len;
         if (k->mode == ANM_MODE_STEP) {
             const anm_step_t *s = &k->step[anm_pl[t].pos];
-            if (!s->on || k->mute)
+            if (!s->on || k->mute || (anm.solo && !(anm.solo >> t & 1u)))   /* (muted, or another soloed) */
                 continue;
             anm_release(t);                     /* (a mono track: the step before ends here at the latest) */
             anm_pl[t].held = (uint8_t)anm_note(t, s->deg);
@@ -141,6 +142,7 @@ static void anm_init(void)
         anm_pl[t].pos = 0; anm_pl[t].gate_left = 0;
     }
     anm.root = 9; anm.scale = ANM_SCALE_MINOR;  /* A minor */
+    anm.solo = 0;
     anm.trk[0].oct = -2;                        /* bass */
     anm.trk[1].oct = 0;                         /* lead */
     anm.trk[2].oct = 1;                         /* ticks, high and short */

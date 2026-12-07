@@ -5,7 +5,8 @@
  *
  *   The screen, as SLOOP's: the four KNOBs' dials, labels and values on top; the page's picture under them.
  *   PLAY       starts / stops the four tracks (our tempo; a MIDI clock coming in leads)
- *   SELECT     turned: the track (T1..T4); ALGO does the same     PRESETS  the presets (later)
+ *   SELECT     on the STEPS page: the tempo; elsewhere the track     ALGO  the track (T1..T4)
+ *   PRESETS    the presets (later)       Every list (scale, root, engine, wave, type, track) stops at its ends.
  *   HOME       the STEPS page: KNOB 1 tempo, 2 scale, 3 root; on it, HOME again: the sunset (anm_scene.h), its
  *              trees in a wind that follows the tempo (HOME again, or any page: back)
  *   SEQ        the STEPS page, step edit on / off: the 16 white keys are the selected track's steps (tap = on / off)
@@ -13,7 +14,8 @@
  *              pulse; CHIP a triangle at 1, 2, 4 or 8 bits)
  *              tap 2: FILTER (KNOB 1 type LP / BP / HP, 2 cutoff, 3 resonance, 4 how far its envelope opens it)
  *   ENV        tap 1: the AMP envelope, tap 2: the FILTER's (KNOB 1..4: attack, decay, sustain, release)
- *   GLO        held: the MIXER (KNOB 1..4: the level of T1..T4, with their meters); tapped: free for now
+ *   GLO        tapped: the MIXER (KNOB 1..4: the level of T1..T4, with their meters; tapped again: back)
+ *              held: MUTE / SOLO, as SLOOP's: white keys 1-4 mute T1..T4, keys 5-8 solo them (no notes meanwhile)
  *   keys       play the selected track (chords too), and go out over USB-MIDI; OCT- OCT+ their octave
  *   MASTER     the volume          MIDI in  notes play the selected track; a MIDI clock runs the transport
  * Every knob is heard at once: nothing to confirm.
@@ -167,6 +169,7 @@ static const char *const FLT_NAME[FLT_N] = {"LP", "BP", "HP"};
 static const char *const ENG_NAME[ENG_N] = {"SUB", "CHIP"};
 
 typedef struct { const char *label; char value[10]; int32_t bar; } knob_t;   /* bar 0..127, -1: a choice (no dial) */
+static uint32_t glo_down, glo_used, glo_t;     /* GLO: held since glo_t; a key used meanwhile (then no tap) */
 static uint32_t vp_meter_show[ANM_TRACKS];      /* the MIXER's meters as drawn: they fall back slowly */
 static uint32_t page = PG_SCENE, edit, boot_title = 1;   /* power-on: the sunset with the name, then the steps */
 static uint32_t show_voices, show_cpu, show_t;  /* the CPU line, refreshed 4 times a second */
@@ -210,29 +213,29 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
 }
 
 static int32_t clamp127(int32_t v) { return v < 0 ? 0 : v > 127 ? 127 : v; }
-static int32_t cycle(int32_t v, int32_t e, int32_t n) { return ((v + e) % n + n) % n; }
+static int32_t step_in(int32_t v, int32_t e, int32_t n) { v += e; return v < 0 ? 0 : v >= n ? n - 1 : v; }   /* a list: stops at its ends */
 static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on this page: heard at once */
 {
     anm_patch_t *p = &anm_patch[sel];
     switch (page) {
     case PG_STEPS:
         if (i == 0u) { int32_t c = (int32_t)set.tempo + e; set.tempo = (uint8_t)(c < 40 ? 40 : c > 240 ? 240 : c); clk_tempo = set.tempo; }
-        if (i == 1u) { set.scale = (uint8_t)cycle(set.scale, e, ANM_NSCALE); anm.scale = set.scale; }
-        if (i == 2u) { set.root = (uint8_t)cycle(set.root, e, 12); anm.root = set.root; }
+        if (i == 1u) { set.scale = (uint8_t)step_in(set.scale, e, ANM_NSCALE); anm.scale = set.scale; }
+        if (i == 2u) { set.root = (uint8_t)step_in(set.root, e, 12); anm.root = set.root; }
         dirty = 1; t_change = fm1_ms;
         break;
     case PG_OSC:
-        if (i == 0u) p->engine = (uint8_t)cycle(p->engine, e, ENG_N);
+        if (i == 0u) p->engine = (uint8_t)step_in(p->engine, e, ENG_N);
         if (i == 1u) {
-            if (p->engine == ENG_CHIP) p->cwave = (uint8_t)cycle(p->cwave, e, CHIPW_N);
-            else p->swave = (uint8_t)cycle(p->swave, e, SUBW_N);
+            if (p->engine == ENG_CHIP) p->cwave = (uint8_t)step_in(p->cwave, e, CHIPW_N);
+            else p->swave = (uint8_t)step_in(p->swave, e, SUBW_N);
         }
         break;
     case PG_MIXER:
         vp_level[i] = (uint8_t)clamp127(vp_level[i] + 2 * e);
         break;
     case PG_FILTER:
-        if (i == 0u) p->fmode = (uint8_t)cycle(p->fmode, e, FLT_N);
+        if (i == 0u) p->fmode = (uint8_t)step_in(p->fmode, e, FLT_N);
         if (i == 1u) p->cutoff = (uint8_t)clamp127(p->cutoff + 2 * e);
         if (i == 2u) p->reso = (uint8_t)clamp127(p->reso + 2 * e);
         if (i == 3u) p->envamt = (uint8_t)clamp127(p->envamt + 2 * e);
@@ -398,7 +401,26 @@ static void vis_mixer(void)                     /* four faders, each with its tr
         for (j = 0; j < h; j += 4)                               /* the meter: segments, lit up to the level heard */
             cv_rect(x + 26, top + h - j - 3, 8, 3, j < m ? (j > h * 3 / 4 ? C_ACC : TRACK_COL[t]) : C_GRID);
         text_c(x + 16, top + h + 6, lab, t == sel ? TRACK_COL[t] : C_OFF);
+        if (anm.trk[t].mute) text_c(x + 8, top + h + 22, "M", C_ACC);   /* (muted, soloed: GLO held sets them) */
+        if (anm.solo >> t & 1u) text_c(x + 24, top + h + 22, "S", RGB(255, 207, 122));
     }
+}
+static void vis_mutes(void)                     /* GLO held: which key mutes or solos what, and what is on */
+{
+    uint32_t t;
+    vis_title("MUTE / SOLO", 0, C_ACC);
+    for (t = 0; t < 4u; t++) {
+        int32_t y = 30 + (int32_t)t * 28, m = anm.trk[t].mute, so = anm.solo >> t & 1u;
+        int32_t heard = !m && (!anm.solo || so);
+        char lab[3] = {'T', (char)('1' + t), 0}, km[2] = {(char)('1' + t), 0}, ks[2] = {(char)('5' + t), 0};
+        cv_text(12, y + 2, &FONT_S, lab, heard ? TRACK_COL[t] : C_OFF);
+        cv_rect(56, y, 64, 20, m ? C_ACC : C_GRID);
+        text_c(88, y + 2, "MUTE", m ? C_BG : C_OFF);
+        cv_rect(130, y, 64, 20, so ? RGB(255, 207, 122) : C_GRID);
+        text_c(162, y + 2, "SOLO", so ? C_BG : C_OFF);
+        cv_text(200, y + 2, &FONT_S, km, C_OFF); cv_text(214, y + 2, &FONT_S, ks, C_OFF);
+    }
+    text_c(120, 148, "WHITE KEYS 1-4 MUTE, 5-8 SOLO", C_OFF);
 }
 static void vis_tracks(void)                    /* the four tracks at the foot of a page, the selected one lit */
 {
@@ -416,6 +438,7 @@ static void draw_visual(void)
     char s[32], *q;
     cv_begin(240, VIS_H, C_BG);
     vis_bg();
+    if (glo_down && (glo_used || fm1_ms - glo_t >= 300u)) { vis_mutes(); cv_blit(0, VIS_Y); return; }
     if (page == PG_STEPS) vis_steps();
     else {
         if (page == PG_MIXER) { vis_title("MIXER", 0, C_ACC); vis_mixer(); cv_blit(0, VIS_Y); return; }
@@ -476,14 +499,23 @@ static void app_step(void)
     oct = (int8_t)set.oct;
     base = (uint32_t)((int32_t)KEY0 + 12 * oct);
 
-    /* the keys: steps in EDIT, notes otherwise (a key always ends the note it started) */
+    b = fm1_input_edges(&rel);                  /* (the buttons first: GLO held turns the keys into mutes and solos) */
+    if (b & (1u << BTN_GLO)) { glo_down = 1; glo_used = 0; glo_t = fm1_ms; }
+
+    /* the keys: mutes and solos while GLO is held, steps in EDIT, notes otherwise (a key ends the note it started) */
     keys = fm1_in.notes;
     down = keys & ~prev;
     up = prev & ~keys;
     prev = keys;
     for (k = 0; k < 27u; k++) {
         if (down >> k & 1u) {
-            if (edit && page == PG_STEPS) {
+            if (glo_down) {                     /* white keys 1-4: mute T1..T4, 5-8: solo them */
+                uint32_t w = white_index(k);
+                if (w < 4u) anm.trk[w].mute ^= 1u;
+                else if (w < 8u) anm.solo ^= (uint8_t)(1u << (w - 4u));
+                glo_used = 1;
+                held[k] = 0;
+            } else if (edit && page == PG_STEPS) {
                 uint32_t w = white_index(k);
                 if (w < ANM_STEPS) {
                     anm_step_t *sp = &anm.trk[sel].step[w];
@@ -497,7 +529,6 @@ static void app_step(void)
     }
 
     /* the buttons: pages (tap again: the next one of the pair), the transport, the octave */
-    b = fm1_input_edges(&rel);
     if (b & (1u << BTN_PLAY)) clock_toggle();
     if (b & ~(1u << BTN_PLAY | 1u << BTN_OCT_DOWN | 1u << BTN_OCT_UP)) boot_title = 0;   /* (a page asked for: no more title) */
     if (b & (1u << BTN_HOME)) { page = page == PG_STEPS && !edit ? PG_SCENE : PG_STEPS; edit = 0; }
@@ -506,14 +537,15 @@ static void app_step(void)
     if (b & (1u << BTN_ENV)) { page = page == PG_AMP ? PG_FENV : PG_AMP; edit = 0; }
     if (b & (1u << BTN_OCT_DOWN) && oct > -2) { set.oct = (uint8_t)(oct - 1); dirty = 1; t_change = fm1_ms; }
     if (b & (1u << BTN_OCT_UP) && oct < 2) { set.oct = (uint8_t)(oct + 1); dirty = 1; t_change = fm1_ms; }
-    if ((e = fm1_enc_take(ENC_SELECT)) != 0) sel = (uint32_t)cycle((int32_t)sel, e, 4);
-    if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0) sel = (uint32_t)cycle((int32_t)sel, e, 4);   /* (ALGO: the track too) */
+    if ((e = fm1_enc_take(ENC_SELECT)) != 0) {  /* SELECT: the tempo on the STEPS page, the track elsewhere */
+        if (page == PG_STEPS) { knob_turn(0, e); hot_k = 0; hot_t = fm1_ms; }
+        else sel = (uint32_t)step_in((int32_t)sel, e, 4);
+    }
+    if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0) sel = (uint32_t)step_in((int32_t)sel, e, 4);   /* ALGO: the track */
     (void)fm1_enc_take(ENC_PRESETS);            /* (the presets: later) */
-    {                                           /* GLO held 400 ms: the MIXER (it stays; any page button leaves it) */
-        static uint32_t glo_t, glo_down;
-        if (b & (1u << BTN_GLO)) { glo_t = fm1_ms; glo_down = 1; }
-        if (glo_down && !(fm1_in.buttons & (1u << BTN_GLO))) glo_down = 0;
-        if (glo_down && fm1_ms - glo_t >= 400u) { glo_down = 0; page = PG_MIXER; edit = 0; }
+    if (rel & (1u << BTN_GLO) && glo_down) {    /* GLO let go: a tap (short, no key used) opens or closes the MIXER */
+        if (!glo_used && fm1_ms - glo_t < 400u) { page = page == PG_MIXER ? PG_STEPS : PG_MIXER; edit = 0; }
+        glo_down = 0;
     }
     for (k = 0; k < 4u; k++)
         if ((e = fm1_enc_take(ENC_KNOB1 + k)) != 0) { knob_turn(k, e); hot_k = k; hot_t = fm1_ms; }
@@ -530,10 +562,13 @@ static void app_step(void)
     fm1_led_key(BTN_EDIT, page == PG_OSC || page == PG_FILTER);
     fm1_led_key(BTN_ENV, page == PG_AMP || page == PG_FENV);
     fm1_led_key(BTN_HOME, page == PG_STEPS && !edit);
-    fm1_led_key(BTN_GLO, page == PG_MIXER);
+    fm1_led_key(BTN_GLO, page == PG_MIXER || glo_down);
     for (k = 0; k < 27u; k++) {
         uint32_t w = white_index(k), on = 0, glow = 0;
-        if (edit && page == PG_STEPS && w < ANM_STEPS && w < anm.trk[sel].len) {
+        if (glo_down) {                         /* the mutes (keys 1-4) and the solos (5-8): lit when on */
+            if (w < 4u) { on = anm.trk[w].mute; glow = 1; }
+            else if (w < 8u) { on = anm.solo >> (w - 4u) & 1u; glow = 1; }
+        } else if (edit && page == PG_STEPS && w < ANM_STEPS && w < anm.trk[sel].len) {
             on = clk_run && w == anm_pl[sel].pos;
             glow = anm.trk[sel].step[w].on;
         } else on = keys >> k & 1u;
@@ -564,7 +599,9 @@ static void app_step(void)
     st = sig_str(2166136261u ^ page ^ (hot_k << 4) ^ ((fm1_ms - hot_t < 1500u) << 8), "");
     for (k = 0; k < 4u; k++) { if (kn[k].label) st = sig_str(st, kn[k].label); st = sig_str(st, kn[k].value); st = (st ^ (uint32_t)kn[k].bar) * 16777619u; }
     if (st != strip_drawn) { strip_drawn = st; draw_strip(kn); }
-    st = (2166136261u ^ page ^ sel << 3 ^ edit << 5) * 16777619u;
+    st = (2166136261u ^ page ^ sel << 3 ^ edit << 5 ^ (uint32_t)anm.solo << 8
+          ^ (uint32_t)(anm.trk[0].mute | anm.trk[1].mute << 1 | anm.trk[2].mute << 2 | anm.trk[3].mute << 3) << 12
+          ^ (uint32_t)(glo_down && (glo_used || fm1_ms - glo_t >= 300u)) << 16) * 16777619u;
     st = sig_bytes(st, (const uint8_t *)&anm_patch[sel], sizeof anm_patch[sel]);
     if (page == PG_MIXER) {                     /* the meters: 20 times a second, falling slowly */
         static uint32_t meter_t;
