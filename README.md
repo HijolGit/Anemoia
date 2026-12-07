@@ -29,8 +29,8 @@ budget, so it never crackles.
 | PLAY | start / stop |
 | SELECT | on the steps page: the tempo; in a menu (EDIT, ENV, SEQ): its panels, 1/2 and 2/2 |
 | ALGO | the track (T1..T4) |
-| PRESETS | the presets (later) |
-| HOME | home: the four tracks (KNOB 1 the selected track's volume, 2 its octave, 3 the swing, 4 its pan; SELECT the tempo); again: a scene, SELECT picks SUNSET or CAMPFIRE |
+| PRESETS | the sound bank: turned, the next of 14 SUB sounds on the selected track, heard at once; its page lists them (KNOB 1..4: WAVE, CUTOFF, ATTACK, RELEASE; a * once bent) |
+| HOME | home: the four tracks (KNOB 1 the selected track's volume, 2 its octave (-1 .. +1), 3 the swing, 4 its pan; SELECT the tempo); again: a scene, SELECT picks SUNSET or CAMPFIRE |
 | SEL | the scale and the root (its notes and intervals shown on a keyboard) |
 | SEQ | 1: the track's mode, STEP or TURING (CHANGE, RANGE, DENSITY); 2: STEPS, KNOB 1 the division (1/4 .. 1/32, triplets), the 16 white keys are the steps |
 | EDIT | 1: OSC (KNOB 1 engine SUB / CHIP, KNOB 2 wave); 2: FILTER (type, cutoff, resonance, envelope) |

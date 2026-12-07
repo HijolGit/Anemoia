@@ -10,6 +10,7 @@
 #define ANM_TRACKS 4u
 #include "anm_voice.h"
 #include "anm_fx.h"
+#include "anm_presets.h"
 static void unused(void) { (void)vp_poly; (void)unused; }
 
 static uint32_t errors;
@@ -103,7 +104,20 @@ int main(int argc, char **argv)
         CHECK(rms < 8, "the effects ring on after 23 s: rms %.1f (voices %u, ds %d dly %d rvf %d %d %d %d)", rms, vp_active, ds_lp, dly_lp, rv_f[0], rv_f[1], rv_f[2], rv_f[3]);
         for (tt = 0; tt < 4; tt++) for (f = 0; f < FX_N; f++) vp_send[tt][f] = 0;
     }
-    printf("voices: every wave of SUB and CHIP bounded at every cutoff and resonance, filter closed/open rms %.0f/%.0f, release, stealing, the effects die away%s\n",
-           lo, hi, errors ? "" : "  ok");
+    {                                           /* the bank: every preset sounds, low and high, without clipping */
+        uint32_t i, n;
+        int32_t pk;
+        for (i = 0; i < ANM_NPRESET; i++)
+            for (n = 36; n <= 84; n += 24) {
+                anm_patch[0] = ANM_PRESETS[i].p;
+                vp_all_off(); render(600, &peak, &rms);
+                vp_note_on(0, n, 100, 0);
+                render(400, &pk, &rms);            /* 2.3 s held */
+                if (getenv("PRESETS")) printf("  %-12s note %2u: peak %5d rms %5.0f\n", ANM_PRESETS[i].name, n, pk, rms);
+                CHECK(pk <= 32767 && pk > 2500, "preset %s note %u: peak %d rms %.0f", ANM_PRESETS[i].name, n, pk, rms);
+            }
+    }
+    printf("voices: every wave of SUB and CHIP bounded at every cutoff and resonance, filter closed/open rms %.0f/%.0f, release, stealing, the effects die away, the %u presets sound%s\n",
+           lo, hi, (unsigned)ANM_NPRESET, errors ? "" : "  ok");
     return errors ? 1 : 0;
 }

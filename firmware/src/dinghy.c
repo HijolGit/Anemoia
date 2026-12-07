@@ -6,7 +6,9 @@
  *   The screen, as SLOOP's: the four KNOBs' dials, labels and values on top; the page's picture under them.
  *   PLAY       starts / stops the four tracks (our tempo; a MIDI clock coming in leads)
  *   SELECT     on the STEPS page: the tempo; in a menu (EDIT, ENV, SEQ): its panels    ALGO  the track (T1..T4)
- *   PRESETS    the presets (later)       Every list (scale, root, engine, wave, type, track) stops at its ends.
+ *   PRESETS    the sound bank (anm_presets.h): turned, the next sound for the selected track, heard at once; its
+ *              page lists the bank (KNOB 1..4: WAVE, CUTOFF, ATTACK, RELEASE, to bend it; a * once bent)
+ *              Every list (scale, root, engine, wave, type, track) stops at its ends.
  *   SEL        the SCALE page: KNOB 1 the scale, 2 the root (all tracks share them)
  *   HOME       the home screen, as Tessera's: each track a square of 4 x 4 steps, its volume a bar under it
  *              (KNOB 1 the selected track's volume, 2 its OCTAVE, 3 the SWING of all, 4 the track's PAN; SELECT:
@@ -50,6 +52,7 @@ static void note_later(uint32_t t, uint32_t note, uint32_t vel, uint32_t q8);
 #include "anm_core.h"
 #include "anm_voice.h"
 #include "anm_fx.h"                            /* the effects: DIST, CHORUS, REVERB, DELAY on sends */
+#include "anm_presets.h"                       /* the sound bank (PRESETS) */
 #include "anm_scene.h"                         /* the sunset (HOME twice) */
 static void vp_note_on_mono(uint32_t t, uint32_t note, uint32_t vel)
 {
@@ -153,7 +156,7 @@ static struct { uint8_t ver, oct, ch, tempo, root, scale, sync, scene; } set = {
 
 static void set_check(void)
 {
-    if ((int8_t)set.oct < -2 || (int8_t)set.oct > 2) set.oct = 0;
+    if ((int8_t)set.oct < -1 || (int8_t)set.oct > 1) set.oct = 0;
     if (set.ch > 16u) set.ch = 0;
     if (set.tempo < 40u || set.tempo > 240u) set.tempo = 120;
     if (set.root > 11u) set.root = 9;
@@ -204,8 +207,8 @@ static void put_hz(char *p, uint32_t hz)        /* 440Hz, 2.4k, 12k */
     else { p = put_u(p, hz / 1000u); put(p, "k"); }
 }
 
-enum { PG_STEPS, PG_OSC, PG_FILTER, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SEQ, PG_SEQ2, PG_FX, PG_FX2, PG_SCENE, PG_N };
-static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "FILTER", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "SEQ", "STEPS", "SENDS", "FX", ""};
+enum { PG_STEPS, PG_OSC, PG_FILTER, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SEQ, PG_SEQ2, PG_FX, PG_FX2, PG_PRESET, PG_SCENE, PG_N };
+static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "FILTER", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "SEQ", "STEPS", "SENDS", "FX", "PRESETS", ""};
 static const char *const SUBW_NAME[SUBW_N] = {"SINE", "TRI", "SQUARE", "SAW", "PULSE"};
 static const char *const CHIPW_NAME[CHIPW_N] = {"1-BIT", "2-BIT", "4-BIT", "8-BIT"};
 static const char *const FLT_NAME[FLT_N] = {"LP", "BP", "HP"};
@@ -220,7 +223,9 @@ static uint32_t div_index(uint32_t d) { uint32_t i; for (i = 0; i < NDIV; i++) i
 static uint32_t glo_down, glo_used, glo_t;     /* GLO: held since glo_t; a key used meanwhile (then no tap) */
 static uint32_t scene_label_t = 0xFFFF0000u;    /* SELECT turned on a scene: when (its name shows a moment) */
 static uint32_t page = PG_SCENE, edit, boot_title = 1;   /* power-on: the sunset with the name, then the steps */
-static uint32_t show_voices, show_cpu, show_t;  /* the CPU line, refreshed 4 times a second */
+static uint32_t show_voices, show_cpu, show_t;
+static uint8_t pre_idx[ANM_TRACKS] = {0xFF, 0xFF, 0xFF, 0xFF};   /* each track's preset (0xFF: its own sound, the demo's) */
+static uint8_t pre_mod[ANM_TRACKS];             /* ...bent since (a knob of OSC, FILTER, ENV or PRESETS turned) */  /* the CPU line, refreshed 4 times a second */
 
 static void page_knobs(knob_t k[4])             /* what the four knobs are on this page, and their values now */
 {
@@ -230,9 +235,9 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
     switch (page) {
     case PG_STEPS:
         k[0].label = "VOLUME"; put_u(k[0].value, (uint32_t)vp_level[sel] * 100u / 127u); k[0].bar = vp_level[sel];
-        {                                       /* the track's octave: -3 .. +3 */
+        {                                       /* the track's octave: -1 .. +1 */
             int32_t o = anm.trk[sel].oct;
-            k[1].label = "OCTAVE"; k[1].bar = (o + 3) * 127 / 6;
+            k[1].label = "OCTAVE"; k[1].bar = (o + 1) * 127 / 2;
             if (o > 0) put_u(put(k[1].value, "+"), (uint32_t)o); else if (o < 0) put_u(put(k[1].value, "-"), (uint32_t)-o); else put(k[1].value, "0");
         }
         k[2].label = "SWING"; put(put_u(k[2].value, 50u + anm.swing * 25u / 127u), "%"); k[2].bar = anm.swing;   /* (all tracks) */
@@ -266,6 +271,13 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
         }
         break;
     }
+    case PG_PRESET:                             /* PRESETS: the sound chosen, and four knobs to bend it */
+        k[0].label = "WAVE";
+        put(k[0].value, p->engine == ENG_CHIP ? CHIPW_NAME[p->cwave % CHIPW_N] : SUBW_NAME[p->swave % SUBW_N]);
+        k[1].label = "CUTOFF"; put_hz(k[1].value, ANM_CUT_HZ[p->cutoff & 127u]); k[1].bar = p->cutoff;
+        k[2].label = "ATTACK"; put_ms(k[2].value, ANM_ENV_MS[p->a & 127u]); k[2].bar = p->a;
+        k[3].label = "RELEASE"; put_ms(k[3].value, ANM_ENV_MS[p->r & 127u]); k[3].bar = p->r;
+        break;
     case PG_OSC:                                /* the engine, then that engine's waves */
         k[0].label = "ENGINE"; put(k[0].value, ENG_NAME[p->engine % ENG_N]);
         k[1].label = "WAVE";
@@ -296,10 +308,20 @@ static int32_t step_in(int32_t v, int32_t e, int32_t n) { v += e; return v < 0 ?
 static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on this page: heard at once */
 {
     anm_patch_t *p = &anm_patch[sel];
+    if (page == PG_PRESET || page == PG_OSC || page == PG_FILTER || page == PG_AMP || page == PG_FENV) pre_mod[sel] = 1;
     switch (page) {
+    case PG_PRESET:
+        if (i == 0u) {
+            if (p->engine == ENG_CHIP) p->cwave = (uint8_t)step_in(p->cwave, e, CHIPW_N);
+            else p->swave = (uint8_t)step_in(p->swave, e, SUBW_N);
+        }
+        if (i == 1u) p->cutoff = (uint8_t)clamp127(p->cutoff + 2 * e);
+        if (i == 2u) p->a = (uint8_t)clamp127(p->a + 2 * e);
+        if (i == 3u) p->r = (uint8_t)clamp127(p->r + 2 * e);
+        break;
     case PG_STEPS:
         if (i == 0u) vp_level[sel] = (uint8_t)clamp127(vp_level[sel] + 2 * e);   /* the selected track's volume */
-        if (i == 1u) anm.trk[sel].oct = (int8_t)(step_in(anm.trk[sel].oct + 3, e, 7) - 3);   /* its octave, -3 .. +3 */
+        if (i == 1u) anm.trk[sel].oct = (int8_t)(step_in(anm.trk[sel].oct + 1, e, 3) - 1);   /* its octave, -1 .. +1 */
         if (i == 2u) anm.swing = (uint8_t)clamp127(anm.swing + 2 * e);           /* the swing, all tracks */
         if (i == 3u) vp_pan[sel] = (uint8_t)clamp127(vp_pan[sel] + 2 * e);         /* the selected track's pan */
         break;
@@ -666,6 +688,26 @@ static void vis_fx(void)                        /* FX 1/2: the sends, track by t
     q = put(s, "REVERB SIZE "); put_u(q, fxp.size * 100u / 127u);
     text_c(120, 150, s, C_OFF);
 }
+static void vis_presets(void)                   /* PRESETS: the bank as a list, the track's sound in the middle (its own
+                                                 * sound, the demo's, sits above the bank's first) */
+{
+    char s[24], *q;
+    int32_t r, cur = pre_idx[sel] == 0xFFu ? -1 : (int32_t)pre_idx[sel];
+    q = put(s, "T"); q = put_u(q, sel + 1u); put(q, " PRESETS");
+    if (cur < 0) vis_title(s, "OWN", TRACK_COL[sel]);
+    else { char n[12]; q = put_u(n, (uint32_t)cur + 1u); q = put(q, "/"); put_u(q, ANM_NPRESET); vis_title(s, n, TRACK_COL[sel]); }
+    for (r = -3; r <= 3; r++) {                 /* seven rows, the chosen one in the middle */
+        int32_t i = cur + r, y = 76 + r * 18;
+        const char *name = i == -1 ? "OWN SOUND" : i >= 0 && i < (int32_t)ANM_NPRESET ? ANM_PRESETS[i].name : 0;
+        if (!name || (i == -1 && cur >= 0)) continue;   /* (the own sound is gone once a preset is chosen) */
+        if (r == 0) {
+            cv_rect(20, y - 3, 200, 17, C_SEL);
+            q = put(s, name); if (pre_mod[sel] && cur >= 0) put(q, " *");
+            text_c(120, y, s, TRACK_COL[sel]);
+        } else text_c(120, y, name, r == -1 || r == 1 ? C_TXT : C_OFF);
+    }
+    vis_tracks();
+}
 static void draw_visual(void)
 {
     const anm_patch_t *p = &anm_patch[sel];
@@ -679,6 +721,7 @@ static void draw_visual(void)
         if (page == PG_SCALE) { vis_scale(); cv_blit(0, VIS_Y); return; }
         if (page == PG_SEQ || page == PG_SEQ2) { vis_seq(); cv_blit(0, VIS_Y); return; }
         if (page == PG_FX || page == PG_FX2) { vis_fx(); cv_blit(0, VIS_Y); return; }
+        if (page == PG_PRESET) { vis_presets(); cv_blit(0, VIS_Y); return; }
         q = put(s, "T"); q = put_u(q, sel + 1u); q = put(q, " "); q = put(q, ENG_NAME[p->engine % ENG_N]); q = put(q, " ");
         put(q, PAGE_NAME[page]);
         vis_title(s, page == PG_OSC || page == PG_AMP ? "1/2" : "2/2", TRACK_COL[sel]);
@@ -778,8 +821,8 @@ static void app_step(void)
     if (b & (1u << BTN_FX)) { page = page == PG_FX ? PG_FX2 : PG_FX; edit = 0; }   /* FX: the sends; again: the effects */
     if (b & (1u << BTN_EDIT)) { page = page == PG_OSC ? PG_FILTER : PG_OSC; edit = 0; }
     if (b & (1u << BTN_ENV)) { page = page == PG_AMP ? PG_FENV : PG_AMP; edit = 0; }
-    if (b & (1u << BTN_OCT_DOWN) && oct > -2) { set.oct = (uint8_t)(oct - 1); dirty = 1; t_change = fm1_ms; }
-    if (b & (1u << BTN_OCT_UP) && oct < 2) { set.oct = (uint8_t)(oct + 1); dirty = 1; t_change = fm1_ms; }
+    if (b & (1u << BTN_OCT_DOWN) && oct > -1) { set.oct = (uint8_t)(oct - 1); dirty = 1; t_change = fm1_ms; }
+    if (b & (1u << BTN_OCT_UP) && oct < 1) { set.oct = (uint8_t)(oct + 1); dirty = 1; t_change = fm1_ms; }
     if ((e = fm1_enc_take(ENC_SELECT)) != 0) {  /* SELECT: the tempo on the STEPS page; in a menu, its panels (1/2, 2/2:
                                                  * stops at the first and the last) */
         if (page == PG_STEPS) {
@@ -795,7 +838,16 @@ static void app_step(void)
         }
     }
     if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0) sel = (uint32_t)step_in((int32_t)sel, e, 4);   /* ALGO: the track */
-    (void)fm1_enc_take(ENC_PRESETS);            /* (the presets: later) */
+    if ((e = fm1_enc_take(ENC_PRESETS)) != 0) { /* PRESETS: the next sound of the bank on the selected track, at once
+                                                 * (stops at the bank's ends) */
+        int32_t i = pre_idx[sel] == 0xFFu ? (e > 0 ? e - 1 : -1) : step_in(pre_idx[sel], e, (int32_t)ANM_NPRESET);
+        if (i >= (int32_t)ANM_NPRESET) i = (int32_t)ANM_NPRESET - 1;
+        if (i >= 0) {
+            pre_idx[sel] = (uint8_t)i; pre_mod[sel] = 0;
+            anm_patch[sel] = ANM_PRESETS[i].p;  /* (bytes: the interrupt reads each once a chunk) */
+        }
+        boot_title = 0; page = PG_PRESET; edit = 0;
+    }
     if (rel & (1u << BTN_GLO) && glo_down) {    /* GLO let go: a tap (short, no key used) opens or closes GLOBAL */
         if (!glo_used && fm1_ms - glo_t < 400u) { page = page == PG_GLOBAL ? PG_STEPS : PG_GLOBAL; edit = 0; }
         glo_down = 0;
@@ -863,6 +915,7 @@ static void app_step(void)
           ^ (uint32_t)(anm.trk[0].mute | anm.trk[1].mute << 1 | anm.trk[2].mute << 2 | anm.trk[3].mute << 3) << 12
           ^ (uint32_t)(glo_down && (glo_used || fm1_ms - glo_t >= 300u)) << 16) * 16777619u;
     st = sig_bytes(st, (const uint8_t *)&anm_patch[sel], sizeof anm_patch[sel]);
+    st = sig_bytes(st, pre_idx, ANM_TRACKS); st = sig_bytes(st, pre_mod, ANM_TRACKS);
     if (page == PG_GLOBAL) st = (st ^ set.ch ^ (uint32_t)set.sync << 5) * 16777619u;
     if (page == PG_FX || page == PG_FX2) { st = sig_bytes(st, &vp_send[0][0], sizeof vp_send); st = sig_bytes(st, (const uint8_t *)&fxp, sizeof fxp); }
     if (page == PG_SEQ || page == PG_SEQ2 || page == PG_SCALE) {

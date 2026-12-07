@@ -23,7 +23,7 @@ static void ev(uint32_t on, uint32_t t, uint32_t note, uint32_t vel)
 #include "anm_core.h"
 
 #define ANM_EVENTS 230u                         /* 4 bars + 1 bar of the demo */
-#define ANM_HASH 0xf3cdce1cu
+#define ANM_HASH 0x04b35a5cu
 #define CHECK(c, ...) do { if (!(c)) { printf("FAIL " __VA_ARGS__); printf("\n"); errors++; } } while (0)
 
 int main(int argc, char **argv)
@@ -37,7 +37,7 @@ int main(int argc, char **argv)
     CHECK(anm_note(1, 0) == 69, "A minor degree 0 = %u, want 69", anm_note(1, 0));
     CHECK(anm_note(1, 7) == 81, "degree 7 = %u, want 81", anm_note(1, 7));
     CHECK(anm_note(1, -1) == 67, "degree -1 = %u, want 67", anm_note(1, -1));
-    CHECK(anm_note(0, 0) == 45, "track 0 (octave -2) degree 0 = %u, want 45", anm_note(0, 0));
+    CHECK(anm_note(0, 0) == 57, "track 0 (octave -1) degree 0 = %u, want 57", anm_note(0, 0));
 
     for (now_tick = 0; now_tick < bars * 96u; now_tick++)
         anm_tick(now_tick);

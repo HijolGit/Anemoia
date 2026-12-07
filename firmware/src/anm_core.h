@@ -203,7 +203,7 @@ static void anm_init(void)
     }
     anm.root = 9; anm.scale = ANM_SCALE_MINOR;  /* A minor */
     anm.solo = 0; anm.swing = 0;
-    anm.trk[0].oct = -2;                        /* bass */
+    anm.trk[0].oct = -1;                        /* bass */
     anm.trk[1].oct = 0;                         /* lead */
     anm.trk[2].oct = 1;                         /* ticks, high and short */
     anm.trk[3].oct = -1;                        /* a slow line */
