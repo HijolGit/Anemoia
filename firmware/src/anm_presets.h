@@ -3,6 +3,7 @@
  * track's sound at once (heard at the next note). Every field 0..127 unless said:
  *   engine, SUB wave, CHIP wave, pulse width, sub, noise, filter type, cutoff, reso, filter env amount,
  *   amp A D S R, filter A D S R
+ * FM: the algorithm, ops 2..4's ratios, the index, its decay, the feedback come last (after DRUM's kit).
  * The times are indices (anm_tables.h): 0 = 1 ms, 32 = 10 ms, 56 = 50 ms, 64 = 90 ms, 72 = 160 ms, 80 = 290 ms,
  * 88 = 0.5 s, 96 = 0.9 s, 104 = 1.6 s, 112 = 2.8 s. The cutoffs: 40 = 180 Hz, 56 = 420 Hz, 64 = 650 Hz,
  * 72 = 1 kHz, 88 = 2.4 kHz, 104 = 5.7 kHz. */
@@ -26,5 +27,19 @@ static const anm_preset_t ANM_PRESETS[] = {
     {"PULSE LEAD",    {ENG_SUB, SUBW_PULSE,  CHIPW_4B, 40,  0,  0, FLT_LP,  80, 30, 30,  6, 80, 100,  70,  0, 80,  50, 70}},
     {"BREATH",        {ENG_SUB, SUBW_SINE,   CHIPW_4B, 64,  0, 70, FLT_LP,  78, 40, 20, 90, 90,  90,  96, 90, 90,  90, 96}},
     {"HAT",           {ENG_SUB, SUBW_SINE,   CHIPW_4B, 64,  0,127, FLT_HP, 110, 20,  0,  0, 48,   0,  44,  0, 48,   0, 44}},
+    /* FM (Felucca's DIGITAL presets, its four operators: ALG, R2..R4 as FM_RATIO indices, INDEX, MODDEC, FEEDBACK) */
+    {"RHODES",        {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0,   0,  85,  35,  55, 0, 64, 0, 64, 0, 4, 1, 1, 14, 26, 35, 0}},
+    {"DX RHODES",     {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0,   0,  82,  40,  55, 0, 64, 0, 64, 0, 4, 1, 1, 14, 85, 45, 0}},
+    {"WURLI",         {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0,   0,  75,  30,  45, 0, 64, 0, 64, 0, 4, 1, 2, 3, 62, 35, 8}},
+    {"CLAV",          {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0,   0,  58,  34,  18, 0, 64, 0, 64, 0, 3, 1, 3, 5, 90, 25, 20}},
+    {"FM PIANO",      {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0,   0,  86,  30,  48, 0, 64, 0, 64, 0, 4, 1, 2, 13, 74, 30, 12}},
+    {"MUSIC BOX",     {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0,   0,  90,   0,  75, 0, 64, 0, 64, 0, 4, 4, 3, 9, 45, 75, 0}},
+    {"MARIMBA",       {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0,   0,  80,   0,  60, 0, 64, 0, 64, 0, 4, 4, 1, 1, 60, 30, 0}},
+    {"KALIMBA",       {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0,   0,  78,   0,  58, 0, 64, 0, 64, 0, 4, 4, 1, 6, 52, 24, 0}},
+    {"FM GLASS",      {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0,  62,  92, 112,  92, 0, 64, 0, 64, 0, 4, 2, 1, 5, 34, 100, 0}},
+    {"FM BASS",       {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0,   0,  60,  70,  25, 0, 64, 0, 64, 0, 0, 1, 1, 1, 34, 40, 8}},
+    {"STEEL DRUM",    {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0,   0,  88,   0,  66, 0, 64, 0, 64, 0, 4, 2, 2, 2, 45, 45, 0}},
+    {"TUBE BELL",     {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0,   0, 100,   0,  90, 0, 64, 0, 64, 0, 4, 6, 1, 13, 50, 90, 0}},
+    {"FM PLUCK",      {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0,   0,  78,   0,  54, 0, 64, 0, 64, 0, 4, 2, 1, 3, 70, 15, 0}},
 };
 #define ANM_NPRESET (sizeof ANM_PRESETS / sizeof ANM_PRESETS[0])

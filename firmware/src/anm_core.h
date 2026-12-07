@@ -31,7 +31,10 @@
 #define ANM_TURING_MAX 16u                      /* TURING: a register of at most 16 bits */
 #define ANM_PPQN 24u
 
-enum { ANM_MODE_STEP, ANM_MODE_TURING, ANM_MODE_CHORD, ANM_MODE_ATLAS, ANM_MODE_MARKOV, ANM_MODE_ANSWER, ANM_NMODE };   /* (EUCLID to come) */
+enum { ANM_MODE_STEP, ANM_MODE_TURING, ANM_MODE_CHORD, ANM_MODE_ATLAS, ANM_MODE_MARKOV, ANM_MODE_ANSWER, ANM_MODE_BALLS,
+       ANM_NMODE };   /* (EUCLID to come) */
+#define ANM_BALLS_MAX 4u                        /* BALLS: in their box, at most */
+#define ANM_BOX (128 << 8)                      /* BALLS: the box's side (Q8) */
 #define ANM_BAR 96u                             /* ticks a bar (4 quarters of 24) */
 static const uint8_t ANM_EVERY_BARS[6] = {0, 1, 2, 4, 8, 16};   /* EVOLVE's EVERY: OFF, 1 .. 16 bars */
 #define ANM_ANS_MAX 16u                         /* ANSWER: the notes of a phrase, at most */
@@ -102,6 +105,7 @@ typedef struct {
                                                  * changes, how often it goes back to what it was (0..127) */
     uint8_t alisten, avary, afade;              /* ANSWER: whom it listens to (0 the keys, 1..4 T1..T4), how much each
                                                  * answer strays (0..127), how many answers to a phrase of the keys */
+    uint8_t bspeed, bangle, bcount;             /* BALLS (after Tessera's BOUNCE): speed 1..64, angle 0..90 degrees, 1..4 balls */
     uint8_t arp, arprate, arpoct, arplatch, prevmode;   /* ARP (ARP 1/3): ANM_ARP_..., a DIV index, 1..3 octaves, latch;
                                                  * prevmode: the mode ANSWER was switched on from (ARP 3/3) */
     uint8_t drum;                               /* 1: the track's sound is the DRUM engine (kept so by the firmware) */
@@ -138,13 +142,18 @@ typedef struct {
     uint32_t ans_len, ans_start;
     /* what this track played in the bar going on, for the tracks that listen to it (ticks into the bar, degrees) */
     uint8_t cap_pos[ANM_ANS_MAX], cap_vel[ANM_ANS_MAX], cap_n;
+    /* BALLS: where each ball is, where it goes (Q8 in a box of 128), the knobs they were thrown with; the walls hit last
+     * step (bit: 1 bottom, 2 top, 4 left, 8 right: the screen flashes them) */
+    int32_t bx[ANM_BALLS_MAX], by[ANM_BALLS_MAX], bvx[ANM_BALLS_MAX], bvy[ANM_BALLS_MAX];
+    uint32_t b_sig;
+    uint8_t b_hit;
     int8_t cap_deg[ANM_ANS_MAX];
     uint8_t skip;                               /* REC: step skip-1 was just played by hand: not again this time round */
 } anm_play_t;
 
 static anm_song_t anm;
 static anm_play_t anm_pl[ANM_TRACKS];
-static const char *const ANM_MODE_NAME[ANM_NMODE] = {"STEP", "TURING", "CHORDS", "ATLAS", "MARKOV", "ANSWER"};
+static const char *const ANM_MODE_NAME[ANM_NMODE] = {"STEP", "TURING", "CHORDS", "ATLAS", "MARKOV", "ANSWER", "BALLS"};
 /* ANSWER, a phrase from the keys: the main loop builds it (ms), the interrupt takes it at its next bar */
 static struct { volatile uint8_t ready; uint8_t t, n; uint16_t pos[ANM_ANS_MAX]; int8_t deg[ANM_ANS_MAX]; uint8_t vel[ANM_ANS_MAX]; uint32_t len; } anm_seed;
 static const char ANM_ATLAS_MAP[9][ANM_AT_NPART][17] = {   /* [y * 3 + x]: x from straight to broken, y from sparse to busy */
@@ -485,6 +494,7 @@ static void anm_evolve(uint32_t t)
     if (p->evo_dirty || (!p->home_reg && !p->home_x)) {   /* (the first change since an edit: that is home) */
         for (i = 0; i < ANM_STEPS; i++) p->home[i] = k->step[i];
         p->home_reg = k->reg ? k->reg : 1u; p->home_x = k->ax ? k->ax : 1u; p->home_y = k->ay;
+        if (k->mode == ANM_MODE_BALLS) p->home_x = (uint8_t)(k->bangle + 1u);   /* (BALLS: its angle) */
         p->evo_dirty = 0;
     }
     switch (k->mode) {
@@ -498,6 +508,12 @@ static void anm_evolve(uint32_t t)
         int32_t x = k->ax + dx, y = k->ay + dy;
         x += ((int32_t)p->home_x - x) * (int32_t)grav / 127; y += ((int32_t)p->home_y - y) * (int32_t)grav / 127;
         k->ax = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x); k->ay = (uint8_t)(y < 0 ? 0 : y > 127 ? 127 : y);
+        break;
+    }
+    case ANM_MODE_BALLS: {                      /* the angle leans a little (or back to what was set) */
+        int32_t a = k->bangle + (int32_t)(anm_dice(t) % (amt / 16u + 1u)) - (int32_t)(amt / 32u);
+        if ((anm_dice(t) & 127u) < grav) a = p->home_x ? p->home_x - 1 : a;
+        k->bangle = (uint8_t)(a < 0 ? 0 : a > 90 ? 90 : a);
         break;
     }
     case ANM_MODE_MARKOV:                       /* a stretch walked anew; or, falling back, the whole walk as it was */
@@ -523,6 +539,64 @@ static void anm_evolve(uint32_t t)
     }
 }
 
+/* BALLS, after Tessera's BOUNCE: balls in a box; where one hits a wall, a note: the bottom and the top play along x, the
+ * sides along y (low down, high up), two octaves of the scale. Each ball starts from its own place, at its own angle */
+static int32_t anm_sin_deg(int32_t d)           /* sin of d degrees (0..90), Q15, from a table every 6 degrees */
+{
+    static const uint16_t S6[16] = {0, 3425, 6813, 10126, 13328, 16384, 19261, 21926, 24351, 26509, 28378, 29935, 31164,
+                                    32052, 32588, 32767};
+    int32_t i = d / 6, f = d % 6;
+    if (d <= 0) return 0;
+    if (d >= 90) return 32767;
+    return S6[i] + (S6[i + 1] - S6[i]) * f / 6;
+}
+static void anm_balls_throw(uint32_t t)
+{
+    anm_track_t *k = &anm.trk[t];
+    anm_play_t *p = &anm_pl[t];
+    uint32_t i, n = k->bcount ? (k->bcount > ANM_BALLS_MAX ? ANM_BALLS_MAX : k->bcount) : 1u;
+    int32_t sp = (k->bspeed ? k->bspeed : 1) * 64;
+    for (i = 0; i < n; i++) {
+        int32_t a = ((int32_t)k->bangle + (int32_t)i * 23) % 91;
+        if (a < 4) a = 4;                       /* (a ball flat along a wall would never hit the other two) */
+        if (a > 86) a = 86;
+        p->bx[i] = (int32_t)(20u + 29u * i) << 8; p->by[i] = (int32_t)(36u + 23u * i) << 8;
+        p->bvx[i] = sp * anm_sin_deg(90 - a) >> 15; p->bvy[i] = sp * anm_sin_deg(a) >> 15;
+        if (i & 1u) p->bvx[i] = -p->bvx[i];
+        if (i & 2u) p->bvy[i] = -p->bvy[i];
+    }
+}
+static void anm_balls_step(uint32_t t, uint32_t n)
+{
+    anm_track_t *k = &anm.trk[t];
+    anm_play_t *p = &anm_pl[t];
+    uint32_t len = anm_len(t), pos = n % len, i, nb = k->bcount ? (k->bcount > ANM_BALLS_MAX ? ANM_BALLS_MAX : k->bcount) : 1u;
+    uint32_t sig = (uint32_t)k->bspeed | (uint32_t)k->bangle << 8 | (uint32_t)nb << 16, div = k->div ? k->div : 6u;
+    int8_t deg[3];
+    uint32_t nd = 0;
+    if (p->b_sig != sig) { p->b_sig = sig; anm_balls_throw(t); }
+    p->pos = pos; p->gen_on[pos] = 0; p->b_hit = 0;
+    for (i = 0; i < nb; i++) {                  /* each ball moves on; a wall sends it back and plays */
+        int32_t x = p->bx[i] + p->bvx[i], y = p->by[i] + p->bvy[i], d = -1;
+        if (y < 0) { y = -y; p->bvy[i] = -p->bvy[i]; d = x >> 11; p->b_hit |= 1u; }
+        else if (y > ANM_BOX) { y = 2 * ANM_BOX - y; p->bvy[i] = -p->bvy[i]; d = x >> 11; p->b_hit |= 2u; }
+        if (x < 0) { x = -x; p->bvx[i] = -p->bvx[i]; d = y >> 11; p->b_hit |= 4u; }
+        else if (x > ANM_BOX) { x = 2 * ANM_BOX - x; p->bvx[i] = -p->bvx[i]; d = y >> 11; p->b_hit |= 8u; }
+        p->bx[i] = x; p->by[i] = y;
+        if (d >= 0 && nd < 3u) { uint32_t j, dup = 0; for (j = 0; j < nd; j++) dup |= deg[j] == d; if (!dup) deg[nd++] = (int8_t)(d > 15 ? 15 : d); }
+    }
+    if (!nd || k->mute || (anm.solo && !(anm.solo >> t & 1u))) return;
+    anm_release(t);
+    for (i = 0; i < nd; i++) {
+        anm_pl[t].held[i] = (uint8_t)anm_note(t, deg[i]);
+        ANM_NOTE_ON(t, anm_pl[t].held[i], 100u - 10u * i);
+        anm_hear(t, n * div, deg[i], 100u);
+    }
+    anm_pl[t].nheld = (uint8_t)nd;
+    anm_pl[t].gate_left = div / 2u ? div / 2u : 1u;
+    p->gen_on[pos] = 1; p->gen_deg[pos] = deg[0];
+}
+
 static void anm_tick(uint32_t tick)
 {
     uint32_t t;
@@ -543,6 +617,7 @@ static void anm_tick(uint32_t tick)
         if (k->mode == ANM_MODE_CHORD) { anm_chord_tick(t, tick); continue; }
         if (k->mode == ANM_MODE_ATLAS) { if (tick % div == 0u) anm_atlas_step(t, tick / div); continue; }
         if (k->mode == ANM_MODE_ANSWER) { anm_answer_tick(t, tick); continue; }
+        if (k->mode == ANM_MODE_BALLS) { if (tick % div == 0u) anm_balls_step(t, tick / div); continue; }
         if (tick % div)
             continue;
         anm_pl[t].pos = tick / div % len;
@@ -607,6 +682,7 @@ static void anm_init(void)
         k->prog = ANM_PROG_POP; k->bars = 1; k->hit = ANM_HIT_HOLD;
         k->ax = 64; k->ay = 64; k->adens = 70; k->arand = 0; k->drum = 0;
         k->mleap = 30; k->mdens = 90; k->mspan = 1; k->eevery = 0; k->eamount = 40; k->egrav = 30;
+        k->bspeed = 24; k->bangle = 37; k->bcount = 3; anm_pl[t].b_sig = 0;
         k->alisten = 0; k->avary = 30; k->afade = 4; k->arp = 0; k->arprate = 3; k->arpoct = 1; k->arplatch = 0;
         k->prevmode = ANM_MODE_STEP;
         anm_pl[t].evo_dirty = 1; anm_pl[t].ans_n = 0; anm_pl[t].ans_keys = 0; anm_pl[t].cap_n = 0; anm_pl[t].mk_sig = 0;

@@ -11,11 +11,13 @@ budget, so it never crackles.
 
 ## What it does today
 
-- 4 tracks of 4 to 64 steps, one scale and root for all; each plays its steps, TURING, CHORDS (progressions), ATLAS (a map of drum patterns), MARKOV (a walk over the scale) or ANSWER (a call and response), after Tessera's; an arpeggiator and EVOLVE on every track
+- 4 tracks of 4 to 64 steps, one scale and root for all; each plays its steps, TURING, CHORDS (progressions), ATLAS (a map of drum patterns), MARKOV (a walk over the scale), ANSWER (a call and response) or BALLS (balls in a box, a note where one hits a wall), after Tessera's; an arpeggiator and EVOLVE on every track
 - **TURING** on any track: a looping shift register that locks or drifts (CHANGE, RANGE, DENSITY)
-- steps land on their own sample, the swing's late ones too; one pool of 8 voices shared by the tracks, stolen oldest first
+- steps land on their own sample, the swing's late ones too; one pool of 10 voices shared by the tracks, stolen oldest first
 - **SUB**: sine, triangle, square, saw, pulse (polyBLEP), a sub-octave, noise; **CHIP**: a triangle at 1, 2, 4 or
   8 bits; for both: a 2-pole LP / BP / HP filter and two ADSRs (amp, filter)
+- **FM**: Felucca's four-operator DIGITAL (8 algorithms, ratios, an index with its own decay, feedback), with presets
+  (RHODES, WURLI, CLAV, MARIMBA, KALIMBA, TUBE BELL, FM BASS..)
 - **DRUM**: five kits of 16 sounds on the white keys F3..G5, SLOOP's layout (KICK, KICK 2, SNARE, CLAP, HAT, OPEN HAT,
   PEDAL, RIM, SNARE 2, LOW TOM, HI TOM, CRASH, RIDE, SHAKER, CONGA, COWBELL; a black key: the white on its left):
   808, 909, LOFI and GAMEBOY synthesised (SLOOP's drum engine and kits), ACOUSTIC sampled (VCSL, CC0)
@@ -35,12 +37,13 @@ budget, so it never crackles.
 | PRESETS | on a DRUM track: the kit (808, 909, ACOUSTIC, LOFI, GAMEBOY); otherwise the sound bank: turned, the next of 14 SUB sounds on the selected track, heard at once; its page lists them (KNOB 1..4: WAVE, CUTOFF, ATTACK, RELEASE; a * once bent) |
 | HOME | home: the four tracks (KNOB 1 the selected track's volume, 2 its octave (-1 .. +1), 3 the swing, 4 its pan; SELECT the tempo); again: a scene, SELECT picks SUNSET or CAMPFIRE |
 | SEL | 1: the scale and the root (its notes and intervals shown on a keyboard); 2: CHORD, for the CHORDS tracks: CHRD the kind (DIA3, DIA7: the scale's triads or sevenths; MAJ, MIN, DOM7, MAJ7, MIN7, SUS4, POW) and VOIC the voicing (CLOSE, OPEN, INV1, INV2, +OCT) |
-| SEQ | 1: the track's mode, STEP, TURING (CHANGE, RANGE, DENSITY) or CHORDS, after Tessera's (PROG: POP, 50S, 2-5-1, CIRCLE, TWO, DRONE, WALK; BARS a chord: 1/2, 1, 2, 4; HIT: HOLD, BEAT, STEP on the track's steps, OFFBEAT) MARKOV (LEAP, DENS, SPAN), ANSWER (as ARP 3) or ATLAS (X, Y on a map of nine drum patterns, DENS: kick, snare, hat, and toms on the near misses; 2: RANDOM bends the map anew each step); 2: STEPS, KNOB 1 the division (1/4 .. 1/32, triplets), KNOB 2 the number of STEPS of a STEP track (4, 8, 16, 32, 64: longer, the loop is copied into the new empty steps), KNOB 3 the PAGE of 16, the 16 white keys are the page's steps; TURING loops over at most 16 |
+| SEQ | 1: the track's mode, STEP, TURING (CHANGE, RANGE, DENSITY) or CHORDS, after Tessera's (PROG: POP, 50S, 2-5-1, CIRCLE, TWO, DRONE, WALK; BARS a chord: 1/2, 1, 2, 4; HIT: HOLD, BEAT, STEP on the track's steps, OFFBEAT) MARKOV (LEAP, DENS, SPAN), BALLS (SPEED, ANGLE, BALLS 1-4), ANSWER (as ARP 3) or ATLAS (X, Y on a map of nine drum patterns, DENS: kick, snare, hat, and toms on the near misses; 2: RANDOM bends the map anew each step); 2: STEPS, KNOB 1 the division (1/4 .. 1/32, triplets), KNOB 2 the number of STEPS of a STEP track (4, 8, 16, 32, 64: longer, the loop is copied into the new empty steps), KNOB 3 the PAGE of 16, the 16 white keys are the page's steps; TURING loops over at most 16 |
 | EDIT | 1: OSC (KNOB 1 engine SUB / CHIP / DRUM, KNOB 2 wave, or the kit); 2: MIX, SUB only (SUB octave, NOISE, PW for PULSE); 3: FILTER (type, cutoff, resonance, envelope) |
 | ENV | 1: the amp's ADSR; 2: the filter's |
 | FX | 1: the selected track's sends (DIST, CHORUS, REVERB, DELAY); 2: the effects (DRIVE, SIZE, the delay's TIME and FEEDBACK) |
 | REC | tapped: the REC page (tap again: out). MODE STEP: each key is written at the cursor, which moves on (OCT− back, OCT+ a rest; KNOB 2 the cursor, 3 the gate). MODE LIVE: what you play goes in on the track's SEQ DIV, as long as you hold it; stopped, the first key starts PLAY and the recording. Held: clears the track, after a warning |
 | ARP | 1: the arpeggiator of the selected track over the keys held (OFF, UP, DOWN, UP-DN, RANDOM, PLAYED; RATE; OCTAVES 1-3; LATCH); 2: EVOLVE (EVERY OFF/1/2/4/8/16 bars, AMOUNT that changes then, GRAVITY back to what you set); 3: ANSWER (ON/OFF, LISTEN: the KEYS or T1-T4, VARY, FADE). Listening to a track, ANSWER plays its last bar a bar later, strayed by VARY; a phrase played on its keys (a bar of silence ends it) is answered FADE times, softer each time |
+| HOME held | SETUP: the PALETTE (DUSK, EMBER, SAKURA, LILAC, MINT, SEA, LEMON, PAPER), the TEXT (PIXEL 5 x 7 or SMOOTH), the SCENE, the CPU meter |
 | (always) | the music as it is is kept by itself (once stopped and silent, 2 s after a change) and comes back at power-on |
 | SAVE | the 8 projects, as SLOOP's: a white key 1-8 tapped loads it (the music goes on in time), held a second saves into it (the sound drops out ~50 ms while the flash sector is erased); SAVE again: home |
 | GLO tapped | GLOBAL: the MIDI channel, SYNC AUTO / INTERNAL |

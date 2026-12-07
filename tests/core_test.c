@@ -217,6 +217,23 @@ int main(int argc, char **argv)
         anm_stop();
         for (t = 0; t < 4; t++) for (n = 0; n < 128; n++) CHECK(!held[t][n], "MARKOV / ANSWER / EVOLVE: track %u note %u still held", t, n);
     }
-    printf("core: %u events over %u bars, hash %08x; TURING locks, drifts, thins; CHORD's progressions; ATLAS's map; MARKOV, ANSWER, EVOLVE%s\n", ANM_EVENTS, bars, ANM_HASH, errors ? "" : "  ok");
+    {                                           /* BALLS: they hit the walls (notes), stay in the box, and end */
+        uint32_t hits = 0, inbox = 1, b, i;
+        anm_init();
+        for (t = 0; t < 4; t++) anm.trk[t].mute = t != 1;
+        for (b = 1; b <= 4; b++) {
+            anm.trk[1].mode = ANM_MODE_BALLS; anm.trk[1].bcount = (uint8_t)b; anm.trk[1].bspeed = 64; anm.trk[1].bangle = (uint8_t)(b * 20u);
+            for (now_tick = 0, n = ev_n; now_tick < 4u * 96u; now_tick++) {
+                anm_tick(now_tick);
+                for (i = 0; i < b; i++) inbox &= anm_pl[1].bx[i] >= 0 && anm_pl[1].bx[i] <= ANM_BOX && anm_pl[1].by[i] >= 0 && anm_pl[1].by[i] <= ANM_BOX;
+            }
+            anm_stop();
+            hits += (ev_n - n) / 2u;
+        }
+        CHECK(inbox, "BALLS: a ball left its box");
+        CHECK(hits > 20, "BALLS: only %u notes in 16 bars", hits);
+        for (t = 0; t < 4; t++) for (n = 0; n < 128; n++) CHECK(!held[t][n], "BALLS: track %u note %u still held", t, n);
+    }
+    printf("core: %u events over %u bars, hash %08x; TURING locks, drifts, thins; CHORD's progressions; ATLAS's map; MARKOV, ANSWER, EVOLVE; BALLS%s\n", ANM_EVENTS, bars, ANM_HASH, errors ? "" : "  ok");
     return errors ? 1 : 0;
 }

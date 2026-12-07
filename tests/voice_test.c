@@ -50,6 +50,14 @@ int main(int argc, char **argv)
     uint32_t c, r, v;
     anm_patch_t *p = &anm_patch[0];
 
+    if (argc > 1 && !strcmp(argv[1], "benchfm")) {   /* every voice FM, held, all four effects at work */
+        for (v = 0; v < 4; v++) { anm_patch[v] = ANM_PRESETS[14].p; anm_patch[v].fmidx = 127; anm_patch[v].fmfb = 127; anm_patch[v].fmalg = 0; anm_patch[v].s = 127;
+            vp_send[v][0] = vp_send[v][1] = vp_send[v][2] = vp_send[v][3] = 60; }
+        for (v = 0; v < ANM_NV; v++) vp_note_on(v % 4u, 36u + 7u * v, 120, 1);
+        bench(1000);
+        printf("benchfm: %u FM voices, 256000 frames\n", ANM_NV);
+        return 0;
+    }
     if (argc > 1 && !strcmp(argv[1], "benchdrum")) {   /* 8 drum hits sounding at once, again and again (808 and
                                                    ACOUSTIC), all four effects at work */
         uint32_t b, l;
@@ -94,9 +102,9 @@ int main(int argc, char **argv)
     p->r = 20; vp_note_off(0, 45); render(200, &peak, &rms); render(10, &peak, &rms);
     CHECK(!vp_active && rms < 1, "after the release: %u voices, rms %.1f", vp_active, rms);
 
-    /* the pool: 9 held notes on 8 voices, the first one is taken */
+    /* the pool: one held note more than voices, the first one is taken */
     vp_all_off(); render(400, &peak, &rms);
-    for (v = 0; v < 9; v++) vp_note_on(1, 60 + v, 100, 1);
+    for (v = 0; v < ANM_NV + 1u; v++) vp_note_on(1, 60 + v, 100, 1);
     for (v = 0, c = 0; v < ANM_NV; v++) c += vp[v].gate && vp[v].note == 60;
     CHECK(c == 0, "the oldest note was not the one taken");
 

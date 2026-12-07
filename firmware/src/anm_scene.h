@@ -20,7 +20,7 @@ static uint32_t scene_ready, scene_ph, scene_ms, scene_beat_seen;   /* scene_rea
 static int32_t scene_gust;                      /* Q15, decays */
 
 /* the background's colours by index (0..7: the sky), then the far ridges, the wood, the cliff, its rim */
-enum { SCI_FAR = 8, SCI_FAR2, SCI_MID, SCI_CLIFF, SCI_RIM };
+enum { SCI_FAR = 8, SCI_FAR2, SCI_MID, SCI_CLIFF, SCI_RIM, SCI_SUN, SCI_SUN2, SCI_SUN3 };
 enum { SCENE_SUNSET, SCENE_CAMPFIRE, SCENE_N };
 static const char *const SCENE_NAME[SCENE_N] = {"SUNSET", "CAMPFIRE"};
 /* CAMPFIRE's background colours: the sky (0..6, night down to the last glow), the far shore, the water (dark, mid,
@@ -33,7 +33,7 @@ static const uint16_t CF_PAL[16] = {RGB(18, 16, 40), RGB(26, 21, 52), RGB(38, 27
 static const uint16_t SC_PAL[16] = {RGB(91, 74, 120), RGB(117, 92, 140), RGB(147, 112, 160), RGB(176, 136, 170),
                                     RGB(204, 159, 176), RGB(227, 182, 182), RGB(242, 203, 187), RGB(251, 224, 198),
                                     RGB(112, 80, 112), RGB(86, 60, 92), RGB(58, 38, 64), RGB(36, 22, 42),
-                                    RGB(122, 74, 92), 0, 0, 0};
+                                    RGB(122, 74, 92), RGB(255, 222, 176), RGB(255, 186, 150), RGB(236, 150, 150)};   /* (13..15: the sun) */
 #define SC_FG RGB(22, 12, 26)
 #define SC_BIRD RGB(70, 50, 82)
 #define SC_MOTE RGB(255, 214, 170)
@@ -115,8 +115,15 @@ static void scene_build_sunset(void)            /* the still picture, once */
             v = v < 0 ? 0 : v > 255 ? 255 : v;
             q = v * 7;                          /* Q8: the colour and how far to the next */
             b = q >> 8;
-            if (b < 7 && (q & 255) > BAYER4[y & 3][x & 3] * 16 + 8) b++;
+            if (b < 7 && (q & 255) > BAYER4[(y >> 1) & 3][(x >> 1) & 3] * 16 + 8) b++;
             bg_pset(x, y, (uint32_t)b);
+        }
+    for (y = -34; y <= 34; y++)                 /* a low sun, big, cut by bands towards its foot (as the old sunsets were
+                                                 * drawn), behind the ridge and the wood */
+        for (x = -34; x <= 34; x++) {
+            int32_t d2 = x * x + y * y, band = y > 2 && (y % 8) < (y + 6) / 8;
+            if (d2 > 34 * 34 || band) continue;
+            bg_pset(196 + x, 116 + y, d2 > 30 * 30 ? SCI_SUN3 : y > 12 || d2 > 22 * 22 ? SCI_SUN2 : SCI_SUN);
         }
     for (x = 0; x < SC_W; x++) {                /* the far ridge: low, rolling, blue-mauve */
         int32_t top = 168 - (int32_t)((sc_sin((uint32_t)x * 0x01400000u) * 6) >> 15) - (int32_t)(sc_hash((uint32_t)x / 2u) % 3u);
@@ -163,7 +170,7 @@ static int32_t cf_sky(int32_t x, int32_t y)     /* the sky's colour index at (x,
     v = v < 0 ? 0 : v > 255 ? 255 : v;
     q = v * 6;
     b = q >> 8;
-    if (b < 6 && (q & 255) > BAYER4[y & 3][x & 3] * 16 + 8) b++;
+    if (b < 6 && (q & 255) > BAYER4[(y >> 1) & 3][(x >> 1) & 3] * 16 + 8) b++;
     return b;
 }
 static void scene_build_camp(void)
@@ -181,7 +188,7 @@ static void scene_build_camp(void)
                 v = d2 >= 4200 ? 0 : (4200 - d2) * 255 / 4200;   /* 255 at the fire, 0 at the glow's edge */
                 q = v * 2;
                 g = q >> 8;
-                if (g < 2 && (q & 255) > BAYER4[y & 3][x & 3] * 16 + 8) g++;
+                if (g < 2 && (q & 255) > BAYER4[(y >> 1) & 3][(x >> 1) & 3] * 16 + 8) g++;
                 c = g == 2 ? CFI_GLOW2 : g == 1 ? CFI_GLOW : CFI_GROUND;
             }
             bg_pset(x, y, c);
@@ -212,6 +219,31 @@ static void scene_build_camp(void)
         bg_pset(CF_FX + i, CF_FY + 1 + i / 4, CFI_SHORE); bg_pset(CF_FX + i, CF_FY + 2 + i / 4, CFI_SHORE);
         bg_pset(CF_FX + i, CF_FY + 1 - i / 4, CFI_SHORE); bg_pset(CF_FX + i, CF_FY + 2 - i / 4, CFI_SHORE);
         if ((i & 3) == 0) bg_pset(CF_FX + i, CF_FY + 1 + i / 4, CFI_GLOW2);
+    }
+    for (y = 0; y < 40; y++) {                  /* a tent on the left, its side to the fire lit */
+        int32_t half = y * 32 / 40;
+        for (x = -half; x <= half; x++) {
+            uint32_t c = x > half - 3 ? CFI_EMBER : x > 0 ? CFI_GLOW2 : x > -half / 2 ? CFI_GLOW : CFI_SHORE;
+            if (x > -4 && x < 5 && y > 18) c = y > 33 ? CFI_EMBER : y > 26 ? CFI_GLOW2 : CFI_GROUND;   /* (its door, a lamp inside) */
+            bg_pset(78 + x, 170 + y, c);
+        }
+    }
+    bg_line(78, 164, 78, 171, CFI_SHORE); bg_line(79, 164, 79, 171, CFI_SHORE);   /* (the pole's tip) */
+    for (x = 150; x < 184; x++) {               /* a log to sit on, right of the fire, its top lit */
+        bg_vline(x, 214, 220, CFI_SHORE);
+        bg_pset(x, 213, (x & 3) ? CFI_GLOW2 : CFI_GLOW);
+    }
+    for (y = -10; y <= 10; y++)                 /* a guitar leaning on the log: two bouts and a neck, a rim of firelight */
+        for (x = -10; x <= 10; x++) {
+            int32_t d1 = x * x + y * y, d2 = (x + 5) * (x + 5) + (y + 13) * (y + 13);
+            if (d1 <= 100) bg_pset(176 + x, 202 + y, d1 > 72 && x < 2 ? CFI_EMBER : d1 < 9 ? CFI_GROUND : x < 3 ? CFI_GLOW2 : CFI_GLOW);
+            if (d2 <= 49) bg_pset(176 + x, 202 + y, d2 > 30 && x < -4 ? CFI_EMBER : d2 < 4 ? CFI_GROUND : x < -3 ? CFI_GLOW2 : CFI_GLOW);
+        }
+    for (i = 0; i < 34; i++) { bg_pset(166 - i * 12 / 34, 186 - i, CFI_SHORE); bg_pset(167 - i * 12 / 34, 186 - i, CFI_SHORE); bg_pset(165 - i * 12 / 34, 186 - i, CFI_GLOW); }
+    bg_vline(153, 146, 154, CFI_SHORE); bg_vline(154, 146, 154, CFI_SHORE); bg_vline(155, 147, 153, CFI_GROUND);   /* (its head) */
+    for (i = 0; i < 9; i++) {                   /* the moon on the water: broken lines under it */
+        int32_t w = 10 - (int32_t)i + (int32_t)(sc_hash((uint32_t)i + 61u) % 3u), y0 = CF_SHORE + 3 + (int32_t)i * 6;
+        bg_line(196 - w / 2, y0, 196 + w / 2, y0, i < 3 ? CFI_STAR : CFI_SHIMMER);
     }
     for (i = 0; i < 16; i++) scene_pal_sw[i] = swap16(CF_PAL[i]);
     scene_ready = SCENE_CAMPFIRE + 1u;
@@ -293,12 +325,25 @@ static void scene_frame(uint32_t kind, uint32_t bpm, uint32_t running, uint32_t 
             int32_t y = CF_NEAR - 3 - (int32_t)i * 5, w = 2 + (int32_t)(h % 7u) - (int32_t)i / 3;
             if (w > 0 && (h >> 8 & 3u)) cv_rect(CF_FX - w / 2 + (int32_t)(h >> 12 & 3u) - 1, y, w, 1, i < 4u ? CF_PAL[15] : RGB(140, 70, 50));
         }
-        for (i = 0; i < 12u; i++) {             /* reeds at the water's edge, bending with the wind */
-            int32_t x = 14 + (int32_t)i * 5 + (int32_t)(sc_hash(i + 40u) % 3u), len = 16 + (int32_t)(sc_hash(i + 60u) % 12u);
+        for (i = 0; i < 9u; i++) {              /* reeds at the water's edge, bending with the wind */
+            int32_t x = 6 + (int32_t)i * 5 + (int32_t)(sc_hash(i + 40u) % 3u), len = 16 + (int32_t)(sc_hash(i + 60u) % 12u);
             cv_line(x, CF_NEAR + 2, x + sway * len / 32768 * 6 / 20 + 2, CF_NEAR + 2 - len, RGB(8, 5, 12));
         }
         scene_pine_at(204, 214, 132, sway);     /* a tall pine on the near shore, its top against the sky */
         cf_fire(sway, t);
+        for (i = 0; i < 8u; i++) {              /* smoke: puffs rising slowly, leaning with the wind, thinning out */
+            uint32_t s0 = sc_hash(i * 5u + 70u), p = (fm1_ms / 70u + s0) % 120u;
+            int32_t y = CF_FY - 40 - (int32_t)p, x = CF_FX + (int32_t)(sc_sin(p * 0x02000000u + s0) * 4 / 32768) + sway * (int32_t)p / 32768 * 14 / 30;
+            int32_t r = 2 + (int32_t)p / 30, dx, dy;
+            for (dy = -r; dy <= r; dy++) for (dx = -r; dx <= r; dx++)
+                if (dx * dx + dy * dy <= r * r && ((dx + dy + (int32_t)p) & 3) == 0 && p < 100u) cv_pset(x + dx, y + dy, CF_PAL[5]);
+        }
+        for (i = 0; i < 7u; i++) {              /* fireflies over the reeds and the meadow, slow, blinking */
+            uint32_t s0 = sc_hash(i + 420u), t2 = fm1_ms / 50u;
+            int32_t x = 8 + (int32_t)(s0 % 90u) + (int32_t)(sc_sin(t2 * 0x00900000u + s0) * 9 / 32768);
+            int32_t y = 150 + (int32_t)(s0 >> 9 & 31u) + (int32_t)(sc_cos(t2 * 0x00700000u + s0 * 3u) * 6 / 32768);
+            if ((t2 / 8u + s0) % 5u < 3u) { cv_pset(x, y, RGB(220, 255, 150)); cv_pset(x + 1, y, RGB(120, 160, 90)); }
+        }
         for (i = 0; i < 10u; i++) {             /* sparks: up from the fire, carried by the wind, going out */
             uint32_t s0 = sc_hash(i + 700u), p = (fm1_ms / 45u + s0) % 90u;
             int32_t y = CF_FY - 16 - (int32_t)p, x = CF_FX - 4 + (int32_t)(s0 % 9u) + sway * (int32_t)p / 32768 * 10 / 30
@@ -306,6 +351,13 @@ static void scene_frame(uint32_t kind, uint32_t bpm, uint32_t running, uint32_t 
             if (p < 70u) cv_pset(x, y, p < 30u ? RGB(255, 214, 120) : p < 55u ? RGB(255, 150, 70) : RGB(170, 70, 50));
         }
     } else {
+        for (i = 0; i < 4u; i++) {              /* long thin clouds drifting by, across the sun too */
+            uint32_t s0 = sc_hash(i + 1300u);
+            int32_t w = 30 + (int32_t)(s0 % 50u), y = 70 + (int32_t)i * 19 + (int32_t)(s0 >> 8 & 7u);
+            int32_t x = (int32_t)((s0 % 300u + fm1_ms / (140u + i * 40u)) % (300u + (uint32_t)w)) - w;
+            cv_rect(x, y, w, 2, SC_PAL[i < 2u ? 5 : 6]);
+            cv_rect(x + 6, y - 1, w / 2, 1, SC_PAL[i < 2u ? 6 : 7]);
+        }
         for (i = 0; i < 3u; i++) {              /* birds going home, right to left, wings up and down */
             uint32_t t = fm1_ms / 80u + i * 97u;
             int32_t x = 260 - (int32_t)((t + i * 61u) % 320u), y = 34 + (int32_t)i * 14 + (int32_t)(sc_sin(t * 0x00800000u) * 3 / 32768);
@@ -322,6 +374,19 @@ static void scene_frame(uint32_t kind, uint32_t bpm, uint32_t running, uint32_t 
         scene_pine_at(120, 150, 76, sway);
         sc_branch(20, 140, 0x06000000u, 46, 7, 12345u, sway, SC_FG, 0);   /* the bare tree on the hill */
         sc_branch(20, 140, 0xF0000000u, 34, 6, 777u, sway, SC_FG, 0);
+    }
+    for (i = 0; i < SC_H; i += 2u) {            /* chunky: every 2 x 2 takes its top left pixel (a pixel art's grain, as
+                                                 * Tessera's screens; the text stays fine) */
+        uint16_t *r0 = cv_px + i * SC_W, *r1 = r0 + SC_W;
+        uint32_t x;
+        for (x = 0; x < SC_W; x += 2u) {        /* (of the four, the one furthest from their mean: a thin branch on the sky,
+                                                 * a star in the night stay) */
+            uint16_t q[4] = {r0[x], r0[x + 1u], r1[x], r1[x + 1u]}, c;
+            int32_t l[4], m = 0, best = -1, j, bj = 0;
+            for (j = 0; j < 4; j++) { uint32_t v = swap16(q[j]); l[j] = (int32_t)((v >> 11) * 2u + (v >> 5 & 63u) + (v & 31u)); m += l[j]; }
+            for (j = 0; j < 4; j++) { int32_t d = l[j] * 4 - m; d = d < 0 ? -d : d; if (d > best) { best = d; bj = j; } }
+            c = q[bj]; r0[x] = c; r0[x + 1u] = c; r1[x] = c; r1[x + 1u] = c;
+        }
     }
     if (title) {                                /* (at power-on: the name, low in the dark) */
         int32_t w = text_w(&FONT_L, title), x = 120 - w / 2;

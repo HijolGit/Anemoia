@@ -22,10 +22,12 @@
 #include "anm_tables.h"
 #include "anm_drums.h"                         /* the DRUM engine (SLOOP's drum sounds) */
 
-#define ANM_NV 8u                               /* the pool: voices for all tracks together */
+#define ANM_NV 10u                              /* the pool: voices for all tracks together */
 #define VP_CHUNK 16u
 
-enum { ENG_SUB, ENG_CHIP, ENG_DRUM, ENG_N };
+enum { ENG_SUB, ENG_CHIP, ENG_DRUM, ENG_FM, ENG_N };   /* (FM: Felucca's DIGITAL, four operators) */
+#define FM_NALG 8u
+#define FM_NRATIO 15u
 enum { SUBW_SINE, SUBW_TRI, SUBW_SQUARE, SUBW_SAW, SUBW_PULSE, SUBW_N };   /* SUB's oscillator */
 enum { CHIPW_1B, CHIPW_2B, CHIPW_4B, CHIPW_8B, CHIPW_N };   /* CHIP's: a triangle at 1, 2, 4 or 8 bits (1 bit: a square) */
 enum { FLT_LP, FLT_BP, FLT_HP, FLT_N };
@@ -40,6 +42,8 @@ typedef struct {                                /* a track's sound; every field 
     uint8_t a, d, s, r;                         /* the amp envelope: times (index: 1 ms .. 8 s), the sustain level */
     uint8_t fa, fd, fs, fr;                     /* the filter's envelope, the same way */
     uint8_t kit;                                /* DRUM: the kit (808, 909, ACOUSTIC, LOFI, GAMEBOY) */
+    uint8_t fmalg, fmr2, fmr3, fmr4, fmidx, fmdec, fmfb;   /* FM: the algorithm (0..7), operators 2..4's ratios
+                                                 * (FM_RATIO_Q8 indices), the index, its envelope's decay, op 4's feedback */
 } anm_patch_t;
 
 static anm_patch_t anm_patch[ANM_TRACKS] = {
@@ -56,6 +60,8 @@ typedef struct {
     int32_t ic1, ic2;                           /* the filter's state */
     uint8_t track, note, gate, stage, fstage;   /* stages: 0 attack, 1 decay / sustain (release: !gate) */
     uint8_t drum;                               /* 1: a drum hit (vp_ds[v]): it plays to its end, the keys let go or not */
+    uint32_t ph2, ph3, ph4;                     /* FM: operators 2..4's phases (1's is ph) */
+    int32_t fb1, fb2, fme;                      /* FM: op 4's feedback history, the index's envelope (Q24) */
 } anm_voice_t;
 
 static anm_voice_t vp[ANM_NV];
@@ -108,6 +114,10 @@ static void vp_note_on(uint32_t t, uint32_t note, uint32_t vel, uint32_t poly)  
     if (!vp[pick].lfsr) vp[pick].lfsr = 0xACE1u + pick * 7919u;
     vp[pick].gate = 1;
     vp[pick].drum = (uint8_t)drum;
+    if (anm_patch[t % ANM_TRACKS].engine == ENG_FM) {   /* FM: every operator from 0, the index's envelope full */
+        vp[pick].ph = vp[pick].ph2 = vp[pick].ph3 = vp[pick].ph4 = 0; vp[pick].fb1 = vp[pick].fb2 = 0;
+        vp[pick].fme = 1 << 24;
+    }
     if (drum) {                                 /* a hit: no gate to hold (as "releasing": the oldest goes first) */
         ds_on(&vp_ds[pick], anm_patch[t % ANM_TRACKS].kit, lane, vel ? vel : 1u, vp_ages * 2654435761u);
         vp[pick].gate = 0; vp[pick].amp = 1;
@@ -220,6 +230,37 @@ static int32_t vp_osc(uint32_t engine, uint32_t wave, uint32_t pw, uint32_t ph, 
     }
 }
 
+/* ---- FM (Felucca's DIGITAL, Leo Kuroshita, GPL-3.0-only): four sine operators, eight 4-operator algorithms, op 4 with
+ * feedback, one modulation index shaped by its own envelope (it falls to a quarter at MDEC); the phase modulation
+ * wraps in the 32-bit phase */
+static const uint16_t FM_RATIO_Q8[FM_NRATIO] = {128, 256, 512, 768, 1024, 1280, 1536, 1792, 2048, 2304, 2560, 2816, 3072, 3584, 4096};
+static const char *const FM_RATIO_NAME[FM_NRATIO] = {".5", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "14", "16"};
+static const char *const FM_ALG_TEXT[FM_NALG] = {"4>3>2>1", "3+4>2>1", "3>2+4>1", "2+4>3>1", "2>1 4>3", "4>1,2,3", "4>3 2 1", "1 2 3 4"};
+static inline uint32_t fm_ratio_inc(uint32_t inc, uint32_t r)   /* the carrier x a ratio (Q8), below Nyquist */
+{
+    uint32_t lim = 0x73000000u / r;
+    return (inc >> 8) > lim ? 0x73000000u : (inc >> 8) * r;
+}
+#define FM_MOD(x, idx) ((uint32_t)((x) * (idx)) * 2065u)
+/* one FM sample (+-32767) of algorithm alg; the phases move on */
+static inline int32_t fm_sample(uint32_t alg, uint32_t *ph, int32_t idx, int32_t fb, int32_t *fb1, int32_t *fb2)
+{
+    int32_t o1, o2, o3, o4 = ds_sine(ph[3] + FM_MOD((*fb1 + *fb2) >> 1, fb)), s;
+    *fb2 = *fb1; *fb1 = o4;
+    switch (alg) {
+    case 0: o3 = ds_sine(ph[2] + FM_MOD(o4, idx)); o2 = ds_sine(ph[1] + FM_MOD(o3, idx)); s = ds_sine(ph[0] + FM_MOD(o2, idx)); break;
+    case 1: o3 = ds_sine(ph[2]); o2 = ds_sine(ph[1] + FM_MOD((o3 + o4) >> 1, idx)); s = ds_sine(ph[0] + FM_MOD(o2, idx)); break;
+    case 2: o3 = ds_sine(ph[2]); o2 = ds_sine(ph[1] + FM_MOD(o3, idx)); s = ds_sine(ph[0] + FM_MOD((o2 + o4) >> 1, idx)); break;
+    case 3: o3 = ds_sine(ph[2] + FM_MOD(o4, idx)); o2 = ds_sine(ph[1]); s = ds_sine(ph[0] + FM_MOD((o2 + o3) >> 1, idx)); break;
+    case 4: o3 = ds_sine(ph[2] + FM_MOD(o4, idx)); o2 = ds_sine(ph[1]); o1 = ds_sine(ph[0] + FM_MOD(o2, idx)); s = (o1 + o3) >> 1; break;
+    case 5: o3 = ds_sine(ph[2] + FM_MOD(o4, idx)); o2 = ds_sine(ph[1] + FM_MOD(o4, idx)); o1 = ds_sine(ph[0] + FM_MOD(o4, idx));
+            s = ((o1 + o2 + o3) * 10923) >> 15; break;
+    case 6: o3 = ds_sine(ph[2] + FM_MOD(o4, idx)); o2 = ds_sine(ph[1]); o1 = ds_sine(ph[0]); s = ((o1 + o2 + o3) * 10923) >> 15; break;
+    default: o3 = ds_sine(ph[2]); o2 = ds_sine(ph[1]); o1 = ds_sine(ph[0]); s = (o1 + o2 + o3 + o4) >> 2; break;
+    }
+    return s;
+}
+
 /* ---- a voice: the oscillator (+ SUB's sub-octave and noise), the filter, the amp */
 #define SVF_LIM 3000000                         /* the filter's state bound (a resonance cannot run away) */
 static void vp_voice(anm_voice_t *x, const anm_patch_t *p, int32_t *out, uint32_t n)
@@ -241,6 +282,31 @@ static void vp_voice(anm_voice_t *x, const anm_patch_t *p, int32_t *out, uint32_
     a2 = (uint32_t)(((uint64_t)g * h) >> 16);
     a3 = (uint32_t)(((uint64_t)g * a2) >> 16);
 
+    if (eng == ENG_FM) {                        /* FM: its index's envelope once a chunk, then the operators */
+        uint32_t fph[4], i2 = fm_ratio_inc(inc, FM_RATIO_Q8[p->fmr2 % FM_NRATIO]), i3 = fm_ratio_inc(inc, FM_RATIO_Q8[p->fmr3 % FM_NRATIO]);
+        uint32_t i4 = fm_ratio_inc(inc, FM_RATIO_Q8[p->fmr4 % FM_NRATIO]), alg = p->fmalg % FM_NALG;
+        int32_t fx, fb1 = x->fb1, fb2 = x->fb2;
+        x->fme += (int32_t)(((int64_t)((1 << 22) - x->fme) * ANM_ENV_C[p->fmdec & 127u]) >> 16);
+        fx = ((int32_t)p->fmidx * (x->fme >> 9)) >> 15;
+        fx += (x->peak / 64 - 96) / 4;          /* (harder, brighter) */
+        fx = fx < 0 ? 0 : fx > 127 ? 127 : fx;
+        fph[0] = ph; fph[1] = x->ph2; fph[2] = x->ph3; fph[3] = x->ph4;
+        for (i = 0; i < n; i++) {
+            int32_t s = fm_sample(alg, fph, fx, p->fmfb, &fb1, &fb2) >> 1, v1, v2, v3, y;
+            fph[0] += inc; fph[1] += i2; fph[2] += i3; fph[3] += i4;
+            v3 = s - ic2;
+            v1 = (int32_t)(((int64_t)h * ic1 + (int64_t)a2 * v3) >> 16);
+            v2 = ic2 + (int32_t)(((int64_t)a2 * ic1 + (int64_t)a3 * v3) >> 16);
+            ic1 = 2 * v1 - ic1;
+            ic2 = 2 * v2 - ic2;
+            y = mode == FLT_LP ? v2 : mode == FLT_BP ? v1 : s - (int32_t)(((int64_t)k * v1) >> 16) - v2;
+            y = (int32_t)(((int64_t)y * a) >> 14);
+            y = y > 32767 ? 32767 : y < -32767 ? -32767 : y;
+            out[i] += y;
+        }
+        ph = fph[0]; x->ph2 = fph[1]; x->ph3 = fph[2]; x->ph4 = fph[3]; x->fb1 = fb1; x->fb2 = fb2;
+        n = 0;                                  /* (done: the loop below does nothing) */
+    }
     for (i = 0; i < n; i++) {
         int32_t s, v1, v2, v3, y;
         ph += inc;
