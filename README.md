@@ -21,11 +21,10 @@ light engines on a fixed voice budget, and a pixel-art dusk to look at while it 
 
 ## What it is
 
-In the spirit of [Tessera](https://github.com/Rastapopolix/tessera), lighter: each of the four tracks plays its own
+Inspired by [Tessera](https://github.com/Rastapopolix/tessera) (Rastapopolix): each of the four tracks plays its own
 steps or a generator, all in one scale; EVOLVE changes them a little as they go and ANSWER lets one track reply to
-another. Ten voices are shared by the tracks and never more: it does not crackle (40 % of the CPU at its busiest,
-measured on an FM-1). The interface keeps SLOOP's way: four knobs on top, a picture below, a tap or a hold on a button,
-nothing to confirm, every list stopping at its ends.
+another. Ten voices are shared by the tracks. The interface keeps SLOOP's way: four knobs on top, a picture below, a
+tap or a hold on a button, nothing to confirm, every list stopping at its ends.
 
 <p align="center">
 <img src="docs/media/home.png" width="240" alt="Home: four tracks, Tessera's squares">

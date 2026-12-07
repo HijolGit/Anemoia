@@ -5,7 +5,7 @@ Every Anemoia release. The packages and their build attestations are on the
 [download page](https://hijolgit.github.io/Anemoia/). Identity: FM-1_94Y for release X.Y.
 (Dinghy's own history, the platform underneath: [docs/DINGHY-CHANGELOG.md](docs/DINGHY-CHANGELOG.md).)
 
-## Unreleased
+## 1.2 – 2026-12-07
 
 - **LFOs** (LFO 1/2): four, each on any knob that sweeps (on the selected track, or the effects): SINE, TRIANGLE, SAW,
   SQUARE, S&H, DRIFT; 8 bars to a 16th on the tempo, starting again with PLAY; DEPTH up and down round the knob's
