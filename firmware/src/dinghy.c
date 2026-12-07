@@ -52,7 +52,8 @@
  *              played on the keys of an ANSWER track (a bar without a key ends it) is answered, whatever it listens to
  *   HOME held  SETUP: KNOB 1 the PALETTE (pastel inks: DUSK, EMBER, SAKURA, LILAC, MINT, SEA, LEMON; PAPER, light),
  *              2 the TEXT (PIXEL: a 5 x 7 face; SMOOTH), 3 the SCENE; SELECT: LIGHTS, KNOB 1 the KEYS (PLAYED, SCALE:
- *              its notes glow, TRACK: and the track's notes light up, OFF), 2 the BUTTONS (ON, DIM, OFF) (HOME: back)
+ *              its notes glow, TRACK: and the track's notes light up, OFF, DARK: all glow, the notes played bright), 2
+ *              the BUTTONS (ON, DIM, OFF, GLOW: all glow, the page's bright) (HOME: back)
  *   (always)   the music as it is is kept by itself (stopped, silent, 2 s after a change) and comes back at power-on
  *   SAVE       the 8 PROJECTS, as SLOOP's: a white key 1..8 tapped loads that project (in time, the music goes on),
  *              held a second saves into it (the sound drops out ~50 ms: a flash sector erased); SAVE again: back
@@ -336,10 +337,12 @@ static uint32_t dirty, t_change;                /* the settings changed, and whe
 #define NTHEME 8u                               /* the palettes (THEMES, below) */
 static struct { uint8_t ver, oct, ch, tempo, root, scale, sync, scene, pal, font, keyl, btnl; } set = {SET_VER, 0, 0, 120, 9, 1, 0, 0, 0, 0, 0, 0};
 /* LIGHTS (SETUP 2/2): the keys lit as they are PLAYED; and the SCALE glowing; and the TRACK's notes lit as it plays them;
- * or OFF. The buttons' lights ON, DIM, or OFF */
-enum { KL_PLAYED, KL_SCALE, KL_TRACK, KL_OFF, KL_N };
-static const char *const KL_NAME[KL_N] = {"PLAYED", "SCALE", "TRACK", "OFF"};
-static const char *const BL_NAME[3] = {"ON", "DIM", "OFF"};
+ * or OFF; or DARK, to play in the dark: every key glows, those played and the track's notes lit bright. The buttons'
+ * lights ON, DIM, OFF, or GLOW: all glowing, the page's bright */
+enum { KL_PLAYED, KL_SCALE, KL_TRACK, KL_OFF, KL_DARK, KL_N };
+static const char *const KL_NAME[KL_N] = {"PLAYED", "SCALE", "TRACK", "OFF", "DARK"};
+#define NBL 4u
+static const char *const BL_NAME[NBL] = {"ON", "DIM", "OFF", "GLOW"};
 
 static void set_check(void)
 {
@@ -351,7 +354,7 @@ static void set_check(void)
     set.sync &= 1u;
     if (set.scene >= SCENE_N) set.scene = 0;
     if (set.pal >= NTHEME) set.pal = 0;
-    set.font &= 1u; set.keyl %= KL_N; set.btnl %= 3u;
+    set.font &= 1u; set.keyl %= KL_N; set.btnl %= NBL;
 }
 
 /* ---- the screen, as SLOOP lays it out: the four knobs on top (a dial, a label, a value: 62 px), the picture under
@@ -379,7 +382,7 @@ static const theme_t THEMES[] = {
                {204, 96, 72}, {120, 96, 176}, {196, 90, 130}, {184, 136, 40}}},
 };
 _Static_assert(sizeof THEMES / sizeof THEMES[0] == NTHEME, "NTHEME: the palettes");
-static uint16_t th_c[7], TRACK_COL[4], KNOB_COL[4], th_band[4], th_sun[4], th_keyg;
+static uint16_t th_c[7], TRACK_COL[4], KNOB_COL[4], th_band[4], th_sun[4], th_keyg, th_keyd;
 #define C_BG th_c[0]
 #define C_TXT th_c[1]
 #define C_OFF th_c[2]
@@ -400,8 +403,8 @@ static uint32_t key_in_scale(uint32_t note)     /* a note of the scale (from its
 }
 static void led_btn(uint32_t id, int on)        /* a button's light, as LIGHTS sets: ON, DIM (the dim layer), OFF */
 {
-    fm1_led_key(id, on && set.btnl == 0u);
-    fm1_led_key_glow(id, on && set.btnl == 1u);
+    fm1_led_key(id, on && (set.btnl == 0u || set.btnl == 3u));
+    fm1_led_key_glow(id, set.btnl == 3u ? !on : on && set.btnl == 1u);
 }
 static void theme_set(uint32_t i)
 {
@@ -411,7 +414,8 @@ static void theme_set(uint32_t i)
     for (k = 0; k < 4u; k++) TRACK_COL[k] = RGB(T->c[7 + k][0], T->c[7 + k][1], T->c[7 + k][2]);
     for (k = 0; k < 4u; k++) KNOB_COL[k] = TRACK_COL[(k + 1u) & 3u];
     for (k = 0; k < 4u; k++) th_band[k] = mix565(T->c[0], T->c[6], 14u + 18u * k);   /* the glow at the foot: ground to accent */
-    th_keyg = mix565(T->c[0], T->c[6], 110u);   /* (LIGHTS: a key glowing, as drawn) */
+    th_keyg = mix565(T->c[0], T->c[6], 110u);   /* (LIGHTS: a key glowing, as drawn; a black one) */
+    th_keyd = mix565(T->c[0], T->c[6], 60u);
     for (k = 0; k < 4u; k++) {                  /* the home's sun, faint: gold on top to coral at the horizon */
         uint8_t m[3]; uint32_t j;
         for (j = 0; j < 3u; j++) m[j] = (uint8_t)((T->c[10][j] * (3u - k) + T->c[7][j] * k) / 3u);
@@ -881,7 +885,7 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
         break;
     case PG_SETUP2:                             /* SETUP 2/2: the lights */
         k[0].label = "KEYS"; put(k[0].value, KL_NAME[set.keyl % KL_N]);
-        k[1].label = "BUTTONS"; put(k[1].value, BL_NAME[set.btnl % 3u]);
+        k[1].label = "BUTTONS"; put(k[1].value, BL_NAME[set.btnl % NBL]);
         break;
     case PG_ARP: {                              /* ARP 1/3: the arpeggiator */
         const anm_track_t *tk = &anm.trk[sel];
@@ -1008,7 +1012,7 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
         break;
     case PG_SETUP2:
         if (i == 0u) set.keyl = (uint8_t)step_in(set.keyl, e, KL_N);
-        if (i == 1u) set.btnl = (uint8_t)step_in(set.btnl, e, 3);
+        if (i == 1u) set.btnl = (uint8_t)step_in(set.btnl, e, NBL);
         dirty = 1; t_change = fm1_ms;
         break;
     case PG_ARP: {
@@ -1972,7 +1976,8 @@ static void vis_setup(void)                     /* SETUP: the palettes, a swatch
 static void vis_lights(void)                    /* SETUP 2/2: the lights, the keyboard drawn as they will be lit */
 {
     static const char *const KL_DESC[KL_N] = {"LIT AS YOU PLAY THEM", "THE SCALE'S NOTES GLOW",
-                                              "AND THE TRACK'S NOTES LIGHT UP", "THE KEYS STAY DARK"};
+                                              "AND THE TRACK'S NOTES LIGHT UP", "THE KEYS STAY DARK",
+                                              "ALL GLOW, THE NOTES PLAYED BRIGHT"};
     static const uint8_t BLACK[12] = {0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0};
     uint32_t k;
     vis_title("LIGHTS", "2/2", C_ACC);
@@ -1980,8 +1985,9 @@ static void vis_lights(void)                    /* SETUP 2/2: the lights, the ke
     text_c(120, 42, KL_DESC[set.keyl % KL_N], C_OFF);
     for (k = 0; k < 15u; k++) {                 /* two octaves of white keys, from C */
         uint32_t semi = (uint32_t)"\0\2\4\5\7\11\13"[k % 7u] + 12u * (k / 7u), in = key_in_scale(60u + semi);
-        uint16_t c = set.keyl == KL_OFF ? C_GRID : (set.keyl != KL_PLAYED && in) ? th_keyg : C_GRID;
-        if (set.keyl == KL_TRACK && (k == 2u || k == 9u)) c = TRACK_COL[sel];   /* (as if the track played them) */
+        uint16_t c = set.keyl == KL_DARK ? th_keyg : (set.keyl == KL_SCALE || set.keyl == KL_TRACK) && in ? th_keyg : C_GRID;
+        if ((set.keyl == KL_TRACK || set.keyl == KL_DARK) && (k == 2u || k == 9u)) c = C_HOT;   /* (as if the track
+                                                 * played them: bright) */
         cv_rect(14 + (int32_t)k * 14, 62, 12, 40, c);
     }
     for (k = 0; k < 24u; k++) {                 /* the black keys over them */
@@ -1989,10 +1995,12 @@ static void vis_lights(void)                    /* SETUP 2/2: the lights, the ke
         if (!BLACK[k % 12u]) continue;
         for (j = 0; j < k % 12u; j++) wi += !BLACK[j];
         x = 14u + wi * 14u - 4u;
-        cv_rect((int32_t)x, 62, 8, 24, set.keyl != KL_PLAYED && set.keyl != KL_OFF && key_in_scale(60u + k) ? th_keyg : C_BG);
+        cv_rect((int32_t)x - 1, 62, 10, 25, C_BG);
+        cv_rect((int32_t)x, 62, 8, 24, set.keyl == KL_DARK || ((set.keyl == KL_SCALE || set.keyl == KL_TRACK) && key_in_scale(60u + k)) ? th_keyd : C_BG);
     }
-    tx(12, 116, "BUTTONS", C_TXT); tx(228 - tw(BL_NAME[set.btnl % 3u]), 116, BL_NAME[set.btnl % 3u], C_ACC);
-    text_c(120, 132, set.btnl == 0u ? "THE PAGE'S BUTTON LIT" : set.btnl == 1u ? "LIT DIMLY" : "THE BUTTONS STAY DARK", C_OFF);
+    tx(12, 116, "BUTTONS", C_TXT); tx(228 - tw(BL_NAME[set.btnl % NBL]), 116, BL_NAME[set.btnl % NBL], C_ACC);
+    text_c(120, 132, set.btnl == 0u ? "THE PAGE'S BUTTON LIT" : set.btnl == 1u ? "LIT DIMLY" : set.btnl == 2u ? "THE BUTTONS STAY DARK"
+                     : "ALL GLOW, THE PAGE'S BRIGHT", C_OFF);
     text_c(120, 152, "SELECT: SETUP  HOME: BACK", C_OFF);
 }
 static void vis_rec(void)                       /* REC: the steps, each a bar as high as its note; the cursor (STEP) or
@@ -2675,8 +2683,9 @@ static void app_step(void)
                                                  * selected track's notes lit as they sound */
             uint32_t nt = base + k, j;
             on = keys >> k & 1u;
-            if (set.keyl != KL_PLAYED) glow = key_in_scale(nt);
-            if (set.keyl == KL_TRACK && !anm.trk[sel].drum)
+            if (set.keyl == KL_SCALE || set.keyl == KL_TRACK) glow = key_in_scale(nt);
+            if (set.keyl == KL_DARK) glow = 1;  /* (in the dark: every key there, faintly) */
+            if ((set.keyl == KL_TRACK || set.keyl == KL_DARK) && !anm.trk[sel].drum)
                 for (j = 0; j < anm_pl[sel].nheld; j++) on |= anm_pl[sel].held[j] == nt;
         }
         fm1_led_key(KEY_LED(k), on);
@@ -2758,6 +2767,7 @@ static void app_step(void)
         for (k = 0; k < ANM_TRACKS; k++) st = (st ^ anm_pl[k].pos) * 16777619u;
     }
     st = (st ^ arec << 30) * 16777619u;
+    if (page == PG_SETUP2) st = (st ^ set.keyl ^ (uint32_t)set.btnl << 4 ^ (uint32_t)anm.scale << 8 ^ (uint32_t)anm.root << 12) * 16777619u;
     st = (st ^ fx_down ^ (fx_used || fm1_ms - fx_t >= 250u) << 1 ^ pk_cur << 2 ^ pk_want << 10 ^ (pk_prog >> 3) << 18) * 16777619u;
     if (page == PG_FX || page == PG_FX2 || page == PG_FXR) { st = sig_bytes(st, &vp_send[0][0], sizeof vp_send); st = sig_bytes(st, (const uint8_t *)&fxp, sizeof fxp); }
     if (page == PG_SEQ || page == PG_SEQ2 || page == PG_SCALE || page == PG_SCALE2) {
