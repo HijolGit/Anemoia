@@ -131,6 +131,22 @@ int main(int argc, char **argv)
             for (now_tick = 0; now_tick < 96u; now_tick++) anm_tick(now_tick);
             anm_stop();
         }
+        {                                       /* RANDOM 0: the same bar twice; RANDOM all the way: not */
+            uint8_t bar[2][16];
+            uint32_t r, b, i, same;
+            for (r = 0; r < 2; r++) {
+                anm.trk[2].ax = 64; anm.trk[2].ay = 64; anm.trk[2].adens = 70; anm.trk[2].arand = r ? 127 : 0;
+                for (now_tick = 0; now_tick < 2u * 96u; now_tick++) {
+                    anm_tick(now_tick);
+                    if (now_tick % 6u == 0u) bar[now_tick / 96u][now_tick / 6u % 16u] = anm_pl[2].gen_on[now_tick / 6u % 16u];
+                }
+                anm_stop();
+                for (i = 0, same = 1; i < 16; i++) same &= bar[0][i] == bar[1][i];
+                b = same;
+                CHECK(r ? !b : b, "ATLAS RANDOM %u: the two bars %s", r ? 127u : 0u, b ? "the same" : "differ");
+            }
+            anm.trk[2].arand = 0;
+        }
         for (t = 0; t < 4; t++) for (n = 0; n < 128; n++) CHECK(!held[t][n], "ATLAS: track %u note %u still held", t, n);
         CHECK(anm_drum_lane(53) == 0 && anm_drum_lane(54) == 0 && anm_drum_lane(79) == 15 && anm_drum_lane(60) == 4 && anm_drum_lane(36) == 0 && anm_drum_lane(38) == 2,
               "the drum keys: F3 %u, F#3 %u, G5 %u, C4 %u, GM 36 %u, 38 %u", anm_drum_lane(53), anm_drum_lane(54), anm_drum_lane(79), anm_drum_lane(60), anm_drum_lane(36), anm_drum_lane(38));

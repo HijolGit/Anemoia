@@ -92,6 +92,8 @@ typedef struct {
     uint16_t reg;                               /* the register (WALK draws its chords from it too) */
     uint8_t prog, bars, hit;                    /* CHORD: ANM_PROG_..., 0..3 = 1/2, 1, 2, 4 bars a chord, ANM_HIT_... */
     uint8_t ax, ay, adens;                      /* ATLAS: the point on the map (0..127 each), the density */
+    uint8_t arand;                              /* ATLAS: RANDOM, 0..127: how far each step's intensity is pushed about,
+                                                 * anew each time round (0: the map as it is) */
     uint8_t drum;                               /* 1: the track's sound is the DRUM engine (kept so by the firmware) */
 } anm_track_t;
 
@@ -261,6 +263,7 @@ static void anm_release(uint32_t t)
     }
 }
 
+static uint32_t anm_dice(uint32_t t);
 /* ATLAS, one step: each part that hits there, the toms where the kick or the snare only just miss */
 static void anm_atlas_step(uint32_t t, uint32_t n)
 {
@@ -274,6 +277,10 @@ static void anm_atlas_step(uint32_t t, uint32_t n)
     anm_release(t);
     for (p = 0; p < ANM_AT_NPART; p++) {
         uint32_t lv = anm_atlas_level(k->ax, k->ay, p, pos);
+        if (k->arand) {                         /* RANDOM: up to +-128 on the intensity, a new throw each step */
+            int32_t r = (int32_t)lv + ((int32_t)(anm_dice(t) >> 7) - 128) * k->arand / 127;
+            lv = r < 0 ? 0u : r > 255 ? 255u : (uint32_t)r;
+        }
         if (lv > thr && lv) {
             vel[anm_pl[t].nheld] = (uint8_t)(60u + lv * 67u / 255u);   /* (the accent: how strong the map is there) */
             anm_pl[t].held[anm_pl[t].nheld++] = (uint8_t)anm_note(t, ANM_AT_LANE[p]);
@@ -418,7 +425,7 @@ static void anm_init(void)
         k->mode = ANM_MODE_STEP; k->len = 16; k->div = 6; k->mute = 0;
         k->change = 20; k->range = 50; k->density = 90; k->reg = (uint16_t)(0xB5A3u >> t);
         k->prog = ANM_PROG_POP; k->bars = 1; k->hit = ANM_HIT_HOLD;
-        k->ax = 64; k->ay = 64; k->adens = 70; k->drum = 0;
+        k->ax = 64; k->ay = 64; k->adens = 70; k->arand = 0; k->drum = 0;
         for (i = 0; i < ANM_STEPS; i++) k->step[i].on = 0;
         anm_pl[t].pos = 0; anm_pl[t].gate_left = 0;
     }

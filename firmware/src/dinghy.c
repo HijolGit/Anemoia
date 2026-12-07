@@ -133,7 +133,7 @@ static volatile uint32_t audio_us;              /* the last block's render time,
 
 /* ---- the PROJECTS: 8, one 4 KB flash sector each (blob_*). A load is handed to the audio interrupt (proj_req): it
  * takes the new song between two blocks, so the sequencer never reads half of one and half of another */
-#define PROJ_VER 4u                             /* (2: 64 steps a track; 3: CHORD; 4: DRUM, ATLAS) */
+#define PROJ_VER 5u                             /* (2: 64 steps a track; 3: CHORD; 4: DRUM, ATLAS; 5: RANDOM) */
 #define NPROJ 8u
 typedef struct {
     uint8_t ver, tempo, fx[4];
@@ -329,6 +329,9 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
     case PG_SEQ2:                               /* SEQ 2/2: the track's division; the white keys edit its steps */
         k[0].label = "DIV"; put(k[0].value, DIV_NAME[div_index(anm.trk[sel].div)]);
         if (anm.trk[sel].mode != ANM_MODE_TURING) { k[1].label = "STEPS"; put_u(k[1].value, anm_len(sel)); }
+        if (anm.trk[sel].mode == ANM_MODE_ATLAS) {   /* ATLAS 2/2: RANDOM, the map bent a little each time round */
+            k[3].label = "RANDOM"; put(put_u(k[3].value, anm.trk[sel].arand * 100u / 127u), "%"); k[3].bar = anm.trk[sel].arand;
+        }
         if (seq_pages() > 1u) {
             if (seq_page >= seq_pages()) seq_page = 0;
             k[2].label = "PAGE"; put_u(put(put_u(k[2].value, seq_page + 1u), "/"), seq_pages());
@@ -467,6 +470,7 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
             tk->len = (uint8_t)nl;
             if (rec_cur >= nl) rec_cur = 0;
         }
+        if (i == 3u && tk->mode == ANM_MODE_ATLAS) tk->arand = (uint8_t)clamp127(tk->arand + 2 * e);
         if (i == 2u && seq_pages() > 1u) seq_page = (uint32_t)step_in((int32_t)seq_page, e, (int32_t)seq_pages());
         break;
     }
@@ -877,16 +881,21 @@ static void vis_seq(void)                       /* SEQ: TURING's register and wh
         vis_title(s, "2/2", TRACK_COL[sel]);
         for (i = 0; i < len; i++) {
             int32_t x = 10 + (int32_t)i * ROW_CW(len);
-            uint16_t c = k->step[i].on ? (clk_run && i == pos ? C_HOT : TRACK_COL[sel]) : (clk_run && i == pos ? C_OFF : C_GRID);
+            uint32_t on = k->mode == ANM_MODE_ATLAS ? anm_pl[sel].gen_on[i] : k->step[i].on;   /* (ATLAS: what it played) */
+            uint16_t c = on ? (clk_run && i == pos ? C_HOT : TRACK_COL[sel]) : (clk_run && i == pos ? C_OFF : C_GRID);
             cv_rect(x, 40 + (i % 4u ? 4 : 0), ROW_W(len), i % 4u ? 30 : 38, c);
         }
         if (seq_pages() > 1u) {                 /* the 16 the white keys are: underlined */
             uint32_t pg = seq_page < seq_pages() ? seq_page : 0u;
             cv_rect(10 + (int32_t)(pg * 16u) * ROW_CW(len), 80, 16 * ROW_CW(len) - 1, 3, C_ACC);
         }
-        text_c(120, 96, "WHITE KEYS = STEPS", C_ACC);
+        if (k->mode != ANM_MODE_ATLAS) text_c(120, 96, "WHITE KEYS = STEPS", C_ACC);
         if (k->mode == ANM_MODE_TURING) text_c(120, 116, "(PLAYED IN STEP MODE)", C_OFF);
         if (k->mode == ANM_MODE_CHORD) text_c(120, 116, "(CHORDS: THE RHYTHM OF HIT STEP)", C_OFF);
+        if (k->mode == ANM_MODE_ATLAS) {
+            text_c(120, 116, "ATLAS: KNOB 4 RANDOM", C_TXT);
+            text_c(120, 132, "BENDS THE MAP EACH STEP", C_OFF);
+        }
         vis_tracks();
         return;
     }
