@@ -5,6 +5,13 @@ Every Anemoia release. The packages and their build attestations are on the
 [download page](https://hijolgit.github.io/Anemoia/). Identity: FM-1_94Y for release X.Y.
 (Dinghy's own history, the platform underneath: [docs/DINGHY-CHANGELOG.md](docs/DINGHY-CHANGELOG.md).)
 
+## Unreleased
+
+- **REVERB**, its own page (FX 2/3): four kinds, **ROOM**, **HALL** (a long pre-delay and a swirl), **PLATE**,
+  **SPRING** (the chirp), on one plate-style tank (Dattorro); DECAY, TONE (dark to bright), MOD (the tail's
+  movement). The four share one memory, the size of the largest: switching costs nothing in RAM
+- FX 3/3: DRIVE, the chorus's RATE, the delay's TIME and FEEDBACK. Projects keep all of it (older ones open with HALL)
+
 ## 1.0 – 2026-12-07
 
 The first release: tried on an FM-1 (with m-bootloader, installed with M-Flasher), 40 % of the CPU at its busiest.

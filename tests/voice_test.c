@@ -122,8 +122,33 @@ int main(int argc, char **argv)
         vp_all_off();
         render(4000, &peak, &rms);              /* ~23 s: the longest feedback takes its time */
         render(100, &peak, &rms);
-        CHECK(rms < 8, "the effects ring on after 23 s: rms %.1f (voices %u, ds %d dly %d rvf %d %d %d %d)", rms, vp_active, ds_lp, dly_lp, rv_f[0], rv_f[1], rv_f[2], rv_f[3]);
+        CHECK(rms < 8, "the effects ring on after 23 s: rms %.1f (voices %u, ds %d dly %d rv %d %d)", rms, vp_active, ds_lp, dly_lp, rv_fl, rv_fr);
         for (tt = 0; tt < 4; tt++) for (f = 0; f < FX_N; f++) vp_send[tt][f] = 0;
+    }
+    {                                           /* the reverb, each type: a burst in, its tail measured; at the most
+                                                   (DECAY, TONE, MOD all the way) bounded, and silent again after */
+        uint32_t ty, f2, b, tt;
+        for (tt = 0; tt < 4; tt++) for (f2 = 0; f2 < FX_N; f2++) vp_send[tt][f2] = 0;
+        for (ty = 0; ty < RV_NTYPE; ty++) for (f2 = 0; f2 < 2; f2++) {
+            int32_t pk2, first = 0;
+            double r2, start = 0;
+            uint32_t t60 = 0;
+            fxp.rtype = (uint8_t)ty; fxp.size = f2 ? 127 : 70; fxp.rtone = f2 ? 127 : 70; fxp.rmod = f2 ? 127 : 50;
+            vp_send[0][FX_REVERB] = 127;
+            *p = anm_patch[0]; p->engine = ENG_SUB; p->swave = SUBW_SAW; p->s = 127; p->r = 0; p->cutoff = 127; p->reso = 0;
+            vp_all_off(); for (v = 0; v < ANM_NV; v++) vp[v].amp = 0;
+            render(2000, &peak, &rms);
+            vp_note_on(0, 57, 127, 0); render(10, &peak, &rms); vp_note_off(0, 57);
+            for (b = 0; b < 4000u; b++) {
+                render(4, &pk2, &r2);
+                if (!first) { first = 1; start = r2; }
+                if (!t60 && r2 < start / 1000.0) t60 = b * 4u;
+                CHECK(pk2 <= 32767, "reverb %s: peak %d", RV_NAME[ty], pk2);
+            }
+            if (getenv("REVERB")) printf("  %-7s %s: start rms %6.0f, -60 dB after %5u ms\n", RV_NAME[ty], f2 ? "max " : "mid ", start, t60 * 256u * 1000u / 44100u);
+            CHECK(r2 < 8, "reverb %s: still ringing after 23 s (rms %.1f)", RV_NAME[ty], r2);
+        }
+        vp_send[0][FX_REVERB] = 0; fxp.rtype = 1; fxp.size = 80; fxp.rtone = 70; fxp.rmod = 50;
     }
     {                                           /* the bank: every preset sounds, low and high, without clipping */
         uint32_t i, n;

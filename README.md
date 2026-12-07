@@ -56,7 +56,7 @@ nothing to confirm, every list stopping at its ends.
   bits), **FM** (Felucca's four operators, eight algorithms), each through a resonant filter and two envelopes;
   **DRUM**: five kits of 16 sounds on the white keys, SLOOP's layout: 808, 909, LOFI, GAMEBOY (synthesised) and
   ACOUSTIC (sampled)
-- **27 sound presets** (SUB and FM), **4 send effects** (DIST, CHORUS, REVERB, DELAY on the tempo)
+- **27 sound presets** (SUB and FM), **4 send effects** (DIST, CHORUS, DELAY on the tempo, and a REVERB of four kinds: ROOM, HALL, PLATE, SPRING)
 - **8 projects**, and an **autosave**: you find the music where you left it at power-on
 - **Looks**: 8 palettes (7 pastel inks on the dark, one on warm paper), a 5 x 7 pixel face, two scenes whose wind
   follows the tempo
@@ -80,7 +80,7 @@ wrong, and to the official firmware. Installing any firmware is at your own risk
 | SEQ | 1: the track's MODE and its generator's knobs; 2: the division, the number of steps, the page; the white keys are the steps |
 | EDIT | 1: OSC (engine; wave, kit or algorithm); 2: MIX (SUB) or OPS (FM); 3: FILTER |
 | ENV | 1: the amp's ADSR; 2: the filter's |
-| FX | 1: the track's sends; 2: the effects |
+| FX | 1: the track's sends; 2: the REVERB (TYPE, DECAY, TONE, MOD); 3: DRIVE, the chorus's rate, the delay |
 | ARP | 1: the arpeggiator; 2: EVOLVE; 3: ANSWER (whom it LISTENs to, VARY, FADE) |
 | REC | tapped: STEP or LIVE recording (stopped, LIVE waits for the first key); held: clear the track, after a warning |
 | SAVE | 8 projects: a white key tapped loads, held one second saves |
