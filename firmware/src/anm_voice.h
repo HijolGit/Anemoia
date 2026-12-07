@@ -60,6 +60,7 @@ static uint32_t vp_ages;
 static uint8_t vp_poly[ANM_TRACKS];             /* the sequencer: 1 the track plays chords (CHORD), 0 mono; the keyboard
                                                  * always plays chords */
 static uint8_t vp_level[ANM_TRACKS] = {127, 127, 127, 127};   /* the MIXER: each track's level (127 = x 1, the most) */
+static uint8_t vp_pan[ANM_TRACKS] = {64, 64, 64, 64};   /* each track's pan: 0 left, 64 centre, 127 right */
 static volatile uint32_t vp_meter[ANM_TRACKS];  /* the loudest sample of each track since the screen last looked */
 static volatile uint32_t vp_active;             /* voices sounding after the last block (the screen shows it) */
 static uint32_t vp_frames;                      /* frames rendered since power-on (the tests time the notes by it) */
@@ -208,7 +209,9 @@ static void vp_voice(anm_voice_t *x, const anm_patch_t *p, int32_t *out, uint32_
     uint32_t i, ph = x->ph, inc = x->inc, sph = x->sub_ph, lfsr = x->lfsr, eng = p->engine;
     uint32_t wave = eng == ENG_CHIP ? p->cwave : p->swave, pw = p->pw;
     int32_t a = (x->amp * vp_level[x->track % ANM_TRACKS]) >> 7, ic1 = x->ic1, ic2 = x->ic2, idx, mode = p->fmode;
-    uint32_t peak = 0;
+    uint32_t peak = 0, pan = vp_pan[x->track % ANM_TRACKS];
+    int32_t gl = pan <= 64u ? 128 : (int32_t)(127u - pan) * 2, gr = pan >= 64u ? 128 : (int32_t)pan * 2;   /* (a balance: the
+                                                 * centre loses nothing) */
     int32_t sub_a = eng == ENG_SUB ? (8192 * p->sub * 129) >> 14 : 0, noi_l = eng == ENG_SUB ? p->noise * 100 : 0;
     uint32_t g, k, den, h, a2, a3;
 
@@ -238,8 +241,8 @@ static void vp_voice(anm_voice_t *x, const anm_patch_t *p, int32_t *out, uint32_
         y = (int32_t)(((int64_t)y * a) >> 14);  /* (the amp: x 2, the waves sit at half scale) */
         y = y > 32767 ? 32767 : y < -32767 ? -32767 : y;   /* (a screaming resonance stays one voice loud) */
         if ((uint32_t)(y < 0 ? -y : y) > peak) peak = (uint32_t)(y < 0 ? -y : y);
-        out[2u * i] += y;
-        out[2u * i + 1u] += y;
+        out[2u * i] += (y * gl) >> 7;
+        out[2u * i + 1u] += (y * gr) >> 7;
     }
     if (ic1 > SVF_LIM) ic1 = SVF_LIM; else if (ic1 < -SVF_LIM) ic1 = -SVF_LIM;   /* (once a chunk: a resonance cannot */
     if (ic2 > SVF_LIM) ic2 = SVF_LIM; else if (ic2 < -SVF_LIM) ic2 = -SVF_LIM;   /* run away, 16 frames cannot overflow) */

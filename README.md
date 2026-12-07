@@ -13,7 +13,7 @@ budget, so it never crackles.
 
 - 4 tracks of 16 steps, one scale and root for all
 - **TURING** on any track: a looping shift register that locks or drifts (CHANGE, RANGE, DENSITY)
-- steps land on their own sample; one pool of 8 voices shared by the tracks, stolen oldest first
+- steps land on their own sample, the swing's late ones too; one pool of 8 voices shared by the tracks, stolen oldest first
 - **SUB**: sine, triangle, square, saw, pulse (polyBLEP), a sub-octave, noise; **CHIP**: a triangle at 1, 2, 4 or
   8 bits; for both: a 2-pole LP / BP / HP filter and two ADSRs (amp, filter)
 - a home screen as Tessera's: each track a 4 x 4 square of steps with its volume under it; mute and solo from the keys
@@ -29,7 +29,7 @@ budget, so it never crackles.
 | SELECT | on the steps page: the tempo; in a menu (EDIT, ENV, SEQ): its panels, 1/2 and 2/2 |
 | ALGO | the track (T1..T4) |
 | PRESETS | the presets (later) |
-| HOME | home: the four tracks (KNOB 1 the selected track's volume, SELECT the tempo); again: the sunset |
+| HOME | home: the four tracks (KNOB 1 the selected track's volume, 2 the swing, 3 its pan; SELECT the tempo); again: the sunset |
 | SEL | the scale and the root (its notes and intervals shown on a keyboard) |
 | SEQ | 1: the track's mode, STEP or TURING (CHANGE, RANGE, DENSITY); 2: STEPS, KNOB 1 the division (1/4 .. 1/32, triplets), the 16 white keys are the steps |
 | EDIT | 1: OSC (KNOB 1 engine SUB / CHIP, KNOB 2 wave); 2: FILTER (type, cutoff, resonance, envelope) |

@@ -9,7 +9,8 @@
  *   PRESETS    the presets (later)       Every list (scale, root, engine, wave, type, track) stops at its ends.
  *   SEL        the SCALE page: KNOB 1 the scale, 2 the root (all tracks share them)
  *   HOME       the home screen, as Tessera's: each track a square of 4 x 4 steps, its volume a bar under it
- *              (KNOB 1: the selected track's volume; SELECT: the tempo); HOME again: the sunset (anm_scene.h), its
+ *              (KNOB 1 the selected track's volume, 2 the SWING of all, 3 the track's PAN; SELECT: the tempo);
+ *              HOME again: the sunset (anm_scene.h), its
  *              trees in a wind that follows the tempo (HOME again, or any page: back)
  *   SEQ        tap 1: the track's SEQ page: KNOB 1 MODE (STEP or TURING); TURING: KNOB 2 CHANGE (0 locked .. a coin),
  *              3 RANGE (1..21 scale degrees), 4 DENSITY; tap 2: STEPS, KNOB 1 DIV (1/4 .. 1/32, triplets too), the
@@ -41,6 +42,8 @@ static void vp_note_on_mono(uint32_t t, uint32_t note, uint32_t vel);
 static void vp_note_off(uint32_t t, uint32_t note);
 #define ANM_NOTE_ON(t, note, vel) vp_note_on_mono((t), (note), (vel))
 #define ANM_NOTE_OFF(t, note) vp_note_off((t), (note))
+static void note_later(uint32_t t, uint32_t note, uint32_t vel, uint32_t q8);
+#define ANM_NOTE_ON_LATER(t, note, vel, q8) note_later((t), (note), (vel), (q8))
 #include "anm_core.h"
 #include "anm_voice.h"
 #include "anm_scene.h"                         /* the sunset (HOME twice) */
@@ -75,6 +78,27 @@ static volatile uint32_t sel;                   /* the selected track, 0..3 */
 #define BACKUP_STOP() (vp_post(0, 0, 127, 127), clock_stop())
 #include "kit_backup.h"                         /* the backup page: settings, blobs, slots to a file and back */
 
+/* the swing's late notes, on their own frame: q8 / 256 ticks after now (a tick: a 24th of the clock's quarter) */
+static struct { uint32_t due; uint8_t t, note, vel; } pend[16];
+static uint32_t pend_n;
+static void note_later(uint32_t t, uint32_t note, uint32_t vel, uint32_t q8)
+{
+    uint32_t per_tick = (clk_q ? clk_q : 22050u) / 24u;
+    if (pend_n >= 16u) { vp_note_on_mono(t, note, vel); return; }
+    pend[pend_n].due = vp_frames + q8 * per_tick / 256u;
+    pend[pend_n].t = (uint8_t)t; pend[pend_n].note = (uint8_t)note; pend[pend_n].vel = (uint8_t)vel;
+    pend_n++;
+}
+static void pend_fire(uint32_t now)             /* the late notes due by now */
+{
+    uint32_t i = 0;
+    while (i < pend_n)
+        if ((int32_t)(pend[i].due - now) <= 0) {
+            vp_note_on_mono(pend[i].t, pend[i].note, pend[i].vel);
+            pend[i] = pend[--pend_n];
+        } else i++;
+}
+
 static uint32_t was_running;
 static volatile uint32_t audio_us;              /* the last block's render time, microseconds (the screen shows it) */
 
@@ -91,18 +115,27 @@ static void app_audio(int32_t *out, uint32_t n)
     uint32_t t0 = AUDIO_T0();
     int32_t vol;
     uint32_t i;
-    uint32_t at = 0, q;
+    uint32_t at = 0, q = 0, base;
     vp_drain();                                 /* the keys and MIDI since the last block */
     tickq_n = 0;
     clock_audio(n);                             /* the transport: the ticks of this block, with their frames */
-    if (was_running && !clk_run) anm_stop();    /* stopped: the held notes end */
+    if (was_running && !clk_run) { anm_stop(); pend_n = 0; }   /* stopped: the held notes end, the late ones too */
     was_running = clk_run;
-    for (q = 0; q < tickq_n; q++) {             /* render up to each tick, then let it play its steps */
-        uint32_t ofs = tickq_ofs[q] < n ? tickq_ofs[q] : n;
-        if (ofs > at) { vp_render(out + 2u * at, ofs - at); at = ofs; }
-        anm_tick(tickq_t[q]);
+    base = vp_frames;
+    while (at < n || q < tickq_n) {             /* render up to the next tick or late note, then let it play */
+        uint32_t next = n, i;
+        if (q < tickq_n) next = tickq_ofs[q] < n ? tickq_ofs[q] : n;
+        for (i = 0; i < pend_n; i++) {
+            int32_t d = (int32_t)(pend[i].due - base);
+            if (d < (int32_t)at) d = (int32_t)at;
+            if ((uint32_t)d < next) next = (uint32_t)d;
+        }
+        if (next > at) { vp_render(out + 2u * at, next - at); at = next; }
+        pend_fire(base + at);
+        while (q < tickq_n && (tickq_ofs[q] < n ? tickq_ofs[q] : n) <= at) anm_tick(tickq_t[q++]);
+        pend_fire(base + at);                   /* (a swing of 0 frames: at once) */
+        if (at >= n && q >= tickq_n) break;
     }
-    if (at < n) vp_render(out + 2u * at, n - at);
     vol = midi_vol_q15();
     if (vol < 32767)
         for (i = 0; i < 2u * n; i++) out[i] = (out[i] * vol) >> 15;
@@ -191,6 +224,10 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
     switch (page) {
     case PG_STEPS:
         k[0].label = "VOLUME"; put_u(k[0].value, (uint32_t)vp_level[sel] * 100u / 127u); k[0].bar = vp_level[sel];
+        k[1].label = "SWING"; put(put_u(k[1].value, 50u + anm.swing * 25u / 127u), "%"); k[1].bar = anm.swing;   /* (all tracks) */
+        k[2].label = "PAN"; k[2].bar = vp_pan[sel];
+        if (vp_pan[sel] == 64u) put(k[2].value, "C");
+        else { char *w = put(k[2].value, vp_pan[sel] < 64u ? "L" : "R"); put_u(w, vp_pan[sel] < 64u ? 64u - vp_pan[sel] : vp_pan[sel] - 64u); }
         break;
     case PG_SCALE:                              /* SEL: the scale all the tracks share */
         k[0].label = "SCALE"; put(k[0].value, ANM_SCALE_NAME[anm.scale % ANM_NSCALE]);
@@ -242,6 +279,8 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
     switch (page) {
     case PG_STEPS:
         if (i == 0u) vp_level[sel] = (uint8_t)clamp127(vp_level[sel] + 2 * e);   /* the selected track's volume */
+        if (i == 1u) anm.swing = (uint8_t)clamp127(anm.swing + 2 * e);           /* the swing, all tracks */
+        if (i == 2u) vp_pan[sel] = (uint8_t)clamp127(vp_pan[sel] + 2 * e);         /* the selected track's pan */
         break;
     case PG_SCALE:
         if (i == 0u) { set.scale = (uint8_t)step_in(set.scale, e, ANM_NSCALE); anm.scale = set.scale; }

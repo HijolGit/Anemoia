@@ -7,6 +7,8 @@
  * Before including it, define:
  *   ANM_NOTE_ON(track, note, vel)   a note starts (MIDI note 0..127, velocity 1..127)
  *   ANM_NOTE_OFF(track, note)       that note ends
+ *   ANM_NOTE_ON_LATER(t, note, vel, q8)  (optional) the same, q8 / 256 ticks later: the swing (the firmware plays it
+ *                                   on its sample; without it the note starts on the tick)
  * Then:
  *   anm_init()          defaults (a demo pattern on each track)
  *   anm_tick(tick)      24 times a quarter while the transport runs (tick 0 = the downbeat): in the firmware the
@@ -20,6 +22,9 @@
  * finds its place again from any tick: a start is always in time, and nothing drifts. */
 #pragma once
 #include <stdint.h>
+#ifndef ANM_NOTE_ON_LATER
+#define ANM_NOTE_ON_LATER(t, note, vel, q8) ((void)(q8), ANM_NOTE_ON((t), (note), (vel)))
+#endif
 
 #define ANM_TRACKS 4u
 #define ANM_STEPS 16u
@@ -50,6 +55,7 @@ typedef struct {
 } anm_track_t;
 
 typedef struct {
+    uint8_t swing;                              /* 0..127: every second step late by up to half a step (50 % .. 75 %) */
     uint8_t solo;                               /* bit t: track t soloed (any set: only those play) */
     uint8_t root;                               /* 0..11: C .. B */
     uint8_t scale;                              /* ANM_SCALE_... */
@@ -156,8 +162,14 @@ static void anm_tick(uint32_t tick)
                 continue;
             anm_release(t);                     /* (a mono track: the step before ends here at the latest) */
             anm_pl[t].held = (uint8_t)anm_note(t, deg);
-            anm_pl[t].gate_left = gate;
-            ANM_NOTE_ON(t, anm_pl[t].held, vel);
+            if (pos & 1u && anm.swing) {        /* the swing: the second step of each pair, late by a part of a step */
+                uint32_t q8 = (uint32_t)anm.swing * div * 128u / 127u;   /* (ticks, Q8: at most half a step) */
+                anm_pl[t].gate_left = gate + ((q8 + 255u) >> 8);   /* (it ends as late as it starts) */
+                ANM_NOTE_ON_LATER(t, anm_pl[t].held, vel, q8);
+            } else {
+                anm_pl[t].gate_left = gate;
+                ANM_NOTE_ON(t, anm_pl[t].held, vel);
+            }
         }
     }
 }
@@ -190,7 +202,7 @@ static void anm_init(void)
         anm_pl[t].pos = 0; anm_pl[t].gate_left = 0;
     }
     anm.root = 9; anm.scale = ANM_SCALE_MINOR;  /* A minor */
-    anm.solo = 0;
+    anm.solo = 0; anm.swing = 0;
     anm.trk[0].oct = -2;                        /* bass */
     anm.trk[1].oct = 0;                         /* lead */
     anm.trk[2].oct = 1;                         /* ticks, high and short */
