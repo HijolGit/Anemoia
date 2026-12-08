@@ -63,7 +63,13 @@ typedef struct {
     uint32_t ph2, ph3, ph4;                     /* FM: operators 2..4's phases (1's is ph) */
     int32_t fb1, fb2, fme;                      /* FM: op 4's feedback history, the index's envelope (Q24) */
     uint32_t tinc, off_f;                       /* GLIDE: the pitch it slides to (inc: where it is); let go when (frames) */
+    uint32_t phb;                               /* WIDTH: the second oscillator's phase */
+    int32_t spr;                                /* WIDTH: this note to the left (-1) or the right (+1) */
+    int32_t dp, dpt, dc, dct;                   /* DRIFT: the pitch's wander and where it heads (x 256, Q16 of the pitch),
+                                                 * the cutoff's (x 256, filter steps) */
+    uint32_t dn;                                /* DRIFT: chunks till it heads somewhere else */
 } anm_voice_t;
+static uint32_t vp_spr_flip;                    /* (WIDTH: each new note on the other side) */
 
 static anm_voice_t vp[ANM_NV];
 static dsv_t vp_ds[ANM_NV];                     /* the drum hits' state, voice by voice */
@@ -145,6 +151,8 @@ static void vp_note_on(uint32_t t, uint32_t note, uint32_t vel, uint32_t poly)  
     vp[pick].stage = vp[pick].fstage = 0;       /* both envelopes attack again (from where they are: no click) */
     vp[pick].age = ++vp_ages;
     if (!vp[pick].lfsr) vp[pick].lfsr = 0xACE1u + pick * 7919u;
+    vp_spr_flip ^= 1u; vp[pick].spr = vp_spr_flip ? 1 : -1;   /* WIDTH: left, right, left.. */
+    if (!vp[pick].gate && !vp[pick].amp) vp[pick].phb = vp[pick].lfsr * 2654435761u;   /* (its own phase: no flanging start) */
     vp[pick].gate = 1;
     vp[pick].drum = (uint8_t)drum;
     if (anm_patch[t % ANM_TRACKS].engine == ENG_FM) {   /* FM: every operator from 0, the index's envelope full */
@@ -254,7 +262,7 @@ static int32_t vp_blep(uint32_t ph, uint32_t inc)   /* polyBLEP at a saw's wrap 
 #define VP_BLEP(ph, inc) ((ph) < (inc) || (ph) > 0u - (inc) ? vp_blep((ph), (inc)) : 0)   /* (most samples: one compare) */
 
 /* one sample of a wave at phase ph, +-16384 (the screen draws the same, inc = 0: no smoothing) */
-static int32_t vp_osc(uint32_t engine, uint32_t wave, uint32_t pw, uint32_t ph, uint32_t inc)
+static inline __attribute__((always_inline)) int32_t vp_osc(uint32_t engine, uint32_t wave, uint32_t pw, uint32_t ph, uint32_t inc)
 {
     int32_t s;
     if (engine == ENG_CHIP) {                   /* a triangle, quantized to 1, 2, 4 or 8 bits */
@@ -289,7 +297,7 @@ static inline uint32_t fm_ratio_inc(uint32_t inc, uint32_t r)   /* the carrier x
 }
 #define FM_MOD(x, idx) ((uint32_t)((x) * (idx)) * 2065u)
 /* one FM sample (+-32767) of algorithm alg; the phases move on */
-static inline int32_t fm_sample(uint32_t alg, uint32_t *ph, int32_t idx, int32_t fb, int32_t *fb1, int32_t *fb2)
+static inline __attribute__((always_inline)) int32_t fm_sample(uint32_t alg, uint32_t *ph, int32_t idx, int32_t fb, int32_t *fb1, int32_t *fb2)
 {
     int32_t o1, o2, o3, o4 = ds_sine(ph[3] + FM_MOD((*fb1 + *fb2) >> 1, fb)), s;
     *fb2 = *fb1; *fb1 = o4;
@@ -309,17 +317,52 @@ static inline int32_t fm_sample(uint32_t alg, uint32_t *ph, int32_t idx, int32_t
 
 /* ---- a voice: the oscillator (+ SUB's sub-octave and noise), the filter, the amp */
 #define SVF_LIM 3000000                         /* the filter's state bound (a resonance cannot run away) */
-static void vp_voice(anm_voice_t *x, const anm_patch_t *p, int32_t *out, uint32_t n)
+typedef struct { uint32_t h, a2, a3, k; int32_t a, sub_a, noi_l, mode; uint32_t eng, wave, pw, inc, incb; int32_t sg; } vp_wide_ctx;
+/* WIDTH's loop: vp_voice's, with a second oscillator a little higher, and the voice's share to its side (apart, so the
+ * plain loop stays as lean as it was) */
+static __attribute__((noinline)) void vp_voice_wide(const vp_wide_ctx *c, uint32_t *p_ph, uint32_t *p_phb, uint32_t *p_sph,
+                                                    uint32_t *p_lfsr, int32_t *p_ic1, int32_t *p_ic2, int32_t *out,
+                                                    int32_t *side, uint32_t n)
 {
-    uint32_t i, ph = x->ph, inc = x->inc, sph = x->sub_ph, lfsr = x->lfsr, eng = p->engine;
+    uint32_t i, ph = *p_ph, phb = *p_phb, sph = *p_sph, lfsr = *p_lfsr, h = c->h, a2 = c->a2, a3 = c->a3, k = c->k;
+    uint32_t eng = c->eng, wave = c->wave, pw = c->pw, inc = c->inc, incb = c->incb;
+    int32_t ic1 = *p_ic1, ic2 = *p_ic2, a = c->a, sub_a = c->sub_a, noi_l = c->noi_l, mode = c->mode, sg = c->sg;
+    for (i = 0; i < n; i++) {
+        int32_t s, v1, v2, v3, y;
+        ph += inc;
+        s = vp_osc(eng, wave, pw, ph, inc);
+        phb += incb; s = (s + vp_osc(eng, wave, pw, phb, incb)) * 5 >> 3;   /* (WIDTH: the two, beating) */
+        if (sub_a) { sph += inc >> 1; s += sph & 0x80000000u ? -sub_a : sub_a; }
+        if (noi_l) { lfsr = lfsr * 1664525u + 1013904223u; s += (((int32_t)lfsr >> 18) * noi_l) >> 13; }
+        /* the TPT state-variable filter (Zavalishin): v1 band, v2 low */
+        v3 = s - ic2;
+        v1 = (int32_t)(((int64_t)h * ic1 + (int64_t)a2 * v3) >> 16);
+        v2 = ic2 + (int32_t)(((int64_t)a2 * ic1 + (int64_t)a3 * v3) >> 16);
+        ic1 = 2 * v1 - ic1;
+        ic2 = 2 * v2 - ic2;
+        y = mode == FLT_LP ? v2 : mode == FLT_BP ? v1 : s - (int32_t)(((int64_t)k * v1) >> 16) - v2;
+        y = (int32_t)(((int64_t)y * a) >> 14);  /* (the amp: x 2, the waves sit at half scale) */
+        y = y > 32767 ? 32767 : y < -32767 ? -32767 : y;   /* (a screaming resonance stays one voice loud) */
+        out[i] += y;                            /* (mono, into its track's buffer: vp_render pans, sends) */
+        side[i] += (y * sg) >> 8;               /* (WIDTH: and to its side: left or right of the track's place) */
+    }
+    *p_ph = ph; *p_phb = phb; *p_sph = sph; *p_lfsr = lfsr; *p_ic1 = ic1; *p_ic2 = ic2;
+}
+static void vp_voice(anm_voice_t *x, const anm_patch_t *p, int32_t *out, int32_t *side, uint32_t n)
+{
+    uint32_t i, ph = x->ph, inc = x->inc, sph = x->sub_ph, lfsr = x->lfsr, eng = p->engine, phb = x->phb, incb = 0;
+    const anm_track_t *tk = &anm.trk[x->track % ANM_TRACKS];
+    int32_t sg = side ? x->spr * (int32_t)tk->width * 200 / 127 : 0;   /* WIDTH: its share to one side (Q8) */
     uint32_t wave = eng == ENG_CHIP ? p->cwave : p->swave, pw = p->pw;
     int32_t a = (x->amp * vp_level[x->track % ANM_TRACKS]) >> 7, ic1 = x->ic1, ic2 = x->ic2, idx, mode = p->fmode;
 
     int32_t sub_a = eng == ENG_SUB ? (8192 * p->sub * 129) >> 14 : 0, noi_l = eng == ENG_SUB ? p->noise * 100 : 0;
     uint32_t g, k, den, h, a2, a3;
 
+    if (x->dp) inc += (uint32_t)((int32_t)(inc >> 16) * (x->dp >> 8));   /* DRIFT: the pitch off a little */
+    if (tk->width && eng != ENG_FM) incb = inc + (inc >> 16) * (uint32_t)tk->width * 6u;   /* WIDTH: up to ~20 cents above */
     /* the cutoff now: the knob, the filter envelope, half the keyboard (2.1 index steps a semitone: 1 a semitone) */
-    idx = p->cutoff * 2 + (int32_t)(((int64_t)x->fenv * p->envamt) >> 14) + ((int32_t)x->note - 60);
+    idx = p->cutoff * 2 + (int32_t)(((int64_t)x->fenv * p->envamt) >> 14) + ((int32_t)x->note - 60) + (x->dc >> 8);
     idx = idx < 0 ? 0 : idx > 255 ? 255 : idx;
     g = ANM_SVF_G[idx];
     k = 131072u - (uint32_t)p->reso * 1010u;    /* 2 (no resonance) .. ~0.04 (on the edge of ringing), Q16 */
@@ -337,6 +380,22 @@ static void vp_voice(anm_voice_t *x, const anm_patch_t *p, int32_t *out, uint32_
         fx += (x->peak / 64 - 96) / 4;          /* (harder, brighter) */
         fx = fx < 0 ? 0 : fx > 127 ? 127 : fx;
         fph[0] = ph; fph[1] = x->ph2; fph[2] = x->ph3; fph[3] = x->ph4;
+        if (sg) {                               /* (WIDTH: its side too; apart, so the plain loop stays lean) */
+            for (i = 0; i < n; i++) {
+                int32_t s = fm_sample(alg, fph, fx, p->fmfb, &fb1, &fb2) >> 1, v1, v2, v3, y;
+                fph[0] += inc; fph[1] += i2; fph[2] += i3; fph[3] += i4;
+                v3 = s - ic2;
+                v1 = (int32_t)(((int64_t)h * ic1 + (int64_t)a2 * v3) >> 16);
+                v2 = ic2 + (int32_t)(((int64_t)a2 * ic1 + (int64_t)a3 * v3) >> 16);
+                ic1 = 2 * v1 - ic1;
+                ic2 = 2 * v2 - ic2;
+                y = mode == FLT_LP ? v2 : mode == FLT_BP ? v1 : s - (int32_t)(((int64_t)k * v1) >> 16) - v2;
+                y = (int32_t)(((int64_t)y * a) >> 14);
+                y = y > 32767 ? 32767 : y < -32767 ? -32767 : y;
+                out[i] += y;
+                side[i] += (y * sg) >> 8;
+            }
+        } else
         for (i = 0; i < n; i++) {
             int32_t s = fm_sample(alg, fph, fx, p->fmfb, &fb1, &fb2) >> 1, v1, v2, v3, y;
             fph[0] += inc; fph[1] += i2; fph[2] += i3; fph[3] += i4;
@@ -352,6 +411,12 @@ static void vp_voice(anm_voice_t *x, const anm_patch_t *p, int32_t *out, uint32_
         }
         ph = fph[0]; x->ph2 = fph[1]; x->ph3 = fph[2]; x->ph4 = fph[3]; x->fb1 = fb1; x->fb2 = fb2;
         n = 0;                                  /* (done: the loop below does nothing) */
+    }
+    /* WIDTH on: its own loop (the second oscillator, the side), apart: the plain one below costs what it did */
+    if (incb && sg) {
+        vp_wide_ctx c = {h, a2, a3, k, a, sub_a, noi_l, mode, eng, wave, pw, inc, incb, sg};
+        vp_voice_wide(&c, &ph, &phb, &sph, &lfsr, &ic1, &ic2, out, side, n);
+        n = 0;
     }
     for (i = 0; i < n; i++) {
         int32_t s, v1, v2, v3, y;
@@ -372,18 +437,19 @@ static void vp_voice(anm_voice_t *x, const anm_patch_t *p, int32_t *out, uint32_
     }
     if (ic1 > SVF_LIM) ic1 = SVF_LIM; else if (ic1 < -SVF_LIM) ic1 = -SVF_LIM;   /* (once a chunk: a resonance cannot */
     if (ic2 > SVF_LIM) ic2 = SVF_LIM; else if (ic2 < -SVF_LIM) ic2 = -SVF_LIM;   /* run away, 16 frames cannot overflow) */
-    x->ph = ph; x->sub_ph = sph; x->lfsr = lfsr; x->ic1 = ic1; x->ic2 = ic2;
+    x->ph = ph; x->sub_ph = sph; x->lfsr = lfsr; x->ic1 = ic1; x->ic2 = ic2; x->phb = phb;
 }
 
 /* the voices into their tracks' buffers (mono), then each track panned into the output and sent to the effects'
  * buses (anm_fx.h): the pan and the sends cost per track, not per voice */
 static int32_t vp_tb[ANM_TRACKS][256];          /* (a block is 256 frames at most) */
+static int32_t vp_sb[ANM_TRACKS][256];          /* WIDTH: each track's side: to the left, and from the right */
 static uint32_t vp_tb_dirty = 0xFu;             /* bit t: vp_tb[t] may hold a sound (else zeros) */
 static void fx_render(int32_t *out, uint32_t n);
 static void fx_sends(int32_t tb[][256], uint32_t used, uint32_t n);
 static void vp_render(int32_t *out, uint32_t n)
 {
-    uint32_t v, i, t, active = 0, used = 0;
+    uint32_t v, i, t, active = 0, used = 0, sided = 0;
     if (n > 256u) n = 256u;
     for (v = 0; v < ANM_NV; v++) {
         anm_voice_t *x = &vp[v];
@@ -393,6 +459,7 @@ static void vp_render(int32_t *out, uint32_t n)
         active++;
         t = x->track % ANM_TRACKS;
         if (!(used >> t & 1u)) { used |= 1u << t; for (i = 0; i < n; i++) vp_tb[t][i] = 0; }
+        if (anm.trk[t].width && !(sided >> t & 1u)) { sided |= 1u << t; for (i = 0; i < n; i++) vp_sb[t][i] = 0; }
         if (x->drum) {                          /* a drum hit: to its end */
             if (!ds_render(&vp_ds[v], vp_tb[t], n, vp_level[t])) { x->amp = 0; x->gate = 0; }
             continue;
@@ -411,14 +478,30 @@ static void vp_render(int32_t *out, uint32_t n)
                     else x->inc += (uint32_t)st;
                 }
             }
-            vp_voice(x, p, vp_tb[t] + i, m);
+            if (anm.trk[t].drift) {             /* DRIFT: now and then somewhere else to head for, slowly there */
+                uint32_t d = anm.trk[t].drift;
+                if (!x->dn--) {
+                    x->lfsr = x->lfsr * 1664525u + 1013904223u;
+                    x->dpt = ((int32_t)(x->lfsr >> 16) - 32768) * (int32_t)d / 127 * 300 / 128;   /* (+-300 x 256: 8 cents) */
+                    x->dct = ((int32_t)(x->lfsr & 0xFFFFu) - 32768) * (int32_t)d / 127 / 16;   /* (+-8 filter steps x 256) */
+                    x->dn = 200u + (x->lfsr >> 24) * 2u;   /* (every 0.07 .. 0.25 s) */
+                }
+                x->dp += (x->dpt - x->dp) >> 8; x->dc += (x->dct - x->dc) >> 8;
+            } else x->dp = x->dc = 0;
+            vp_voice(x, p, vp_tb[t] + i, sided >> t & 1u ? vp_sb[t] + i : 0, m);
         }
     }
     for (t = 0; t < ANM_TRACKS; t++) {          /* each track that sounds: panned (a balance: the centre loses nothing) */
         uint32_t pan = vp_pan[t], peak = 0;
         int32_t gl = pan <= 64u ? 128 : (int32_t)(127u - pan) * 2, gr = pan >= 64u ? 128 : (int32_t)pan * 2;
-        const int32_t *tb = vp_tb[t];
+        const int32_t *tb = vp_tb[t], *sb = vp_sb[t];
+        uint32_t sd = sided >> t & 1u;
         if (!(used >> t & 1u)) continue;
+        if (sd) for (i = 0; i < n; i++) {       /* (WIDTH: the side, to the left and from the right) */
+            int32_t z = sb[i];
+            out[2u * i] += (z * gl) >> 7;
+            out[2u * i + 1u] -= (z * gr) >> 7;
+        }
         for (i = 0; i < n; i++) {
             int32_t y = tb[i];
             out[2u * i] += (y * gl) >> 7;

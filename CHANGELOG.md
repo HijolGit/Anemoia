@@ -5,6 +5,23 @@ Every Anemoia release. The packages and their build attestations are on the
 [download page](https://hijolgit.github.io/Anemoia/). Identity: FM-1_94Y for release X.Y.
 (Dinghy's own history, the platform underneath: [docs/DINGHY-CHANGELOG.md](docs/DINGHY-CHANGELOG.md).)
 
+## Unreleased
+
+For the ambient box: less flat, wider, warmer.
+
+- **WIDTH** and **DRIFT** (EDIT 4/4), per track: a second oscillator a little out of tune, and the notes spread left
+  and right; each voice wandering slowly in pitch and brightness, as old analogue ones
+- **DELAY** (FX 3/4): TONE (the repeats darker, or as bright as they come) and **WIDE** (the right side's repeats
+  later: stereo); its repeats waver a little with TAPE
+- **COLOR** (FX 4/4): DRIVE, the chorus's rate, **TAPE** (on the whole mix: a soft saturation, wow and flutter) and
+  **AGE** (the highs dulled, a hiss)
+- Long divisions: **1/2, 1 BAR, 2 BARS** (SEQ 2/2); a long step's note held most of it, the generators' too (no swing
+  there)
+- Seven **AMBIENT** presets at the end of the bank: DUSK PAD, SNOW PAD, TAPE STRINGS, HAZE, DEEP DRONE, CHIP DREAM,
+  GLASS SWELL (each sets its track's WIDTH and DRIFT)
+- AUTOMATION and the LFOs reach the new knobs (the delay's TONE and WIDE, TAPE, AGE, a track's WIDTH and DRIFT)
+- Projects version 12; those of 1.2 open as they were, sounding as they did (no TAPE, no AGE, the delay in the middle)
+
 ## 1.2 – 2026-12-07
 
 - **LFOs** (LFO 1/2): four, each on any knob that sweeps (on the selected track, or the effects): SINE, TRIANGLE, SAW,

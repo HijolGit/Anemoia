@@ -13,9 +13,13 @@ enum { FX_DIST, FX_CHORUS, FX_REVERB, FX_DELAY, FX_N };
 static const char *const FX_NAME[FX_N] = {"DIST", "CHORUS", "REVERB", "DELAY"};
 static uint8_t vp_send[ANM_TRACKS][FX_N] = {    /* each track's sends, 0..127 */
     {0, 0, 0, 0}, {0, 30, 40, 36}, {0, 0, 24, 0}, {0, 20, 50, 0}};
-static struct { uint8_t drive, size, dtime, dfb, rtype, rtone, rmod, crate; } fxp = {70, 80, 2, 54, 1, 70, 50, 40};
+static struct { uint8_t drive, size, dtime, dfb, rtype, rtone, rmod, crate, dtone, dwide, tape, age; } fxp =
+    {70, 80, 2, 54, 1, 70, 50, 40, 56, 64, 36, 24};
 /* the effects' own: DIST's drive; the reverb's decay (size), the delay's time (FX_DTIME) and feedback; the reverb's
- * type (RV_ROOM ..), its tone (0 dark .. 127 bright), its modulation; the chorus's rate */
+ * type (RV_ROOM ..), its tone (0 dark .. 127 bright), its modulation; the chorus's rate; the delay's TONE (its repeats
+ * 0 dark .. 127 as bright as they come) and WIDE (0 in the middle .. the right side's repeats later than the left's);
+ * on the whole mix, TAPE (a cassette's: its saturation, its wow and flutter, the delay's repeats wavering too) and AGE
+ * (its wear: the highs dulled, a hiss) */
 enum { RV_ROOM, RV_HALL, RV_PLATE, RV_SPRING, RV_NTYPE };
 static const char *const RV_NAME[RV_NTYPE] = {"ROOM", "HALL", "PLATE", "SPRING"};
 static const uint8_t FX_DT_16THS[] = {1, 2, 3, 4, 6, 8};   /* the delay's times in 16ths: 1/16 1/8 1/8D 1/4 1/4D 1/2 */
@@ -58,10 +62,53 @@ static inline int32_t fx_mul15(int32_t v, int32_t g)   /* v g / 2^15, towards ze
 
 static inline int16_t sat16(int32_t v) { return (int16_t)(v > 32767 ? 32767 : v < -32767 ? -32767 : v); }
 
+/* ---- TAPE and AGE, on the whole mix (after the PUNCH-IN, before the limiter): a cassette's colour. TAPE: a soft
+ * saturation, and the whole read from a short line whose length wavers: the wow (0.6 Hz, slow and deep) and the flutter
+ * (7 Hz, quick and slight). AGE: a low-pass dulling the highs, and a hiss under it all. Both at 0: nothing done */
+#define TP_LEN 1024u
+static int16_t tp_line[2][TP_LEN] __attribute__((section(".pool")));
+static uint32_t tp_w, tp_wph, tp_fph, tp_rnd = 0x1234567u;
+static int32_t tp_lp[2];
+static void fx_tape(int32_t *out, uint32_t n)
+{
+    uint32_t i, c, tape = fxp.tape, age = fxp.age;
+    int32_t d0, d1, dst, drv = 256 + (int32_t)tape * 3, lpn = 128 - (int32_t)age * 7 / 8, hiss = (int32_t)age * age / 40;
+    if (!tape && !age) return;
+    {                                           /* the line's length (Q8 frames): 300 frames, the wow and flutter round it */
+        int32_t wa = (int32_t)tape * 3 * 256 / 32, fa = (int32_t)tape * 256 / 90;   /* (up to ~12 and ~1.4 frames) */
+        d0 = (300 << 8) + ((vp_sine(tp_wph) * wa) >> 15) + ((vp_sine(tp_fph) * fa) >> 15);
+        tp_wph += 58434u * n; tp_fph += 681730u * n;   /* (0.6 Hz, 7 Hz) */
+        d1 = (300 << 8) + ((vp_sine(tp_wph) * wa) >> 15) + ((vp_sine(tp_fph) * fa) >> 15);
+        dst = (d1 - d0) / (int32_t)(n ? n : 1u);
+    }
+    for (i = 0; i < n; i++) {
+        int32_t d = d0 + dst * (int32_t)i;
+        uint32_t bi = (uint32_t)d >> 8, fr = (uint32_t)d & 255u, r0 = (tp_w - bi) & (TP_LEN - 1u), r1 = (r0 - 1u) & (TP_LEN - 1u);
+        for (c = 0; c < 2u; c++) {
+            int32_t x = out[2u * i + c];
+            if (tape) {                         /* the saturation: soft, a little more with TAPE */
+                x = (x * drv) >> 9;             /* (half first: headroom) */
+                x = x > 32767 ? 32767 : x < -32767 ? -32767 : x;
+                x = x - (((x * x) >> 15) * x) / 131072;
+                x <<= 1;
+            }
+            tp_line[c][tp_w] = sat16(x);
+            if (tape) x = tp_line[c][r0] + (((tp_line[c][r1] - tp_line[c][r0]) * (int32_t)fr) >> 8);
+            if (age) {                          /* the wear: dulled, and a hiss */
+                tp_lp[c] = lpn >= 128 ? x : fx_toward(tp_lp[c], x, lpn, 7);
+                tp_rnd = tp_rnd * 1664525u + 1013904223u;
+                x = tp_lp[c] + (((int32_t)(tp_rnd >> 16) - 32768) * hiss >> 15);
+            }
+            out[2u * i + c] = x;
+        }
+        tp_w = (tp_w + 1u) & (TP_LEN - 1u);
+    }
+}
+
 /* ---- the lines (in the pool) */
 #define DLY_LEN 48000u                          /* > 1 s: a 1/2 note at 60 BPM */
 static int16_t dly_line[DLY_LEN] __attribute__((section(".pool")));
-static uint32_t dly_w;
+static uint32_t dly_w, dly_wph;
 static int32_t dly_lp;
 #define CHO_LEN 2048u
 static int16_t cho_line[CHO_LEN] __attribute__((section(".pool")));
@@ -244,6 +291,14 @@ static void fx_render(int32_t *out, uint32_t n)
     int32_t cd[2], cstep[2];                    /* CHORUS: its two delays at the block's start, and their step a frame
                                                  * (the LFO is 0.6 Hz: once a block is plenty, the rest a straight line) */
     uint32_t cinc = 9739u + (uint32_t)fxp.crate * 1534u;   /* CHORUS's rate: 0.1 .. 3 Hz a frame */
+    int32_t dtn = 6 + fxp.dtone, dwob, dwob_st;  /* DELAY: its TONE (the low-pass's step, /128: 128 none) */
+    uint32_t dwr = dlen * fxp.dwide / 254u;     /* WIDE: the right side this much further back (at most half the time) */
+    {                                           /* TAPE: the delay's read wavering (Q8 frames), a straight line a block */
+        int32_t amp = fxp.tape * 12;            /* (up to +- ~6 frames: a slow wow on the repeats) */
+        dwob = (vp_sine(dly_wph) * amp) >> 15; dly_wph += 48700u * n;   /* (0.5 Hz) */
+        dwob_st = (((vp_sine(dly_wph) * amp) >> 15) - dwob) / (int32_t)(n ? n : 1u);
+        dwob += amp;                            /* (never ahead of the time itself) */
+    }
     if (rv_built != fxp.rtype % RV_NTYPE) rv_build(fxp.rtype % RV_NTYPE);   /* (another type: its lines, silent) */
     rv_knobs();
     for (k = 0; k < 2u; k++) {
@@ -291,15 +346,22 @@ static void fx_render(int32_t *out, uint32_t n)
             rv_l0 = rv_l1; rv_r0 = rv_r1; rv_l1 = ol; rv_r1 = orr;
             l += rv_l1; r += rv_r1;
         }
-        /* DELAY: synced; the repeats through a low-pass, so each one darker */
+        /* DELAY: synced; the repeats through a low-pass (TONE), so each one darker; read wavering a little with TAPE;
+         * the right side's later by WIDE (it reads the same line further back) */
         if (!fx_dly_off) {
-            int32_t in = used & 1u << FX_DELAY ? fx_bus[FX_DELAY][i] : 0;
-            uint32_t rd = dly_w >= dlen ? dly_w - dlen : dly_w + DLY_LEN - dlen;
-            int32_t y = dly_line[rd];
-            dly_lp = fx_toward(dly_lp, y, 1, 1);
+            int32_t in = used & 1u << FX_DELAY ? fx_bus[FX_DELAY][i] : 0, y, yr;
+            uint32_t back = (dlen << 8) + (uint32_t)dwob, bi = back >> 8, fr = back & 255u, rd, rd2;
+            dwob += dwob_st;
+            if (bi > DLY_LEN - 3u) bi = DLY_LEN - 3u;
+            rd = dly_w >= bi ? dly_w - bi : dly_w + DLY_LEN - bi;
+            rd2 = rd ? rd - 1u : DLY_LEN - 1u;
+            y = dly_line[rd] + (((dly_line[rd2] - dly_line[rd]) * (int32_t)fr) >> 8);
+            dly_lp = dtn >= 128 ? y : fx_toward(dly_lp, y, dtn, 7);
             dly_line[dly_w] = sat16(in + fx_mul15(dly_lp, dfb << 8));
+            if (dwr) { uint32_t b2 = bi + dwr; if (b2 > DLY_LEN - 2u) b2 = DLY_LEN - 2u; rd = dly_w >= b2 ? dly_w - b2 : dly_w + DLY_LEN - b2; yr = dly_line[rd]; }
+            else yr = y;
             dly_w = dly_w + 1u == DLY_LEN ? 0u : dly_w + 1u;
-            l += (y * 3) >> 2; r += (y * 3) >> 2;
+            l += (y * 3) >> 2; r += (yr * 3) >> 2;
         }
         out[2u * i] += l;
         out[2u * i + 1u] += r;

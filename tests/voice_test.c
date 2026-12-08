@@ -40,7 +40,7 @@ static void render(uint32_t blocks, int32_t *peak, double *rms)
 __attribute__((noinline)) void bench(uint32_t blocks)
 {
     uint32_t b;
-    for (b = 0; b < blocks; b++) { memset(buf, 0, sizeof buf); vp_render(buf, 256); }
+    for (b = 0; b < blocks; b++) { memset(buf, 0, sizeof buf); vp_render(buf, 256); fx_tape(buf, 256); }
 }
 
 int main(int argc, char **argv)
@@ -50,6 +50,10 @@ int main(int argc, char **argv)
     uint32_t c, r, v;
     anm_patch_t *p = &anm_patch[0];
 
+    if (getenv("WIDE")) {                       /* (WIDTH, DRIFT on every track; the delay WIDE; TAPE, AGE) */
+        for (v = 0; v < 4; v++) { anm.trk[v].width = 127; anm.trk[v].drift = 127; }
+        fxp.dwide = 127; fxp.tape = 127; fxp.age = 127;
+    } else { fxp.tape = 0; fxp.age = 0; fxp.dwide = 0; }
     if (argc > 1 && !strcmp(argv[1], "benchfm")) {   /* every voice FM, held, all four effects at work */
         for (v = 0; v < 4; v++) { anm_patch[v] = ANM_PRESETS[14].p; anm_patch[v].fmidx = 127; anm_patch[v].fmfb = 127; anm_patch[v].fmalg = 0; anm_patch[v].s = 127;
             vp_send[v][0] = vp_send[v][1] = vp_send[v][2] = vp_send[v][3] = 60; }
@@ -188,6 +192,7 @@ int main(int argc, char **argv)
     {                                           /* MONO, LEGATO, GLIDE: one voice; the key under sounds again; a slide */
         uint32_t n1;
         vp_all_off(); render(800, &peak, &rms);
+        anm_patch[0] = ANM_PRESETS[0].p;       /* (INIT: a quick attack) */
         anm.trk[0].vmode = ANM_VM_MONO; anm.trk[0].glide = 0;
         vp_note_on(0, 48, 100, 1); vp_note_on(0, 55, 100, 1); render(10, &peak, &rms);
         for (v = 0, c = 0; v < ANM_NV; v++) c += vp[v].gate && vp[v].track == 0;

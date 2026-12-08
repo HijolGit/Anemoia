@@ -60,7 +60,11 @@ tap or a hold on a button, nothing to confirm, every list stopping at its ends.
   bits), **FM** (Felucca's four operators, eight algorithms), each through a resonant filter and two envelopes;
   **DRUM**: five kits of 16 sounds on the white keys, SLOOP's layout: 808, 909, LOFI, GAMEBOY (synthesised) and
   ACOUSTIC (sampled)
-- **27 sound presets** (SUB and FM), **4 send effects** (DIST, CHORUS, DELAY on the tempo, and a REVERB of four kinds: ROOM, HALL, PLATE, SPRING)
+- **34 sound presets** (SUB, CHIP, FM; seven AMBIENT ones: slow, wide, wandering), **4 send effects** (DIST, CHORUS, a
+  stereo DELAY on the tempo, and a REVERB of four kinds: ROOM, HALL, PLATE, SPRING); **TAPE** and **AGE** on the
+  whole mix, a cassette's colour
+- Each track's notes **wide** (a second oscillator a little out of tune, the notes spread left and right) and
+  **drifting** like an old analogue synth
 - **8 projects**, and an **autosave**: you find the music where you left it at power-on
 - **Looks**: 8 palettes (7 pastel inks on the dark, one on warm paper), a 5 x 7 pixel face, two scenes whose wind
   follows the tempo
@@ -81,10 +85,10 @@ wrong, and to the official firmware. Installing any firmware is at your own risk
 | PRESETS | the sound bank for the selected track, heard at once (a DRUM track: its kit) |
 | HOME | home: the four tracks (KNOB 1 volume, 2 octave -2..+2, 3 swing, 4 pan), the battery; again: a scene. **Held: SETUP** (palette, text, scene; SELECT: LIGHTS, the keys' and the buttons', DARK and GLOW to play in the dark) |
 | SEL | 1: the scale and the root; 2: the chords' kind and voicing (CHORDS tracks) |
-| SEQ | 1: the track's MODE and its generator's knobs; 2: the division, the number of steps, the page (ATLAS: RANDOM, MARKOV: DROP); the white keys are the steps |
-| EDIT | 1: OSC (engine; wave, kit or algorithm); 2: MIX (SUB) or OPS (FM); 3: FILTER; 4: VOICE (POLY, MONO, LEGATO; GLIDE) |
+| SEQ | 1: the track's MODE and its generator's knobs; 2: the division (2 bars to 1/32), the number of steps, the page (ATLAS: RANDOM, MARKOV: DROP); the white keys are the steps |
+| EDIT | 1: OSC (engine; wave, kit or algorithm); 2: MIX (SUB) or OPS (FM); 3: FILTER; 4: VOICE (POLY, MONO, LEGATO; GLIDE, WIDTH, DRIFT) |
 | ENV | 1: the amp's ADSR; 2: the filter's |
-| FX | 1: the track's sends; 2: the REVERB (TYPE, DECAY, TONE, MOD); 3: DRIVE, the chorus's rate, the delay. **Held + a white key: PUNCH-IN** |
+| FX | 1: the track's sends; 2: the REVERB (TYPE, DECAY, TONE, MOD); 3: the DELAY (TIME, FEEDBACK, TONE, WIDE); 4: COLOR (DRIVE, the chorus's rate, TAPE, AGE). **Held + a white key: PUNCH-IN** |
 | ARP | 1: the arpeggiator; 2: EVOLVE; 3: ANSWER (whom it LISTENs to, VARY, FADE) |
 | REC | tapped: REC on (STEP or LIVE for the keys; the knobs moved on any page are recorded while it plays, a red line shows it), again: off; held: clear the track (on LFO 2/2: the lane), after a warning |
 | LFO | 1: the LFOs (white keys 1-4 one; KNOB 1 TARGET, 2 SHAPE, 3 RATE, 4 DEPTH); 2: AUTOMATION, the lanes (KNOB 1 one, 2 its MUTE; white keys 1-8 mute them) |

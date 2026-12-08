@@ -128,7 +128,10 @@ typedef struct {
     uint8_t vmode, glide;
     uint8_t mdrop;                              /* MARKOV (SEQ 2/2): how many of the walk's notes are left out, anew each
                                                  * time round (0..127) */
-    uint8_t rsv[7];                             /* (kept for what comes: the projects need not change) */
+    /* WIDTH (EDIT 4/4): a second oscillator a little out of tune, and the notes spread left and right; DRIFT: each voice
+     * wanders a little in pitch and brightness, slowly, as old analogue ones */
+    uint8_t width, drift;
+    uint8_t rsv[5];                             /* (kept for what comes: the projects need not change) */
 } anm_track_t;
 enum { ANM_VM_POLY, ANM_VM_MONO, ANM_VM_LEGATO, ANM_NVM };
 typedef struct { ANM_TRACK_V9_FIELDS } anm_track_v9_t;
@@ -608,6 +611,11 @@ static void anm_balls_throw(uint32_t t)
         if (i & 2u) p->bvy[i] = -p->bvy[i];
     }
 }
+static uint32_t anm_gen_gate(uint32_t div)     /* a generator's note: half its step; a long step (1/2 and longer): most
+                                                 * of it, the notes almost joined (the release tails over) */
+{
+    return div >= 48u ? div * 7u / 8u : div / 2u ? div / 2u : 1u;
+}
 static void anm_balls_step(uint32_t t, uint32_t n)
 {
     anm_track_t *k = &anm.trk[t];
@@ -635,7 +643,7 @@ static void anm_balls_step(uint32_t t, uint32_t n)
         anm_hear(t, n * div, deg[i], 100u);
     }
     anm_pl[t].nheld = (uint8_t)nd;
-    anm_pl[t].gate_left = div / 2u ? div / 2u : 1u;
+    anm_pl[t].gate_left = anm_gen_gate(div);
     p->gen_on[pos] = 1; p->gen_deg[pos] = deg[0];
 }
 
@@ -719,33 +727,35 @@ static void anm_tick(uint32_t tick)
                 if (anm_pl[t].mk_sig != sig) { anm_pl[t].mk_sig = sig; anm_markov_walk(t, 0); }
                 on = anm_pl[t].gen_on[pos]; deg = anm_pl[t].gen_deg[pos]; vel = 80u + (anm_pl[t].gen_deg[pos] & 3u) * 10u;
                 if (on && k->mdrop && (k->mdrop >= 127u || (anm_dice(t) & 127u) < k->mdrop)) on = 0;   /* DROP: left out this time round */
-                gate = div / 2u ? div / 2u : 1u;
+                gate = anm_gen_gate(div);
             } else if (k->mode == ANM_MODE_EUCLID) {
                 on = anm_euclid_on(k, len, pos);
                 deg = (int32_t)k->enote - 7;
                 vel = on && anm_euclid_on(k, len, pos) && (pos + len - k->erot % len) % len == 0u ? 115u : 88u;   /* (the
                                                  * first hit: an accent) */
-                gate = div / 2u ? div / 2u : 1u;
+                gate = anm_gen_gate(div);
                 anm_pl[t].gen_on[pos] = (uint8_t)on; anm_pl[t].gen_deg[pos] = (int8_t)deg;
             } else if (k->mode == ANM_MODE_TREE) {
                 on = (uint32_t)anm_cells_step(t, len, pos, &deg, &vel);
-                gate = div / 2u ? div / 2u : 1u;
+                gate = anm_gen_gate(div);
                 anm_pl[t].gen_on[pos] = (uint8_t)on; anm_pl[t].gen_deg[pos] = (int8_t)(on ? deg : 0);
             } else if (k->mode == ANM_MODE_TURING) {
                 on = (uint32_t)anm_turing(t, len, &deg, &vel);
-                gate = div / 2u ? div / 2u : 1u;
+                gate = anm_gen_gate(div);
                 anm_pl[t].gen_on[pos] = (uint8_t)on; anm_pl[t].gen_deg[pos] = (int8_t)deg;
             } else {
                 const anm_step_t *s = &k->step[pos];
                 if (anm_pl[t].skip == pos + 1u) { anm_pl[t].skip = 0; continue; }   /* (played by hand a moment ago) */
                 on = s->on; deg = s->deg; vel = s->vel ? s->vel : 100u; gate = s->gate ? s->gate : 1u;
+                if (div >= 48u && gate < div * 7u / 8u) gate = div * 7u / 8u;   /* (a long step: held most of it) */
             }
             if (!on || k->mute || (anm.solo && !(anm.solo >> t & 1u)))   /* (muted, or another soloed) */
                 continue;
             anm_release(t);                     /* (a mono track: the step before ends here at the latest) */
             anm_pl[t].held[0] = (uint8_t)anm_note(t, deg); anm_pl[t].nheld = 1;
             anm_hear(t, tick, deg, vel);
-            if (pos & 1u && anm.swing) {        /* the swing: the second step of each pair, late by a part of a step */
+            if (pos & 1u && anm.swing && div < 48u) {   /* the swing: the second step of each pair, late by a part of a
+                                                 * step (not the long ones) */
                 uint32_t q8 = (uint32_t)anm.swing * div * 128u / 127u;   /* (ticks, Q8: at most half a step) */
                 anm_pl[t].gate_left = gate + ((q8 + 255u) >> 8);   /* (it ends as late as it starts) */
                 ANM_NOTE_ON_LATER(t, anm_pl[t].held[0], vel, q8);
@@ -789,7 +799,8 @@ static void anm_init(void)
         k->prevmode = ANM_MODE_STEP;
         k->ehits = 5; k->erot = 0; k->enote = 7; k->crule = 6; k->cdens = 40; k->cspan = 2;
         k->vmode = ANM_VM_POLY; k->glide = 0; k->mdrop = 0; anm_pl[t].c_sig = 0;
-        for (i = 0; i < 7u; i++) k->rsv[i] = 0;
+        k->width = 0; k->drift = 0;
+        for (i = 0; i < 5u; i++) k->rsv[i] = 0;
         anm_pl[t].evo_dirty = 1; anm_pl[t].ans_n = 0; anm_pl[t].ans_keys = 0; anm_pl[t].cap_n = 0; anm_pl[t].mk_sig = 0;
         for (i = 0; i < ANM_STEPS; i++) k->step[i].on = 0;
         anm_pl[t].pos = 0; anm_pl[t].gate_left = 0;

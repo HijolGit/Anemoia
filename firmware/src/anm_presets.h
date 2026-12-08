@@ -41,5 +41,18 @@ static const anm_preset_t ANM_PRESETS[] = {
     {"STEEL DRUM",    {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0,   0,  88,   0,  66, 0, 64, 0, 64, 0, 4, 2, 2, 2, 45, 45, 0}},
     {"TUBE BELL",     {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0,   0, 100,   0,  90, 0, 64, 0, 64, 0, 4, 6, 1, 13, 50, 90, 0}},
     {"FM PLUCK",      {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0,   0,  78,   0,  54, 0, 64, 0, 64, 0, 4, 2, 1, 3, 70, 15, 0}},
+    /* AMBIENT: slow, wide, wandering (each sets its track's WIDTH and DRIFT too: ANM_PRESET_AMB below) */
+    /*                    eng      wave        chip      pw  sub noi  flt     cut res env   A   D    S    R    fA  fD   fS  fR */
+    {"DUSK PAD",      {ENG_SUB, SUBW_SAW,    CHIPW_4B, 64, 20,  6, FLT_LP,  60, 20, 30,104,100, 110, 108,108,110,  80,108}},
+    {"SNOW PAD",      {ENG_SUB, SUBW_TRI,    CHIPW_4B, 64,  0, 18, FLT_LP,  88, 10, 10,100,100, 120, 112,  0, 64,   0, 64}},
+    {"TAPE STRINGS",  {ENG_SUB, SUBW_PULSE,  CHIPW_4B, 40,  0,  0, FLT_LP,  70, 15, 25, 96, 96, 110, 104,100,104,  90,104}},
+    {"HAZE",          {ENG_SUB, SUBW_SAW,    CHIPW_4B, 64,  0, 40, FLT_LP,  52, 40, 40,108,110, 100, 112,112,112,  60,112}},
+    {"DEEP DRONE",    {ENG_SUB, SUBW_SQUARE, CHIPW_4B, 64,100,  0, FLT_LP,  44, 30, 20,110,110, 127, 112,110,110, 100,112}},
+    {"CHIP DREAM",    {ENG_CHIP,SUBW_SAW,    CHIPW_8B, 64,  0,  0, FLT_LP,  78, 10, 20, 98, 96, 110, 106,  0, 64,   0, 64}},
+    {"GLASS SWELL",   {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0, 100, 100, 110, 108, 0, 64, 0, 64, 0, 4, 2, 1, 5, 30, 110, 0}},
 };
+/* AMBIENT's presets: the first of them, and the WIDTH, DRIFT each gives its track */
+#define ANM_PRESET_AMB 27u
+_Static_assert(sizeof ANM_PRESETS / sizeof ANM_PRESETS[0] == ANM_PRESET_AMB + 7u, "AMBIENT: 7 presets at the end");
+static const uint8_t ANM_PRESET_AMB_WD[][2] = {{90, 50}, {70, 40}, {110, 70}, {80, 90}, {60, 30}, {90, 60}, {50, 30}};
 #define ANM_NPRESET (sizeof ANM_PRESETS / sizeof ANM_PRESETS[0])
