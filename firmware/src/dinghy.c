@@ -14,7 +14,7 @@
  *   HOME       the home screen, as Tessera's: each track a square of 4 x 4 steps, its volume a bar under it
  *              (KNOB 1 the selected track's volume, 2 its OCTAVE -2..+2, 3 the SWING of all, 4 the track's PAN; SELECT:
  *              the tempo);
- *              HOME again: a scene (anm_scene.h; SELECT: SUNSET or CAMPFIRE), its
+ *              HOME again: a scene (anm_scene.h; SELECT: SUNSET, CAMPFIRE or CAT), its
  *              trees in a wind that follows the tempo (HOME again, or any page: back)
  *   SEQ        tap 1: the track's SEQ page: KNOB 1 MODE (STEP, TURING, CHORDS, ATLAS, MARKOV: KNOB 2 LEAP, 3 DENS, 4 SPAN;
  *              ANSWER: as ARP 3/3; EUCLID: KNOB 2 HITS, 3 ROTATE, 4 the NOTE; TREE: KNOB 2 the RULE, 3 DENS, 4 SPAN);
@@ -2795,7 +2795,7 @@ static void app_step(void)
         else if (page == PG_SETUP || page == PG_SETUP2) page = e > 0 ? PG_SETUP2 : PG_SETUP;
         else if (page == PG_ARP || page == PG_EVO || page == PG_ANS)
             page = (uint32_t)(PG_ARP + step_in((int32_t)(page - PG_ARP), e, 3));   /* (ARP, EVOLVE, ANSWER: in a row) */
-        else if (page == PG_SCENE && !boot_title) {   /* the scenes: SUNSET, CAMPFIRE */
+        else if (page == PG_SCENE && !boot_title) {   /* the scenes: SUNSET, CAMPFIRE, CAT */
             set.scene = (uint8_t)step_in(set.scene, e, SCENE_N); scene_label_t = fm1_ms; dirty = 1; t_change = fm1_ms;
         }
     }

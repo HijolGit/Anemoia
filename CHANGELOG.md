@@ -20,6 +20,9 @@ For the ambient box: less flat, wider, warmer.
 - Seven **AMBIENT** presets at the end of the bank: DUSK PAD, SNOW PAD, TAPE STRINGS, HAZE, DEEP DRONE, CHIP DREAM,
   GLASS SWELL (each sets its track's WIDTH and DRIFT)
 - AUTOMATION and the LFOs reach the new knobs (the delay's TONE and WIDE, TAPE, AGE, a track's WIDTH and DRIFT)
+- A third scene, **CAT** (HOME again, SELECT): a seal-point cat seen from behind, sitting on a dark hill above a lake,
+  watching the sunset; backlit, its fur rimmed with light, its ears glowing; the sun's halo breathing, its road of light
+  shimmering on the water, ripples, the birds going home
 - Projects version 12; those of 1.2 open as they were, sounding as they did (no TAPE, no AGE, the delay in the middle)
 
 ## 1.2 – 2026-12-07

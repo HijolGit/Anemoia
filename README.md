@@ -15,6 +15,7 @@ light engines on a fixed voice budget, and a pixel-art dusk to look at while it 
 <p align="center">
 <img src="docs/media/sunset.gif" width="300" alt="SUNSET: a pine on a cliff, a banded sun, the wind on the tempo">
 <img src="docs/media/campfire.gif" width="300" alt="CAMPFIRE: a fire by a lake at night, a tent, a guitar, smoke and fireflies">
+<img src="docs/media/cat.gif" width="300" alt="CAT: a cat seen from behind on a hill, watching the sun set over a lake">
 </p>
 
 *Anemoia: nostalgia for a time you have never known.*

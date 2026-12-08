@@ -2,7 +2,11 @@
 /* Anemoia: the scenes (HOME on the home screen; SELECT picks one). SUNSET: a pixel-art dusk after a photo of a cliff in winter: a sky dithered from violet to the peach
  * of the horizon, a far ridge, a bare wood, the cliff, and on its top a lone pine; bare branches up on the left;
  * birds going home, motes in the last light. CAMPFIRE: almost night by a lake, stars and a thin moon, the far shore
- * dark, a fire on the near one, its sparks and its reflection on the water, reeds and a pine in the wind.
+ * dark, a fire on the near one, its sparks and its reflection on the water, reeds and a pine in the wind. CAT: after a
+ * photo, a seal-point cat seen from behind, sitting on a hill above a lake, looking at the same sunset: a big sun on the
+ * water, half the sky; the cat against it, backlit (its cream and its dark points still told apart, a rim of light
+ * round its fur, its ears glowing), the hill under it almost black; the sun's halo breathing, its road of light on the
+ * lake shimmering, the birds going home.
  * The wind follows the tempo, unhurried: the trees sway one cycle a bar (four beats), and while the transport runs every
  * half note sends a gust through them (the bar's first a stronger one).
  *
@@ -21,8 +25,8 @@ static int32_t scene_gust;                      /* Q15, decays */
 
 /* the background's colours by index (0..7: the sky), then the far ridges, the wood, the cliff, its rim */
 enum { SCI_FAR = 8, SCI_FAR2, SCI_MID, SCI_CLIFF, SCI_RIM, SCI_SUN, SCI_SUN2, SCI_SUN3 };
-enum { SCENE_SUNSET, SCENE_CAMPFIRE, SCENE_N };
-static const char *const SCENE_NAME[SCENE_N] = {"SUNSET", "CAMPFIRE"};
+enum { SCENE_SUNSET, SCENE_CAMPFIRE, SCENE_CAT, SCENE_N };
+static const char *const SCENE_NAME[SCENE_N] = {"SUNSET", "CAMPFIRE", "CAT"};
 /* CAMPFIRE's background colours: the sky (0..6, night down to the last glow), the far shore, the water (dark, mid,
  * a shimmer), the ground, the fire's glow on it (two), a star, the fire's light on the water */
 enum { CFI_SHORE = 7, CFI_WATER, CFI_WATER2, CFI_SHIMMER, CFI_GROUND, CFI_GLOW, CFI_GLOW2, CFI_STAR, CFI_EMBER };
@@ -249,6 +253,129 @@ static void scene_build_camp(void)
     scene_ready = SCENE_CAMPFIRE + 1u;
 }
 
+
+/* CAT, still: the sky (the sunset's colours), the sun on the horizon (half the sky high), the lake (its road of light),
+ * the hill, the cat on it */
+#define CT_HOR 128                              /* the horizon: the far shore of the lake */
+#define CT_SUNR 62                              /* the sun's radius (its centre on the horizon) */
+#define CT_CX 120                               /* the cat: its middle, its foot */
+#define CT_CY 204
+enum { CTI_SUN = 7, CTI_SUN2, CTI_SUN3, CTI_LAKE, CTI_LAKE2, CTI_HILL, CTI_CREAM, CTI_DARK, CTI_RIM };
+static const uint16_t CT_PAL[16] = {RGB(91, 74, 120), RGB(117, 92, 140), RGB(147, 112, 160), RGB(176, 136, 170),
+                                    RGB(204, 159, 176), RGB(227, 182, 182), RGB(242, 203, 187), RGB(255, 238, 204),
+                                    RGB(255, 198, 152), RGB(238, 142, 140), RGB(62, 46, 84), RGB(108, 80, 122),
+                                    RGB(18, 10, 20), RGB(98, 76, 92), RGB(40, 24, 28), RGB(255, 202, 140)};
+static inline uint32_t bg_get(int32_t x, int32_t y)
+{
+    if ((uint32_t)x >= SC_W || (uint32_t)y >= SC_H) return 0;
+    return (uint32_t)(scene_bg[(y * SC_W + x) >> 1] >> (x & 1 ? 4 : 0)) & 15u;
+}
+static int32_t ct_hill(int32_t x)               /* the hill's top: a crest under the cat, falling away both sides */
+{
+    int32_t d = x - CT_CX;
+    return 192 + d * d / 420 + (int32_t)(sc_hash((uint32_t)x / 2u + 4000u) % 3u);
+}
+/* the cat, from behind, sitting: 0 none, 1 its cream fur, 2 its dark points (the ears, the tail, a shade round the
+ * ears and low on its back). dx, dy from its foot (dy < 0: up). The edge's fur is ragged (a fixed scatter) */
+static uint32_t ct_cat(int32_t dx, int32_t dy)
+{
+    int32_t fz = (int32_t)(sc_hash((uint32_t)(dx + 100) * 131u + (uint32_t)(dy + 200) * 7u) % 9u) - 4;   /* (fur: +-4 %) */
+    int32_t in = 0, t;
+    /* the body, a pear: the haunches low and wide, the shoulders above */
+#define CT_ELL(cx, cy, rx, ry) ((dx - (cx)) * (dx - (cx)) * 10000 / ((rx) * (rx)) + (dy - (cy)) * (dy - (cy)) * 10000 / ((ry) * (ry)) < 10000 + fz * 220)
+    if (CT_ELL(0, -24, 33, 26) || CT_ELL(0, -42, 23, 17) || CT_ELL(0, -62, 9, 6)) in = 1;
+    if (CT_ELL(0, -82, 19, 16)) in = 3;         /* the head, round, wider than the neck under it */
+    /* the ears: two triangles leaning out, their tips up */
+    for (t = -1; t <= 1; t += 2) {
+        int32_t ex = dx * t, ey = dy;           /* (mirrored: the right ear as the left) */
+        int32_t ax = 4, ay = -95, bx = 19, by = -86, cx = 17, cy = -114;   /* (base inner, base outer, tip) */
+        int32_t d1 = (ex - bx) * (ay - by) - (ax - bx) * (ey - by), d2 = (ex - cx) * (by - cy) - (bx - cx) * (ey - cy);
+        int32_t d3 = (ex - ax) * (cy - ay) - (cx - ax) * (ey - ay);
+        if ((d1 <= 0 && d2 <= 0 && d3 <= 0) || (d1 >= 0 && d2 >= 0 && d3 >= 0)) return 2;
+    }
+    {                                           /* the tail: thick, curled round to the right on the ground, its tip up */
+        static const int8_t TP[7][3] = {{20, -6, 8}, {32, -4, 8}, {44, -4, 8}, {54, -7, 7}, {61, -13, 6}, {63, -21, 6}, {60, -28, 5}};
+        int32_t i, k;
+        for (i = 0; i < 6; i++)                 /* (a run of discs along the curve) */
+            for (k = 0; k < 4; k++) {
+                int32_t px = TP[i][0] + (TP[i + 1][0] - TP[i][0]) * k / 4, py = TP[i][1] + (TP[i + 1][1] - TP[i][1]) * k / 4;
+                int32_t r = TP[i][2] + 1 + fz / 3;
+                if ((dx - px) * (dx - px) + (dy - py) * (dy - py) <= r * r) return 2;
+            }
+    }
+    if (!in) return 0;
+    if (in == 3 && dy < -88 && (dx < -8 || dx > 8)) return 2;   /* (the ears' dark at the back of the head) */
+    if (in == 3 && dy < -95) return 2;
+    if (dy > -14 && dx > 14) return 2;          /* (low on its back, by the tail: the seal) */
+    return 1;
+}
+static void scene_build_cat(void)
+{
+    int32_t x, y, i;
+    for (y = 0; y < SC_H; y++)
+        for (x = 0; x < SC_W; x++) {
+            uint32_t c;
+            if (y < CT_HOR) {                   /* the sky: violet up high to peach at the horizon, brighter round the sun */
+                int32_t dx = x - CT_CX, dy = y - CT_HOR, v = y * 255 / CT_HOR, d2 = dx * dx / 3 + dy * dy, q, b;
+                if (d2 < 16000) v += (16000 - d2) * 50 / 16000;
+                v = v < 0 ? 0 : v > 255 ? 255 : v;
+                q = v * 6; b = q >> 8;
+                if (b < 6 && (q & 255) > BAYER4[(y >> 1) & 3][(x >> 1) & 3] * 16 + 8) b++;
+                c = (uint32_t)b;
+            } else {                            /* the lake: the sky in it, darker, darker still near */
+                int32_t v = (y - CT_HOR) * 255 / 70;
+                c = v + BAYER4[(y >> 1) & 3][(x >> 1) & 3] * 8 < 160 ? CTI_LAKE2 : CTI_LAKE;
+                if ((sc_hash((uint32_t)(y * 9 + x / 13)) & 15u) == 0u && (y - CT_HOR) % 3 == 1) c = 4;   /* (a line of sky) */
+            }
+            bg_pset(x, y, c);
+        }
+    for (y = -CT_SUNR; y < 0; y++)              /* the sun: half of it over the horizon, bands towards its foot */
+        for (x = -CT_SUNR; x <= CT_SUNR; x++) {
+            int32_t d2 = x * x + y * y, band = y > -22 && ((-y) % 9) < (22 + y) / 6;
+            if (d2 > CT_SUNR * CT_SUNR || band) continue;
+            bg_pset(CT_CX + x, CT_HOR + y, d2 > 56 * 56 ? CTI_SUN3 : d2 > 40 * 40 || y > -12 ? CTI_SUN2 : CTI_SUN);
+        }
+    for (x = 0; x < SC_W; x++)                  /* the far shore: a thin dark line, low hills */
+        bg_vline(x, CT_HOR - 1 - (int32_t)((sc_sin((uint32_t)x * 0x01800000u) * 2 + 32768) >> 15) - ((x < 50 || x > 190) ? (int32_t)(sc_hash((uint32_t)x / 3u) % 3u) : 0), CT_HOR + 1, CTI_LAKE);
+    for (i = 0; i < 26; i++) {                  /* the sun's road on the water: strokes under it, narrower further down */
+        int32_t y0 = CT_HOR + 3 + i * 2 + i * i / 12, w = (CT_SUNR * 2 - i * 3) * (int32_t)(40 + sc_hash((uint32_t)i + 77u) % 50u) / 100;
+        int32_t off = (int32_t)(sc_hash((uint32_t)i + 99u) % 9u) - 4;
+        if (y0 >= 196 || w < 4) break;
+        for (x = -w / 2; x <= w / 2; x++)
+            if ((sc_hash((uint32_t)(x + 300) * 17u + (uint32_t)i) & 7u) != 0u)
+                bg_pset(CT_CX + off + x, y0, i < 5 ? CTI_SUN : (x > -w / 4 && x < w / 4) ? CTI_SUN2 : CTI_SUN3);
+    }
+    for (x = 0; x < SC_W; x++) {                /* the hill, backlit: black, its crest's grass lit here and there */
+        int32_t t = ct_hill(x), g = (sc_hash((uint32_t)x + 5150u) % 5u == 0u) ? (int32_t)(sc_hash((uint32_t)x + 77u) % 6u) + 1 : 0;
+        bg_vline(x, t - g, SC_H, CTI_HILL);
+        if (g && (sc_hash((uint32_t)x + 888u) & 1u)) bg_pset(x, t - g, CTI_RIM);
+        else if ((sc_hash((uint32_t)x + 999u) % 3u) == 0u) bg_pset(x, t, CTI_RIM);
+    }
+    for (y = -118; y <= 4; y++)                 /* the cat */
+        for (x = -40; x <= 72; x++) {
+            uint32_t k = ct_cat(x, y);
+            if (!k) continue;
+            if (k == 1u && y > -30 && BAYER4[(y >> 1) & 3][(x >> 1) & 3] < (uint32_t)((y + 30) * 16 / 34)) k = 2u;   /* (its
+                                                 * foot in its own shadow) */
+            bg_pset(CT_CX + x, CT_CY + y, k == 1u ? CTI_CREAM : CTI_DARK);
+        }
+    for (y = -118; y <= 4; y++)                 /* the light behind it: a rim where the fur meets the sky, the lake or the
+                                                 * sun (above it, or beside); the ears lit through, pink */
+        for (x = -40; x <= 72; x++) {
+            uint32_t k = ct_cat(x, y), up, l, r;
+            if (!k) continue;
+            up = ct_cat(x, y - 1); l = ct_cat(x - 1, y); r = ct_cat(x + 1, y);
+            if (bg_get(CT_CX + x, CT_CY + y - 1) == CTI_HILL) continue;
+            if (!up || (!l && y < -24) || (!r && y < -24) || (!ct_cat(x, y - 2) && y < -70 && ((x + y) & 1)))
+                bg_pset(CT_CX + x, CT_CY + y, k == 2u && y < -84 && (x < -5 || x > 5) ? CTI_SUN3 : CTI_RIM);
+            else if (k == 1u && y < -24 && (!ct_cat(x, y - 4) || !ct_cat(x - 4, y) || !ct_cat(x + 4, y))
+                     && BAYER4[(y >> 1) & 3][(x >> 1) & 3] < 9u)   /* (the fur's glow, a little way in: light through it) */
+                bg_pset(CT_CX + x, CT_CY + y, CTI_SUN3);
+        }
+    for (i = 0; i < 16; i++) scene_pal_sw[i] = swap16(CT_PAL[i]);
+    scene_ready = SCENE_CAT + 1u;
+}
+
 /* the fire: tongues of 2-pixel blocks, white-yellow at the heart to dark red at the tips, leaning with the wind */
 static void cf_fire(int32_t sway, uint32_t t)
 {
@@ -289,7 +416,9 @@ static void scene_frame(uint32_t kind, uint32_t bpm, uint32_t running, uint32_t 
     uint32_t dt = fm1_ms - scene_ms, i;
     int32_t sway;
     if (kind >= SCENE_N) kind = 0;
-    if (scene_ready != kind + 1u) { if (kind == SCENE_CAMPFIRE) scene_build_camp(); else scene_build_sunset(); }
+    if (scene_ready != kind + 1u) {
+        if (kind == SCENE_CAMPFIRE) scene_build_camp(); else if (kind == SCENE_CAT) scene_build_cat(); else scene_build_sunset();
+    }
     if (dt > 200u) dt = 200u;
     scene_ms = fm1_ms;
     scene_ph += dt * (bpm ? bpm : 120u) * 17895u;   /* one sway a bar, four beats (2^32 / 240000 a ms per BPM) */
@@ -308,7 +437,44 @@ static void scene_frame(uint32_t kind, uint32_t bpm, uint32_t running, uint32_t 
         cv_px[2u * i] = scene_pal_sw[b & 15u];
         cv_px[2u * i + 1u] = scene_pal_sw[b >> 4];
     }
-    if (kind == SCENE_CAMPFIRE) {
+    if (kind == SCENE_CAT) {
+        int32_t br = 22000 + (sc_sin((uint32_t)fm1_ms * 0x00080000u) * 10000 >> 15), x, y;   /* (the halo breathes: ~8 s) */
+        for (y = CT_HOR - CT_SUNR - 22; y < CT_HOR; y++)   /* the halo: a glow round the sun, on the sky only (not over the
+                                                 * cat), dithered thinner further out */
+            for (x = CT_CX - CT_SUNR - 22; x <= CT_CX + CT_SUNR + 22; x++) {
+                int32_t dx = x - CT_CX, dy = y - CT_HOR, d2 = dx * dx + dy * dy, r0 = CT_SUNR * CT_SUNR, r1 = (CT_SUNR + 22) * (CT_SUNR + 22);
+                uint32_t b;
+                if (d2 <= r0 || d2 >= r1) continue;
+                b = bg_get(x, y);
+                if (b > 6u) continue;
+                if ((int32_t)(r1 - d2) * br / (r1 - r0) > (int32_t)BAYER4[y & 3][x & 3] * 2048 + 1024)
+                    cv_pset(x, y, (r1 - d2) * 3 > (r1 - r0) * 2 ? CT_PAL[8] : CT_PAL[6]);
+            }
+        for (i = 0; i < 30u; i++) {             /* the road of light shimmering: short strokes coming and going on it */
+            uint32_t h = sc_hash(i * 37u + fm1_ms / 140u * 7919u + i);
+            int32_t row = (int32_t)(h % 30u), yy = CT_HOR + 3 + row * 2, w = 2 + (int32_t)(h >> 8 & 7u);
+            int32_t span = CT_SUNR * 2 - row * 4, xx = CT_CX - span / 2 + (int32_t)((h >> 12) % (uint32_t)(span > 8 ? span : 8)), k;
+            if (span < 6 || yy >= 194) continue;
+            for (k = 0; k < w; k++) {
+                uint32_t b = bg_get(xx + k, yy);
+                if (b == CTI_LAKE || b == CTI_LAKE2 || b == CTI_SUN2 || b == CTI_SUN3 || b == 4u) cv_pset(xx + k, yy, row < 8 ? CT_PAL[7] : CT_PAL[8]);
+            }
+        }
+        for (i = 0; i < 8u; i++) {              /* ripples drifting across the lake, darker */
+            uint32_t h = sc_hash(i + 3300u);
+            int32_t yy = CT_HOR + 4 + (int32_t)((h >> 8) % 58u), w = 5 + (int32_t)(h >> 16 & 7u), k;
+            int32_t xx = (int32_t)((h % 240u + fm1_ms / (110u + (h >> 4) % 70u)) % 260u) - 10;
+            for (k = 0; k < w; k++) { uint32_t b = bg_get(xx + k, yy); if (b == CTI_LAKE2 || b == 4u) cv_pset(xx + k, yy, CT_PAL[10]); }
+        }
+        for (i = 0; i < 3u; i++) {              /* birds going home, right to left, wings up and down (the sunset's) */
+            uint32_t t = fm1_ms / 80u + i * 97u;
+            int32_t bx = 260 - (int32_t)((t + i * 61u) % 320u), by = 22 + (int32_t)i * 13 + (int32_t)(sc_sin(t * 0x00800000u) * 3 / 32768);
+            int32_t up = (fm1_ms / 360u + i) & 1u;
+            cv_pset(bx, by, SC_BIRD); cv_pset(bx - 1, by - up, SC_BIRD); cv_pset(bx + 1, by - up, SC_BIRD);
+            cv_pset(bx - 2, by - 1 + up, SC_BIRD); cv_pset(bx + 2, by - 1 + up, SC_BIRD);
+        }
+        (void)sway;
+    } else if (kind == SCENE_CAMPFIRE) {
         uint32_t t = fm1_ms / 130u;             /* (the flames change about 8 times a second) */
         for (i = 0; i < 5u; i++) {              /* stars that twinkle */
             uint32_t h = sc_hash(i * 13u + 5000u * 0u + 77u), ph = (fm1_ms / 400u + i * 3u) % 7u;
