@@ -136,6 +136,23 @@ python3 tools/fm1_install.py --info           # what runs on the connected FM-1<
       or Edge, or restore your backup with M-Flasher.</li>
   </ul>
 
+  <h2 id="backup">Back up your projects</h2>
+  <p>
+    Your 8 projects, the autosave and your settings live in the FM-1's flash, not in <code>anemoia.fwsc</code>. Here
+    you can save them to a file on your computer and put them back later (for example after trying another firmware).
+    Chrome or Edge on a computer, the FM-1 on and running Anemoia, connected by USB.
+  </p>
+  <div class="buttons">
+    <button class="btn" id="bk_save">BACKUP TO A FILE</button>
+    <button class="btn ghost" id="bk_load">RESTORE FROM A FILE</button>
+    <input type="file" id="bk_file" accept=".anemoia,.json" hidden>
+  </div>
+  <p class="small" id="bk_msg">The browser will ask to use your MIDI devices: allow it.</p>
+  <div class="warn">
+    A restore writes over the projects on the FM-1 with the ones in the file. The FM-1 shows RESTORE and starts again
+    when it is done: <b>do not unplug it meanwhile</b>.
+  </div>
+
   <h2>First steps</h2>
   <table>
     <tr><td>PLAY</td><td>start / stop: the demo plays at once (a bass, a lead, ATLAS on the 808, a chip line)</td></tr>
@@ -161,6 +178,121 @@ python3 tools/fm1_install.py --info           # what runs on the connected FM-1<
     if (!j) return;
     document.getElementById("ver").textContent = "Version " + j.tag_name.replace(/^v/, "") + " · " + j.published_at.slice(0, 10);
   }).catch(() => {});
+  /* BACKUP / RESTORE over USB-MIDI SysEx (Dinghy's kit_backup.h): F0 7D 'D' 'Y' cmd ... F7
+   * 0 HELLO, 1 READ addr(3) n(2), 2 ERASE addr(3), 3 WRITE addr(3) pack7, 4 DONE */
+  (() => {
+    const T0 = 0x44, T1 = 0x59, msg = document.getElementById("bk_msg");
+    let midi = null, out = null, wait = null;
+    const say = t => { msg.textContent = t; };
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const a3 = a => [a & 127, a >> 7 & 127, a >> 14 & 127];
+    const ga = (p, i) => p[i] | p[i + 1] << 7 | p[i + 2] << 14;
+    function pack7(b) {
+      const o = [];
+      for (let i = 0; i < b.length; i += 7) {
+        const k = Math.min(7, b.length - i); let hi = 0;
+        for (let j = 0; j < k; j++) hi |= (b[i + j] >> 7) << j;
+        o.push(hi); for (let j = 0; j < k; j++) o.push(b[i + j] & 127);
+      }
+      return o;
+    }
+    function unpack7(p) {
+      const o = []; let i = 0;
+      while (i < p.length) { const hi = p[i++], k = Math.min(7, p.length - i); for (let j = 0; j < k; j++) o.push(p[i + j] | (hi >> j & 1) << 7); i += k; }
+      return new Uint8Array(o);
+    }
+    function onmsg(e) {
+      const d = e.data;
+      if (d.length < 6 || d[0] !== 0xF0 || d[1] !== 0x7D || d[2] !== T0 || d[3] !== T1) return;
+      const body = Array.from(d.slice(4, d.length - 1));   /* cmd, ... */
+      if (wait && wait.cmd === body[0]) { const w = wait; wait = null; w.ok(body, e.target); }
+    }
+    function ask(o, cmd, rest, ms) {
+      return new Promise((ok, no) => {
+        const t = setTimeout(() => { if (wait && wait.cmd === cmd) wait = null; no(new Error("no answer")); }, ms || 1500);
+        wait = { cmd, ok: (b, port) => { clearTimeout(t); ok({ b, port }); } };
+        o.send([0xF0, 0x7D, T0, T1, cmd, ...rest, 0xF7]);
+      });
+    }
+    async function req(cmd, rest, ms) {
+      for (let k = 0; k < 3; k++) { try { return (await ask(out, cmd, rest, ms)).b; } catch (e) { await sleep(100); } }
+      throw new Error("the FM-1 stopped answering");
+    }
+    async function connect() {
+      if (!navigator.requestMIDIAccess) throw new Error("this browser has no Web MIDI: use Chrome or Edge on a computer");
+      if (!midi) midi = await navigator.requestMIDIAccess({ sysex: true });
+      for (const i of midi.inputs.values()) i.onmidimessage = onmsg;
+      for (const o of midi.outputs.values()) {
+        try {
+          const { b } = await ask(o, 0, [], 700);
+          const name = String.fromCharCode(...b.slice(4 + b[3] * 4).filter(c => c));   /* (after the regions) */
+          if (!/ANEMOIA/.test(name)) continue;
+          const regs = [];
+          for (let r = 0; r < b[3]; r++) regs.push({ at: ga(b, 4 + r * 4), sectors: b[7 + r * 4] });
+          out = o;
+          return { board: b[2], regs, name };
+        } catch (e) { /* not this one */ }
+      }
+      throw new Error("no FM-1 running Anemoia found: is it on, connected, and not open in another program?");
+    }
+    const b64 = u => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+    const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+    document.getElementById("bk_save").onclick = async () => {
+      try {
+        say("Looking for the FM-1…");
+        const h = await connect(), regions = [];
+        const total = h.regs.reduce((n, r) => n + r.sectors * 4096, 0); let done = 0;
+        for (const r of h.regs) {
+          const data = new Uint8Array(r.sectors * 4096);
+          for (let off = 0; off < data.length; off += 256) {
+            const b = await req(1, [...a3(r.at + off), 0, 2]);
+            if (b[4] !== 0) throw new Error("the FM-1 could not read its flash (" + b[4] + ")");
+            data.set(unpack7(b.slice(5)).subarray(0, 256), off);
+            done += 256; if (!(done % 4096)) say("Reading… " + Math.round(done * 100 / total) + " %");
+          }
+          regions.push({ at: r.at, sectors: r.sectors, data: b64(data) });
+        }
+        const file = { format: "anemoia-backup", version: 1, from: h.name, board: h.board, date: new Date().toISOString(), regions };
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: "application/json" }));
+        a.download = "backup-" + new Date().toISOString().slice(0, 10) + ".anemoia"; a.click();
+        say("Saved: " + a.download + " (" + h.name + ")");
+      } catch (e) { say("Backup failed: " + e.message); }
+    };
+    document.getElementById("bk_load").onclick = () => document.getElementById("bk_file").click();
+    document.getElementById("bk_file").onchange = async ev => {
+      const f = ev.target.files[0]; ev.target.value = "";
+      if (!f) return;
+      try {
+        const j = JSON.parse(await f.text());
+        if (j.format !== "anemoia-backup") throw new Error("this is not an Anemoia backup");
+        say("Looking for the FM-1…");
+        const h = await connect();
+        if (h.board !== j.board) throw new Error("this backup is from another instrument");
+        for (const r of j.regions)
+          if (!h.regs.some(q => q.at === r.at && q.sectors === r.sectors)) throw new Error("this backup does not fit this firmware");
+        if (!confirm("Write " + f.name + " (" + (j.date || "").slice(0, 10) + ") over the projects and settings on the FM-1?")) { say("Nothing written."); return; }
+        const total = j.regions.reduce((n, r) => n + r.sectors, 0); let done = 0;
+        for (const r of j.regions) {
+          const data = unb64(r.data);
+          for (let s = 0; s < r.sectors; s++) {
+            const at = r.at + s * 4096;
+            let b = await req(2, a3(at), 4000);
+            if (b[4] !== 0) throw new Error("erase refused (" + b[4] + ")");
+            for (let off = 0; off < 4096; off += 256) {
+              const chunk = data.subarray(s * 4096 + off, s * 4096 + off + 256);
+              if (chunk.every(x => x === 0xFF)) continue;   /* (erased already) */
+              b = await req(3, [...a3(at + off), ...pack7(chunk)]);
+              if (b[4] !== 0) throw new Error("write refused (" + b[4] + ")");
+            }
+            say("Writing… " + Math.round(++done * 100 / total) + " %");
+          }
+        }
+        await req(4, []);
+        say("Restored. The FM-1 starts again with your projects.");
+      } catch (e) { say("Restore failed: " + e.message); }
+    };
+  })();
 </script>
 </body>
 </html>
