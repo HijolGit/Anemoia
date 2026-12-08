@@ -12,7 +12,6 @@ from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / "firmware/src/anm_default.h"
 MAGIC = 0x414E4D41          # STORE_MAGIC, "ANMA" (store.h)
-BLOBS_AT = {0: 0x9E000, 1: 0xF4000}   # by board: FM-1, SMK-37 (store.h)
 
 
 def write(data, note):
@@ -33,8 +32,7 @@ def main():
     j = json.loads(Path(path).read_text())
     if j.get("format") != "anemoia-backup":
         sys.exit(f"{path}: not an Anemoia backup")
-    at = BLOBS_AT[j.get("board", 0)]
-    reg = next((r for r in j["regions"] if r["at"] == at), None)
+    reg = next((r for r in j["regions"] if r["sectors"] == 8), None)   # (the blobs: NBLOB sectors, store.h)
     if not reg:
         sys.exit(f"{path}: no projects in it")
     sec = base64.b64decode(reg["data"])[(n - 1) * 4096:n * 4096]

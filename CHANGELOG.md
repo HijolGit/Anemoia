@@ -5,6 +5,18 @@ Every Anemoia release. The packages and their build attestations are on the
 [download page](https://hijolgit.github.io/Anemoia/). Identity: FM-1_94Y for release X.Y.
 (Dinghy's own history, the platform underneath: [docs/DINGHY-CHANGELOG.md](docs/DINGHY-CHANGELOG.md).)
 
+## 2.0.1 – 2026-12-08
+
+- **A project for new FM-1s**: on an FM-1 that has never run Anemoia, slot 1 holds a project at the first start
+  (SAVE, white key 1): 70 BPM, D# minor. Only once, only in an empty slot; nothing changes for those who already use
+  Anemoia
+- **DUCKING** (FX 5/5): the tracks that are not drums turned down on each beat (or each kick of a drum track) and
+  brought back up over RELEASE (50 to 600 ms), the pump; DUCK 0 to 100 %, AUTOMATION and the LFOs reach it
+- **ANSWER HOLD** (SEQ 2/2, K4): the answer's notes held 1 to 16 steps (each ends when the next comes): long answer
+  basses
+- **BACKUP / RESTORE** of the projects, the autosave and the settings to a file, on the
+  [download page](https://hijolgit.github.io/Anemoia/#backup) (Chrome or Edge, over USB)
+
 ## 2.0 – 2026-12-08
 
 For the ambient box: less flat, wider, warmer. With a [guide](https://github.com/HijolGit/Anemoia/blob/main/docs/GUIDE.md).
