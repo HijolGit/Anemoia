@@ -24,7 +24,7 @@ light engines on a fixed voice budget, and a pixel-art dusk to look at while it 
 
 Inspired by [Tessera](https://github.com/Rastapopolix/tessera) (Rastapopolix): each of the four tracks plays its own
 steps or a generator, all in one scale; EVOLVE changes them a little as they go and ANSWER lets one track reply to
-another. Ten voices are shared by the tracks. The interface keeps SLOOP's way: four knobs on top, a picture below, a
+another. Twelve voices are shared by the tracks. The interface keeps SLOOP's way: four knobs on top, a picture below, a
 tap or a hold on a button, nothing to confirm, every list stopping at its ends.
 
 <p align="center">
@@ -86,7 +86,7 @@ wrong, and to the official firmware. Installing any firmware is at your own risk
 | PRESETS | the sound bank for the selected track, heard at once (a DRUM track: its kit) |
 | HOME | home: the four tracks (KNOB 1 volume, 2 octave -2..+2, 3 swing, 4 pan), the battery; again: a scene. **Held: SETUP** (palette, text, scene; SELECT: LIGHTS, the keys' and the buttons', DARK and GLOW to play in the dark) |
 | SEL | 1: the scale and the root; 2: the chords' kind and voicing (CHORDS tracks) |
-| SEQ | 1: the track's MODE and its generator's knobs; 2: the division (2 bars to 1/32), the number of steps, the page (ATLAS: RANDOM, MARKOV: DROP); the white keys are the steps |
+| SEQ | 1: the track's MODE and its generator's knobs; 2: the division (2 bars to 1/32), the number of steps, the page (ATLAS: RANDOM, MARKOV: DROP); the white keys are the steps; 3 (TURING, MARKOV, TREE, EUCLID): OVERLAP, HOLD |
 | EDIT | 1: OSC (engine; wave, kit or algorithm); 2: MIX (SUB) or OPS (FM); 3: FILTER; 4: VOICE (POLY, MONO, LEGATO; GLIDE, WIDTH, DRIFT) |
 | ENV | 1: the amp's ADSR; 2: the filter's |
 | FX | 1: the track's sends; 2: the REVERB (TYPE, DECAY, TONE, MOD); 3: the DELAY (TIME, FEEDBACK, TONE, WIDE); 4: COLOR (DRIVE, the chorus's rate, TAPE, AGE). **Held + a white key: PUNCH-IN** |

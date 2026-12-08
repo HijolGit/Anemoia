@@ -131,12 +131,20 @@ typedef struct {
     /* WIDTH (EDIT 4/4): a second oscillator a little out of tune, and the notes spread left and right; DRIFT: each voice
      * wanders a little in pitch and brightness, slowly, as old analogue ones */
     uint8_t width, drift;
-    uint8_t rsv[5];                             /* (kept for what comes: the projects need not change) */
+    /* OVERLAP (SEQ 3/3: TURING, MARKOV, TREE, EUCLID): how many of the notes are held long, sounding on under the next
+     * ones (0: none); HOLD: how long, in steps (2..8; 0 is taken as 4) */
+    uint8_t ovl, ohold;
+    uint8_t rsv[3];                             /* (kept for what comes: the projects need not change) */
     /* a STEP's chord: up to two more degrees on each step (ANM_SX_NONE: none), recorded from the keys held together */
     int8_t sx[ANM_STEPS][2];
 } anm_track_t;
 #define ANM_SX_NONE (-128)
-#define ANM_TRACK_V12_FIELDS ANM_TRACK_V10_FIELDS uint8_t mdrop, width, drift, rsv[5];
+#define ANM_TRACK_V12_FIELDS ANM_TRACK_V10_FIELDS uint8_t mdrop, width, drift, rsv[5];   /* (ovl, ohold came in the rsv) */
+#define ANM_OVL_MAX 3u                          /* OVERLAP: long notes a track holds at once (the oldest ends first) */
+static uint32_t anm_ovl_mode(uint32_t m)
+{
+    return m == ANM_MODE_TURING || m == ANM_MODE_MARKOV || m == ANM_MODE_TREE || m == ANM_MODE_EUCLID;
+}
 enum { ANM_VM_POLY, ANM_VM_MONO, ANM_VM_LEGATO, ANM_NVM };
 typedef struct { ANM_TRACK_V9_FIELDS } anm_track_v9_t;
 typedef struct { ANM_TRACK_V10_FIELDS } anm_track_v10_t;
@@ -187,6 +195,9 @@ typedef struct {
     /* TREE: the row now (64 cells in two words), the generations before it (the screen), how many lived, what it was
      * sown with */
     uint32_t cl[2], c_hist[ANM_CELL_HIST][2], c_gen, c_sig;
+    /* OVERLAP: the long notes sounding, ticks left each (the oldest first) */
+    uint8_t ov_note[ANM_OVL_MAX], ov_n;
+    uint16_t ov_left[ANM_OVL_MAX];
 } anm_play_t;
 
 static anm_song_t anm;
@@ -327,6 +338,23 @@ static uint32_t anm_chord_notes(uint32_t t, int32_t deg, uint8_t *out)
     return j;
 }
 
+static void anm_ov_end(uint32_t t, uint32_t i)  /* OVERLAP: long note i ends */
+{
+    anm_play_t *p = &anm_pl[t];
+    uint32_t j;
+    ANM_NOTE_OFF(t, p->ov_note[i]);
+    for (j = i; j + 1u < p->ov_n; j++) { p->ov_note[j] = p->ov_note[j + 1u]; p->ov_left[j] = p->ov_left[j + 1u]; }
+    p->ov_n--;
+}
+static void anm_ov_drop(uint32_t t, uint32_t note)   /* (a note about to sound again: its long one ends first) */
+{
+    uint32_t i;
+    for (i = 0; i < anm_pl[t].ov_n; i++) if (anm_pl[t].ov_note[i] == note) { anm_ov_end(t, i); return; }
+}
+static void anm_ov_all_end(uint32_t t)
+{
+    while (anm_pl[t].ov_n) anm_ov_end(t, 0);
+}
 static void anm_release(uint32_t t)
 {
     uint32_t i;
@@ -718,6 +746,14 @@ static void anm_tick(uint32_t tick)
         uint32_t div = k->div ? k->div : 6u, len = anm_len(t);
         if (anm_pl[t].gate_left == 1u) anm_release(t);   /* (the held note, or chord, ends) */
         else if (anm_pl[t].gate_left) anm_pl[t].gate_left--;
+        {                                       /* OVERLAP: the long notes, a tick less each; at 0 they end */
+            uint32_t i = 0;
+            while (i < anm_pl[t].ov_n) {
+                if (anm_pl[t].ov_left[i] <= 1u) anm_ov_end(t, i);
+                else { anm_pl[t].ov_left[i]--; i++; }
+            }
+            if (!anm_ovl_mode(k->mode) && anm_pl[t].ov_n) anm_ov_all_end(t);
+        }
         if (k->mode == ANM_MODE_CHORD) { anm_chord_tick(t, tick); continue; }
         if (k->mode == ANM_MODE_ATLAS) { if (tick % div == 0u) anm_atlas_step(t, tick / div); continue; }
         if (k->mode == ANM_MODE_ANSWER) { anm_answer_tick(t, tick); continue; }
@@ -759,6 +795,19 @@ static void anm_tick(uint32_t tick)
                 continue;
             anm_release(t);                     /* (a mono track: the step before ends here at the latest) */
             anm_pl[t].held[0] = (uint8_t)anm_note(t, deg); anm_pl[t].nheld = 1;
+            anm_ov_drop(t, anm_pl[t].held[0]);
+            if (k->ovl && anm_ovl_mode(k->mode) && (anm_dice(t) & 127u) < k->ovl) {   /* OVERLAP: this one held long,
+                                                 * out of the step's way (the next ones sound over it) */
+                anm_play_t *p = &anm_pl[t];
+                uint32_t hold = (k->ohold ? (k->ohold < 2u ? 2u : k->ohold > 8u ? 8u : k->ohold) : 4u) * div;
+                uint32_t sw = pos & 1u && anm.swing && div < 48u ? (uint32_t)anm.swing * div * 128u / 127u : 0u;
+                if (p->ov_n >= ANM_OVL_MAX) anm_ov_end(t, 0);
+                p->ov_note[p->ov_n] = p->held[0]; p->ov_left[p->ov_n] = (uint16_t)(hold + ((sw + 255u) >> 8)); p->ov_n++;
+                p->nheld = 0;
+                anm_hear(t, tick, deg, vel);
+                if (sw) ANM_NOTE_ON_LATER(t, p->ov_note[p->ov_n - 1u], vel, sw); else ANM_NOTE_ON(t, p->ov_note[p->ov_n - 1u], vel);
+                continue;
+            }
             if (k->mode == ANM_MODE_STEP) {     /* (its chord, if one was recorded there) */
                 uint32_t j;
                 for (j = 0; j < 2u; j++)
@@ -785,6 +834,7 @@ static void anm_stop(void)
     uint32_t t;
     for (t = 0; t < ANM_TRACKS; t++) {
         anm_release(t);
+        anm_ov_all_end(t);
         anm_pl[t].pos = 0;
     }
 }
@@ -828,8 +878,8 @@ static void anm_init(void)
         k->prevmode = ANM_MODE_STEP;
         k->ehits = 5; k->erot = 0; k->enote = 7; k->crule = 6; k->cdens = 40; k->cspan = 2;
         k->vmode = ANM_VM_POLY; k->glide = 0; k->mdrop = 0; anm_pl[t].c_sig = 0;
-        k->width = 0; k->drift = 0;
-        for (i = 0; i < 5u; i++) k->rsv[i] = 0;
+        k->width = 0; k->drift = 0; k->ovl = 0; k->ohold = 4;
+        for (i = 0; i < 3u; i++) k->rsv[i] = 0;
         for (i = 0; i < ANM_STEPS; i++) k->sx[i][0] = k->sx[i][1] = ANM_SX_NONE;
         anm_pl[t].evo_dirty = 1; anm_pl[t].ans_n = 0; anm_pl[t].ans_keys = 0; anm_pl[t].cap_n = 0; anm_pl[t].mk_sig = 0;
         for (i = 0; i < ANM_STEPS; i++) k->step[i].on = 0;

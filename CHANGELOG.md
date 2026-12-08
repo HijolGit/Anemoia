@@ -27,6 +27,10 @@ For the ambient box: less flat, wider, warmer.
   three notes; a STEP track with chords plays them with its voices together
 - **METRONOME** (GLOBAL, KNOB 3): OFF, REC (while REC is on) or ON; a click each beat, higher on the bar's first. The
   home screen counts the bars and beats (top right: 12.3)
+- **OVERLAP** (SEQ 3/3, for TURING, MARKOV, TREE, EUCLID): some notes held long, sounding on under the next ones
+  (deep pads); HOLD: 2 to 8 steps; three long notes a track at most (the oldest ends first). Turning it on says it may
+  cause CPU spikes
+- **12 voices** (were 10)
 - Projects version 13 (the steps' chords); those of 1.2 open as they were, sounding as they did (no TAPE, no AGE, the delay in the middle)
 
 ## 1.2 – 2026-12-07

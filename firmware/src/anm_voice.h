@@ -22,7 +22,7 @@
 #include "anm_tables.h"
 #include "anm_drums.h"                         /* the DRUM engine (SLOOP's drum sounds) */
 
-#define ANM_NV 10u                              /* the pool: voices for all tracks together */
+#define ANM_NV 12u                              /* the pool: voices for all tracks together */
 #define VP_CHUNK 16u
 
 enum { ENG_SUB, ENG_CHIP, ENG_DRUM, ENG_FM, ENG_N };   /* (FM: Felucca's DIGITAL, four operators) */
