@@ -9,5 +9,6 @@
   "image": "docs/media/hub.png",
   "color": "#F4A261",
   "sounds": "CC0: the ACOUSTIC drum kit's samples are VCSL (Versilian Studios), as SLOOP ships them; the other sounds are synthesised",
-  "verify": "hub-09e2bc10"
+  "verify": "hub-09e2bc10",
+  "video": "https://youtu.be/ENCaTosGDao"
 }
