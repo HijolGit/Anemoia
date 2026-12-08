@@ -5,9 +5,9 @@ Every Anemoia release. The packages and their build attestations are on the
 [download page](https://hijolgit.github.io/Anemoia/). Identity: FM-1_94Y for release X.Y.
 (Dinghy's own history, the platform underneath: [docs/DINGHY-CHANGELOG.md](docs/DINGHY-CHANGELOG.md).)
 
-## Unreleased
+## 2.0 – 2026-12-08
 
-For the ambient box: less flat, wider, warmer.
+For the ambient box: less flat, wider, warmer. With a [guide](https://github.com/HijolGit/Anemoia/blob/main/docs/GUIDE.md).
 
 - **WIDTH** and **DRIFT** (EDIT 4/4), per track: a second oscillator a little out of tune, and the notes spread left
   and right; each voice wandering slowly in pitch and brightness, as old analogue ones

@@ -1,0 +1,230 @@
+# Anemoia guide
+
+<p align="center"><img src="media/cat.gif" width="300" alt="CAT: a cat seen from behind on a hill, watching the sun set over a lake"></p>
+
+This guide starts with a first song, then goes through each part of the FM-1 in the order you'll probably reach it,
+and ends with a few recipes. The [README](../README.md#controls) has a one-table summary of the controls. Everything
+here also works in the [browser simulator](https://hijolgit.github.io/Anemoia/sim/), so you can try it before you
+flash.
+
+- [The idea](#the-idea)
+- [Your first minute](#your-first-minute)
+- [The buttons](#the-buttons)
+- [Tracks and the home page](#tracks-and-the-home-page)
+- [Generators (SEQ)](#generators-seq)
+- [Recording](#recording)
+- [Sound (PRESETS, EDIT, ENV)](#sound-presets-edit-env)
+- [Effects (FX)](#effects-fx)
+- [Movement: ARP, EVOLVE, ANSWER](#movement-arp-evolve-answer)
+- [LFOs and AUTOMATION](#lfos-and-automation)
+- [Projects](#projects)
+- [Setup, lights, scenes](#setup-lights-scenes)
+- [Recipes](#recipes)
+- [CPU and voices](#cpu-and-voices)
+
+## The idea
+
+Anemoia has **four tracks** that share **one scale** and **twelve voices**. Each track either plays its own steps
+(STEP) or hands the job to a **generator** that writes the notes for you and keeps changing them. You shape the
+music more than you write it: pick a generator, turn its knobs, and let it play.
+
+Every page works the same way. The **four knobs** on top change the four values shown at the top of the screen,
+and the picture below shows what they do. A button **tapped** opens its page; tapped again, it moves to the page's
+next panel (1/2, 2/2…). **SELECT** also moves between panels. A button **held** does something else (written
+below). Nothing asks for confirmation, and every list stops at its ends.
+
+## Your first minute
+
+1. Press **PLAY**. The demo project plays on its four tracks.
+2. Turn **ALGO** to pick a track (T1 to T4). Its square lights on the home page.
+3. Turn **PRESETS**: the track's sound changes right away.
+4. Press **SEQ** and turn **KNOB 1** (MODE) to give the track another generator: TURING, MARKOV, TREE…
+5. Press **SEL**, then use KNOB 1 to change the **scale** and KNOB 2 to change the **root**. All four tracks follow.
+6. Press **HOME** to come back, and **HOME** again to see a scene.
+
+## The buttons
+
+| Button | Tapped | Held |
+| --- | --- | --- |
+| PLAY | start / stop | |
+| HOME | the four tracks; again: a scene | SETUP (palette, text, scene, LIGHTS) |
+| SEL | the scale and root; 2/2: the chords | |
+| SEQ | the generator; 2/2: division, steps; 3/3: OVERLAP | |
+| EDIT | the sound: OSC, MIX/OPS, FILTER, VOICE | |
+| ENV | the amp envelope; 2/2: the filter's | |
+| FX | sends, REVERB, DELAY, COLOR, DUCKING | + a white key: PUNCH-IN |
+| ARP | the arpeggiator; EVOLVE; ANSWER | |
+| REC | REC on / off | clear the track (on LFO 2/2: the lane) |
+| LFO | the 4 LFOs; 2/2: AUTOMATION | |
+| SAVE | the 8 projects | |
+| GLO | MIDI, sync, METRONOME, CPU | + white keys 1-4 mute, 5-8 solo |
+| OCT- / OCT+ | the keys' octave, -2 to +2 | |
+
+The encoders: **SELECT** sets the tempo on the home page and moves between panels elsewhere; **ALGO** picks the
+track; **PRESETS** goes through the sound bank (on a DRUM track: the kits).
+
+## Tracks and the home page
+
+<p align="center"><img src="media/home2.png" width="240" alt="Home: the four tracks, the sun behind them"></p>
+
+The home page shows the four tracks as squares (T1 and T3 on the left, T2 and T4 on the right), with the tempo and
+scale at the top and the bar and beat counting on the right while it plays. The battery is at the bottom right.
+The knobs here are the selected track's **VOLUME**, **OCTAVE** (-2 to +2), **SWING** and **PAN**.
+
+Hold **GLO** and press white keys 1-4 to **mute** tracks, or 5-8 to **solo** them.
+
+## Generators (SEQ)
+
+<p align="center">
+<img src="media/atlas.png" width="200" alt="ATLAS">
+<img src="media/tree.png" width="200" alt="TREE">
+<img src="media/balls.png" width="200" alt="BALLS">
+</p>
+
+SEQ 1/3 holds the **MODE** (KNOB 1) and that generator's three knobs:
+
+| Mode | What it does | Knobs 2-4 |
+| --- | --- | --- |
+| STEP | plays the steps you wrote | |
+| TURING | a looping shift register: locked it repeats, open it drifts | CHANGE, RANGE, DENSITY |
+| CHORDS | progressions from the scale | PROG, BARS, HIT |
+| ATLAS | a map of nine drum patterns | X, Y, DENS |
+| MARKOV | a walk over the scale, small steps or leaps | LEAP, DENS, SPAN |
+| BALLS | balls bouncing in a box; a wall hit is a note | SPEED, ANGLE, BALLS |
+| ANSWER | replays the keys, or another track, a bar later | LISTEN, VARY, FADE |
+| EUCLID | hits spread evenly over the steps | HITS, ROTATE, NOTE |
+| TREE | cells living by a rule, drawn as a growing tree | RULE, DENS, SPAN |
+
+**SEQ 2/2** sets the **DIV** (2 BARS down to 1/32, triplets too) and the number of **STEPS** (4 to 64). On longer
+tracks, PAGE picks which 16 steps the white keys show. KNOB 4 depends on the mode: **RANDOM** (ATLAS), **DROP**
+(MARKOV: notes left out, differently each time round) or **HOLD** (ANSWER: how long each answer note lasts, up to 16
+steps). On a STEP track, the white keys switch the steps on and off.
+
+**SEQ 3/3** appears for TURING, MARKOV, TREE and EUCLID: **OVERLAP** holds some notes long, so they keep sounding
+under the next ones, and **HOLD** sets how long (2 to 8 steps). This is good for ambient pads. It uses more voices,
+so a warning appears when you turn it on.
+
+<p align="center"><img src="media/overlap.png" width="240" alt="OVERLAP: long notes under the walk"></p>
+
+## Recording
+
+Tap **REC** to turn recording on. On the REC page:
+
+- **STEP**: each key you press goes on the current step, and the cursor moves on. Keys pressed together go on the
+  same step as a **chord** (up to three notes). KNOB 2 moves the cursor, KNOB 3 sets the gate.
+- **LIVE**: play along while it runs, and the notes land on the grid (KNOB 2 sets the track's division, the grid they land on).
+
+With REC on and the music playing, any knob you turn that sweeps is also recorded as **AUTOMATION** (see below). A
+red line shows it.
+
+**Hold REC** to clear the track; a warning comes first. The **METRONOME** (GLO, KNOB 3) clicks during REC, always,
+or never.
+
+## Sound (PRESETS, EDIT, ENV)
+
+Turn **PRESETS** to go through the 34 sounds; the last seven are **AMBIENT** pads (slow, wide, drifting). On a DRUM
+track it picks between the five kits (808, 909, LOFI, GAMEBOY, ACOUSTIC), each with 16 sounds on the white keys.
+
+**EDIT** goes deeper:
+
+1. **OSC**: the ENGINE (SUB, CHIP, FM, DRUM) and its wave, kit or algorithm.
+2. **MIX** (SUB: sub-octave, noise, pulse width) or **OPS** (FM: the operators' ratios, the modulation decay).
+3. **FILTER**: TYPE, CUTOFF, RESO, how much the filter envelope moves it.
+4. **VOICE**: POLY, MONO or LEGATO; **GLIDE** between notes; **WIDTH** (a second, slightly detuned oscillator, the
+   notes spread left and right); **DRIFT** (the pitch and tone wander slowly, like an old analogue synth).
+
+**ENV** has the amp's ADSR, then the filter's.
+
+## Effects (FX)
+
+Tap **FX** to cycle through its five pages:
+
+1. **SENDS**: how much of the selected track goes to DIST, CHORUS, REVERB and DELAY.
+2. **REVERB**: TYPE (ROOM, HALL, PLATE, SPRING), DECAY, TONE, MOD.
+3. **DELAY**: TIME (on the tempo), FEEDBACK, TONE (darker repeats), WIDE (a later right side, for stereo).
+4. **COLOR**: DRIVE, the chorus's rate, **TAPE** (saturation, wow and flutter on the whole mix), **AGE** (dull highs,
+   a little hiss).
+5. **DUCKING**: **DUCK** (0 to 100 %), **SOURCE** (on each BEAT, or on each KICK of a drum track), **RELEASE** (50
+   to 600 ms). Every track that is not a drum track ducks, along with its sends, and comes back up: the pump.
+
+<p align="center">
+<img src="media/ducking.png" width="240" alt="DUCKING: the pump over a bar">
+</p>
+
+### PUNCH-IN
+
+**Hold FX** and press a white key to play an effect on the whole mix for as long as you hold it:
+
+| Key | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Effect | LOOP 1/4 | LOOP 1/8 | LOOP 1/16 | LOOP 1/32 | LOOP 1/8T | STUTTER | LP SWEEP | HP SWEEP |
+
+The loops borrow the delay's memory, so the delay is silent while one plays.
+
+## Movement: ARP, EVOLVE, ANSWER
+
+<p align="center"><img src="media/answer.png" width="240" alt="ANSWER"></p>
+
+- **ARP 1/3, the arpeggiator**: UP, DOWN, UP-DN, RANDOM, PLAYED; RATE, OCTAVES, LATCH.
+- **ARP 2/3, EVOLVE**: EVERY 1 to 16 bars, **AMOUNT** of the track changes a little; **GRAVITY** pulls it back
+  toward what you wrote.
+- **ARP 3/3, ANSWER**: turns the track into an answer. **LISTEN** sets what it answers (the keys, or another track),
+  **VARY** how far it strays, and **FADE** how many times it repeats a phrase from the keys, each time softer. With
+  **HOLD** (SEQ 2/2) the answer's notes run long and joined: an answer bass under a lead.
+
+## LFOs and AUTOMATION
+
+<p align="center"><img src="media/automation.png" width="240" alt="AUTOMATION: a lane"></p>
+
+**LFO 1/2** has four LFOs. White keys 1-4 pick one; then KNOB 1 sets the **TARGET** (any knob that sweeps, on a track
+or in the effects), KNOB 2 the **SHAPE** (SINE, TRIANGLE, SAW, SQUARE, S&H, DRIFT), KNOB 3 the **RATE** (8 bars to a
+16th, on the tempo) and KNOB 4 the **DEPTH**.
+
+**LFO 2/2** lists the **AUTOMATION** lanes (up to 8) that you recorded with REC on. KNOB 1 picks a lane and KNOB 2
+mutes it; white keys 1-8 also mute lanes. Hold REC on this page to clear the selected lane.
+
+## Projects
+
+Press **SAVE** to see the 8 projects. **Tap** a white key to load one; **hold** it for one second to save there.
+Anemoia also saves on its own: at power-on, the music is where you left it. Projects from earlier versions open as
+they were.
+
+## Setup, lights, scenes
+
+<p align="center">
+<img src="media/sunset.gif" width="200" alt="SUNSET">
+<img src="media/campfire.gif" width="200" alt="CAMPFIRE">
+<img src="media/cat.gif" width="200" alt="CAT">
+</p>
+
+**Hold HOME** for SETUP: the **PALETTE** (7 pastel inks on dark, one on warm paper), the **TEXT** face and the
+**SCENE** (SUNSET, CAMPFIRE, CAT). Tap HOME twice to watch the scene. Its wind follows the tempo, and the cat
+watches the sunset.
+
+SETUP 2/2 is **LIGHTS**: the keys show what's PLAYED, the SCALE, the TRACK, or nothing; the buttons are ON, DIM or
+OFF. To play in the dark, set **KEYS DARK** (every key glows, played notes brighter) and **BUTTONS GLOW**.
+
+**GLO** has the MIDI channel, SYNC (follow a MIDI clock or lead), the METRONOME, and the **CPU** (its average and its
+peaks).
+
+## Recipes
+
+**An ambient bed.** T1: an AMBIENT preset (DUSK PAD), MARKOV at a slow DIV (1/2 or 1 BAR), OVERLAP 40 %, HOLD 6.
+FX: send it to a HALL reverb with a long DECAY and some DELAY with WIDE up. COLOR: TAPE 40, AGE 30. On the sound
+itself, EDIT 4/4: WIDTH and DRIFT up.
+
+**The pump.** A drum track with a kick (ATLAS, or EUCLID on the kick note), a pad on another track. FX 5/5: DUCK 60
+%, SOURCE KICK, RELEASE around 300 ms. Without drums, SOURCE BEAT does the same.
+
+**An answer bass.** T1 plays a lead (TURING or MARKOV). T4: a bass preset, ARP 3/3 ANSWER ON, LISTEN T1, VARY low.
+SEQ 2/2: HOLD 8. T4 now answers T1's bar with long, joined bass notes, an octave or two down (HOME, OCTAVE).
+
+**A slowly changing song.** STEP tracks with your own phrases, EVOLVE every 4 bars with AMOUNT low and GRAVITY
+medium: the phrases change and keep coming back. Record a filter sweep with REC on, and add an LFO on the reverb's
+MOD.
+
+## CPU and voices
+
+Twelve voices are shared by the four tracks. Long reverbs, OVERLAP, WIDTH and many held notes all add up. Watch
+**CPU** on the GLO page: if the peaks get close to 100 %, lower OVERLAP, use fewer wide voices, or shorten the
+releases. A crackle means a peak went over 100 %.

@@ -9,6 +9,7 @@ light engines on a fixed voice budget, and a pixel-art dusk to look at while it 
 <p align="center">
 <a href="https://hijolgit.github.io/Anemoia/"><b>Download and install</b></a> ·
 <a href="https://hijolgit.github.io/Anemoia/sim/"><b>Try it in your browser</b></a> ·
+<a href="docs/GUIDE.md"><b>Guide</b></a> ·
 <a href="https://github.com/HijolGit/Anemoia/releases/latest">Latest release</a>
 </p>
 
@@ -24,7 +25,8 @@ light engines on a fixed voice budget, and a pixel-art dusk to look at while it 
 
 Inspired by [Tessera](https://github.com/Rastapopolix/tessera) (Rastapopolix): each of the four tracks plays its own
 steps or a generator, all in one scale; EVOLVE changes them a little as they go and ANSWER lets one track reply to
-another. Twelve voices are shared by the tracks. The interface keeps SLOOP's way: four knobs on top, a picture below, a
+another. Twelve voices are shared by the tracks. New here? The [guide](docs/GUIDE.md) walks you through it, from
+the first minute to a few recipes. The interface keeps SLOOP's way: four knobs on top, a picture below, a
 tap or a hold on a button, nothing to confirm, every list stopping at its ends.
 
 <p align="center">
@@ -50,9 +52,12 @@ tap or a hold on a button, nothing to confirm, every list stopping at its ends.
   OFFBEAT); **ATLAS** (a map of nine drum patterns, X / Y / DENS, toms on the near misses, RANDOM); **MARKOV** (a walk
   over the scale); **BALLS** (balls in a box, a note where one hits a wall); **ANSWER** (a call and response);
   **EUCLID** (hits spread evenly, turned); **TREE** (cells living by a rule, drawn as a tree growing a level of branches each time round)
+- **OVERLAP** (TURING, MARKOV, TREE, EUCLID): some notes held long under the next ones, for ambient pads; **MARKOV
+  DROP**; **ANSWER HOLD** for long answer basses
 - **ARP** on every track (UP, DOWN, UP-DN, RANDOM, PLAYED; rate, octaves, latch), **EVOLVE** (every 1..16 bars, an
   amount of the track changes; gravity brings it back), **ANSWER** (listens to the keys or to another track)
-- **4 to 64 steps** a track; step and live **recording**; the **swing**; mute and solo
+- **4 to 64 steps** a track, divisions from 2 bars to 1/32; step and live **recording**, chords on a step; a
+  **metronome** and a bar count; the **swing**; mute and solo
 - **AUTOMATION**: REC on, the music playing, every knob that sweeps (sound, mixer, sends, effects) is recorded step
   by step; up to 8 lanes, listed on LFO 2/2, each muted on its key
 - **4 LFOs** (LFO 1/2): any knob that sweeps, SINE, TRIANGLE, SAW, SQUARE, S&H, DRIFT, 8 bars to a 16th on the tempo
@@ -63,12 +68,13 @@ tap or a hold on a button, nothing to confirm, every list stopping at its ends.
   ACOUSTIC (sampled)
 - **34 sound presets** (SUB, CHIP, FM; seven AMBIENT ones: slow, wide, wandering), **4 send effects** (DIST, CHORUS, a
   stereo DELAY on the tempo, and a REVERB of four kinds: ROOM, HALL, PLATE, SPRING); **TAPE** and **AGE** on the
-  whole mix, a cassette's colour
+  whole mix, a cassette's colour; **DUCKING**, the pump of the tracks on the beat or the kick
 - Each track's notes **wide** (a second oscillator a little out of tune, the notes spread left and right) and
   **drifting** like an old analogue synth
 - **8 projects**, and an **autosave**: you find the music where you left it at power-on
-- **Looks**: 8 palettes (7 pastel inks on the dark, one on warm paper), a 5 x 7 pixel face, two scenes whose wind
-  follows the tempo
+- **Voices**: POLY, MONO or LEGATO, with GLIDE
+- **Looks**: 8 palettes (7 pastel inks on the dark, one on warm paper), a 5 x 7 pixel face, three scenes (SUNSET,
+  CAMPFIRE, CAT) whose wind follows the tempo; key and button **lights** to play in the dark
 
 ## Install
 
@@ -77,6 +83,8 @@ On the [download page](https://hijolgit.github.io/Anemoia/): the firmware, `anem
 wrong, and to the official firmware. Installing any firmware is at your own risk.
 
 ## Controls
+
+All of it, explained with pictures: the [guide](docs/GUIDE.md).
 
 | | |
 | --- | --- |
