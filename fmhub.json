@@ -1,0 +1,11 @@
+{
+  "displayname": "Anemoia",
+  "author": "HijolGit",
+  "what": "A generative groovebox: four tracks in one scale, each playing its steps or a generator (TURING, MARKOV, TREE, EUCLID, ATLAS, BALLS, CHORDS, ANSWER) that keeps evolving. SUB, CHIP, FM and drum kits on 12 voices, reverb, tape delay, ducking, LFOs, automation, punch-in, and a pixel-art sunset.",
+  "kinds": ["groove"],
+  "play": "https://hijolgit.github.io/Anemoia/sim/",
+  "cheat": "https://github.com/HijolGit/Anemoia/blob/main/docs/GUIDE.md",
+  "image": "docs/media/hub.png",
+  "color": "#F4A261",
+  "sounds": "CC0: the ACOUSTIC drum kit's samples are VCSL (Versilian Studios), as SLOOP ships them; the other sounds are synthesised"
+}
