@@ -189,6 +189,11 @@ Press **SAVE** to see the 8 projects. **Tap** a white key to load one; **hold** 
 Anemoia also saves on its own: at power-on, the music is where you left it. Projects from earlier versions open as
 they were.
 
+To keep them on your computer, use **BACKUP TO A FILE** on the
+[download page](https://hijolgit.github.io/Anemoia/#backup) (Chrome or Edge, the FM-1 connected by USB): you get a
+`.anemoia` file with your 8 projects, the autosave and your settings. **RESTORE FROM A FILE** puts them back, for
+example after trying another firmware.
+
 ## Setup, lights, scenes
 
 <p align="center">

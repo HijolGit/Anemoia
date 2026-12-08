@@ -125,7 +125,8 @@ static volatile uint32_t sel;                   /* the selected track, 0..3 */
 #include "kit_midi.h"
 #include "kit_mirror.h"                         /* FM-1 Mirror: the screen on a computer */
 #define BACKUP_STOP() (vp_post(0, 0, 127, 127), clock_stop())
-#include "kit_backup.h"                         /* the backup page: settings, blobs, slots to a file and back */
+#include "kit_backup.h"
+#include "anm_default.h"                        /* the project a new FM-1 finds in slot 1 (tools/default_project.py) */                         /* the backup page: settings, blobs, slots to a file and back */
 
 /* the swing's late notes, on their own frame: q8 / 256 ticks after now (a tick: a 24th of the clock's quarter) */
 static struct { uint32_t due; uint8_t t, note, vel; } pend[16];
@@ -2728,8 +2729,9 @@ static void app_init(void)
         uint32_t l;
         for (l = 0; l < NLFO; l++) { lfo[l].tgt = 0xFF; lfo[l].rate = 3; lfo_wrote[l] = -1; }
     }
+    uint32_t fresh = 0;                         /* (never ran Anemoia: no settings of ours) */
     if (settings_load(&set, sizeof set) || set.ver != SET_VER) {
-        if (settings_load(&set, 12u) || set.ver != SET_VER) set.ver = SET_VER;   /* (1.2's and before: 12 bytes) */
+        if (settings_load(&set, 12u) || set.ver != SET_VER) { set.ver = SET_VER; fresh = 1; }   /* (1.2's and before: 12 bytes) */
         set.metro = 0; set.rsv[0] = set.rsv[1] = set.rsv[2] = 0;
     }
     set_check();
@@ -2740,6 +2742,12 @@ static void app_init(void)
     clk_tempo = set.tempo;
     clock_set_sync(set.sync);
     proj_scan();                                /* which of the 8 projects are saved */
+    if (fresh && ANM_DEFAULT_N && ANM_DEFAULT_N <= sizeof proj_io && !(proj_used & 1u)) {   /* a new FM-1, slot 1 empty:
+                                                 * the default project there, once (written from RAM) */
+        memcpy(&proj_io, ANM_DEFAULT, ANM_DEFAULT_N);
+        if (!blob_save(0, &proj_io, ANM_DEFAULT_N)) proj_scan();
+        settings_save(&set, sizeof set);        /* (not new any more: never again) */
+    }
     {                                           /* where we were (saved by this version or an older one) */
         int ok = !slot_load(AUTO_SLOT, &auto_io, sizeof auto_io) && auto_io.p.ver == PROJ_VER;
         if (!ok && !slot_load(AUTO_SLOT, &legacy.se, sizeof legacy.se) && (legacy.se.p.ver == 11u || legacy.se.p.ver == 12u)) {

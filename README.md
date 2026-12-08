@@ -71,7 +71,8 @@ tap or a hold on a button, nothing to confirm, every list stopping at its ends.
   whole mix, a cassette's colour; **DUCKING**, the pump of the tracks on the beat or the kick
 - Each track's notes **wide** (a second oscillator a little out of tune, the notes spread left and right) and
   **drifting** like an old analogue synth
-- **8 projects**, and an **autosave**: you find the music where you left it at power-on
+- **8 projects**, and an **autosave**: you find the music where you left it at power-on; a **backup** of them to a file on the
+  [download page](https://hijolgit.github.io/Anemoia/#backup), and back
 - **Voices**: POLY, MONO or LEGATO, with GLIDE
 - **Looks**: 8 palettes (7 pastel inks on the dark, one on warm paper), a 5 x 7 pixel face, three scenes (SUNSET,
   CAMPFIRE, CAT) whose wind follows the tempo; key and button **lights** to play in the dark
