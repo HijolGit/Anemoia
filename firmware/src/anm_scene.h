@@ -283,18 +283,18 @@ static uint32_t ct_cat(int32_t dx, int32_t dy)
     int32_t in = 0, t;
     /* the body, a pear: the haunches low and wide, the shoulders above */
 #define CT_ELL(cx, cy, rx, ry) ((dx - (cx)) * (dx - (cx)) * 10000 / ((rx) * (rx)) + (dy - (cy)) * (dy - (cy)) * 10000 / ((ry) * (ry)) < 10000 + fz * 220)
-    if (CT_ELL(0, -24, 33, 26) || CT_ELL(0, -42, 23, 17) || CT_ELL(0, -62, 9, 6)) in = 1;
-    if (CT_ELL(0, -82, 19, 16)) in = 3;         /* the head, round, wider than the neck under it */
+    if (CT_ELL(0, -27, 29, 30) || CT_ELL(0, -50, 21, 20) || CT_ELL(0, -71, 9, 6)) in = 1;
+    if (CT_ELL(0, -91, 18, 15)) in = 3;         /* the head, round, wider than the neck under it */
     /* the ears: two triangles leaning out, their tips up */
     for (t = -1; t <= 1; t += 2) {
         int32_t ex = dx * t, ey = dy;           /* (mirrored: the right ear as the left) */
-        int32_t ax = 4, ay = -95, bx = 19, by = -86, cx = 17, cy = -114;   /* (base inner, base outer, tip) */
+        int32_t ax = 4, ay = -103, bx = 18, by = -95, cx = 16, cy = -122;   /* (base inner, base outer, tip) */
         int32_t d1 = (ex - bx) * (ay - by) - (ax - bx) * (ey - by), d2 = (ex - cx) * (by - cy) - (bx - cx) * (ey - cy);
         int32_t d3 = (ex - ax) * (cy - ay) - (cx - ax) * (ey - ay);
         if ((d1 <= 0 && d2 <= 0 && d3 <= 0) || (d1 >= 0 && d2 >= 0 && d3 >= 0)) return 2;
     }
-    {                                           /* the tail: thick, curled round to the right on the ground, its tip up */
-        static const int8_t TP[7][3] = {{20, -6, 8}, {32, -4, 8}, {44, -4, 8}, {54, -7, 7}, {61, -13, 6}, {63, -21, 6}, {60, -28, 5}};
+    {                                           /* the tail: thick, out on the right, then hanging down the hill */
+        static const int8_t TP[7][3] = {{18, -8, 8}, {26, -3, 8}, {31, 5, 7}, {33, 14, 7}, {33, 23, 6}, {31, 31, 6}, {28, 38, 5}};
         int32_t i, k;
         for (i = 0; i < 6; i++)                 /* (a run of discs along the curve) */
             for (k = 0; k < 4; k++) {
@@ -304,9 +304,9 @@ static uint32_t ct_cat(int32_t dx, int32_t dy)
             }
     }
     if (!in) return 0;
-    if (in == 3 && dy < -88 && (dx < -8 || dx > 8)) return 2;   /* (the ears' dark at the back of the head) */
-    if (in == 3 && dy < -95) return 2;
-    if (dy > -14 && dx > 14) return 2;          /* (low on its back, by the tail: the seal) */
+    if (in == 3 && dy < -97 && (dx < -8 || dx > 8)) return 2;   /* (the ears' dark at the back of the head) */
+    if (in == 3 && dy < -104) return 2;
+    if (dy > -14 && dx > 12) return 2;          /* (low on its back, by the tail: the seal) */
     return 1;
 }
 static void scene_build_cat(void)
@@ -351,7 +351,7 @@ static void scene_build_cat(void)
         if (g && (sc_hash((uint32_t)x + 888u) & 1u)) bg_pset(x, t - g, CTI_RIM);
         else if ((sc_hash((uint32_t)x + 999u) % 3u) == 0u) bg_pset(x, t, CTI_RIM);
     }
-    for (y = -118; y <= 4; y++)                 /* the cat */
+    for (y = -128; y <= 40; y++)                 /* the cat */
         for (x = -40; x <= 72; x++) {
             uint32_t k = ct_cat(x, y);
             if (!k) continue;
@@ -359,12 +359,16 @@ static void scene_build_cat(void)
                                                  * foot in its own shadow) */
             bg_pset(CT_CX + x, CT_CY + y, k == 1u ? CTI_CREAM : CTI_DARK);
         }
-    for (y = -118; y <= 4; y++)                 /* the light behind it: a rim where the fur meets the sky, the lake or the
+    for (y = -128; y <= 40; y++)                 /* the light behind it: a rim where the fur meets the sky, the lake or the
                                                  * sun (above it, or beside); the ears lit through, pink */
         for (x = -40; x <= 72; x++) {
             uint32_t k = ct_cat(x, y), up, l, r;
             if (!k) continue;
             up = ct_cat(x, y - 1); l = ct_cat(x - 1, y); r = ct_cat(x + 1, y);
+            if (y > 0) {                        /* (the tail down the hill: its edges told from the dark by a dim line) */
+                if (!l || !r) bg_pset(CT_CX + x, CT_CY + y, CTI_LAKE);
+                continue;
+            }
             if (bg_get(CT_CX + x, CT_CY + y - 1) == CTI_HILL) continue;
             if (!up || (!l && y < -24) || (!r && y < -24) || (!ct_cat(x, y - 2) && y < -70 && ((x + y) & 1)))
                 bg_pset(CT_CX + x, CT_CY + y, k == 2u && y < -84 && (x < -5 || x > 5) ? CTI_SUN3 : CTI_RIM);
