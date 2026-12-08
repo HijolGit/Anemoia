@@ -2,8 +2,13 @@
 
 Every Anemoia release. The packages and their build attestations are on the
 [releases page](https://github.com/HijolGit/Anemoia/releases); how to install: the
-[download page](https://hijolgit.github.io/Anemoia/). Identity: FM-1_94Y for release X.Y.
+[download page](https://hijolgit.github.io/Anemoia/). Identity: FM-1_2636642 from 2.0.2 (before: FM-1_94Y for release X.Y).
 (Dinghy's own history, the platform underneath: [docs/DINGHY-CHANGELOG.md](docs/DINGHY-CHANGELOG.md).)
+
+## 2.0.2 – 2026-12-08
+
+- Anemoia's own identity on the FM-1: **FM-1_2636642**, the same for every version (until 2.0.1: FM-1_94Y, and
+  FM-1_940 was sloopDX's too). Installers and the Firmware Hub now tell Anemoia apart; projects and settings are kept
 
 ## 2.0.1 – 2026-12-08
 
