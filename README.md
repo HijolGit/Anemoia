@@ -91,10 +91,10 @@ wrong, and to the official firmware. Installing any firmware is at your own risk
 | ENV | 1: the amp's ADSR; 2: the filter's |
 | FX | 1: the track's sends; 2: the REVERB (TYPE, DECAY, TONE, MOD); 3: the DELAY (TIME, FEEDBACK, TONE, WIDE); 4: COLOR (DRIVE, the chorus's rate, TAPE, AGE). **Held + a white key: PUNCH-IN** |
 | ARP | 1: the arpeggiator; 2: EVOLVE; 3: ANSWER (whom it LISTENs to, VARY, FADE) |
-| REC | tapped: REC on (STEP or LIVE for the keys; the knobs moved on any page are recorded while it plays, a red line shows it), again: off; held: clear the track (on LFO 2/2: the lane), after a warning |
+| REC | tapped: REC on (STEP or LIVE for the keys, chords too: the keys pressed together on one step; the knobs moved on any page are recorded while it plays, a red line shows it), again: off; held: clear the track (on LFO 2/2: the lane), after a warning |
 | LFO | 1: the LFOs (white keys 1-4 one; KNOB 1 TARGET, 2 SHAPE, 3 RATE, 4 DEPTH); 2: AUTOMATION, the lanes (KNOB 1 one, 2 its MUTE; white keys 1-8 mute them) |
 | SAVE | 8 projects: a white key tapped loads, held one second saves |
-| GLO | tapped: MIDI channel, sync, the CPU (its mean and its peaks); held: white keys 1-4 mute, 5-8 solo |
+| GLO | tapped: MIDI channel, sync, the METRONOME (OFF, REC, ON), the CPU (its mean and its peaks); held: white keys 1-4 mute, 5-8 solo |
 | keys | play the selected track; OCT- OCT+ their octave, -2..+2 |
 
 ## Build, test

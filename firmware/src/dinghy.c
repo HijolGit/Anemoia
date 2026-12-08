@@ -37,7 +37,8 @@
  *              highs dulled, a hiss)
  *              held: PUNCH-IN on the whole mix while a white key is held (anm_punch.h): 1-5 LOOP 1/4, 1/8, 1/16, 1/32,
  *              1/8T, 6 STUTTER, 7 LP SWEEP, 8 HP SWEEP
- *   GLO        tapped: GLOBAL (KNOB 1 the MIDI channel, 2 SYNC AUTO / INTERNAL; the CPU, mean and peaks; again: back)
+ *   GLO        tapped: GLOBAL (KNOB 1 the MIDI channel, 2 SYNC AUTO / INTERNAL, 3 the METRONOME OFF / REC / ON; the CPU,
+ *              mean and peaks; again: back)
  *              held: MUTE / SOLO, as SLOOP's: white keys 1-4 mute T1..T4, keys 5-8 solo them (no notes meanwhile)
  *   REC        tapped: REC on, and its page for the selected track (tap again, from any page: off). Meanwhile every
  *              knob that sweeps, turned while the music plays, is recorded: AUTOMATION (LFO 2/2). KNOB 1 the MODE:
@@ -159,10 +160,11 @@ static volatile uint32_t cpu_acc, cpu_n, cpu_pk;  /* the blocks' times added up,
 
 /* ---- the PROJECTS: 8, one 4 KB flash sector each (blob_*). A load is handed to the audio interrupt (proj_req): it
  * takes the new song between two blocks, so the sequencer never reads half of one and half of another */
-#define PROJ_VER 12u                            /* (2: 64 steps; 3: CHORD; 4: DRUM, ATLAS; 5: RANDOM; 6: MARKOV, ARP, EVOLVE,
+#define PROJ_VER 13u                            /* (2: 64 steps; 3: CHORD; 4: DRUM, ATLAS; 5: RANDOM; 6: MARKOV, ARP, EVOLVE,
                                                  * ANSWER; 7: 1.0; 8: the reverb's kinds; 9: 1.1, AUTOMATION; 10: LFOs, EUCLID,
                                                  * TREE; 11: MARKOV's DROP, room in the tracks; 12: the delay's TONE and WIDE,
-                                                 * TAPE, AGE: the same size as 11, those four bytes then kept empty) */
+                                                 * TAPE, AGE: the same size as 11, those four bytes then kept empty; 13: the
+                                                 * STEP chords) */
 #define NPROJ 8u
 /* AUTOMATION: up to 8 lanes, each a knob's value step by step on a track's steps (0xFF: nothing there), recorded
  * while REC is on and the music plays; LFO 2/2 lists them, each can be muted */
@@ -187,12 +189,16 @@ typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v9_t song; PROJ_HEAD_FIELDS
 typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v9_t song; PROJ_HEAD_FIELDS lane_t lane[NLANE]; } proj9_t;   /* (1.1's) */
 typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v10_t song; PROJ_HEAD_FIELDS lane_t lane[NLANE]; lfo_t lfo[NLFO];
                  uint8_t rsv[16]; } proj10_t;
+typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v12_t song; PROJ_HEAD_FIELDS lane_t lane[NLANE]; lfo_t lfo[NLFO];
+                 uint8_t fxb[4], rsv[12]; } proj12_t;   /* (11's and 12's) */
+_Static_assert(sizeof(proj_t) <= 4000u, "a project fits its 4 KB block");
 static union {                                  /* an older project or autosave, read before it is brought up to date */
-    proj7_t a; proj8_t b; proj9_t c; proj10_t d;
+    proj7_t a; proj8_t b; proj9_t c; proj10_t d; proj12_t e;
     struct { proj7_t p; uint8_t cur, sel, rsv[2]; } sa;
     struct { proj8_t p; uint8_t cur, sel, rsv[2]; } sb;
     struct { proj9_t p; uint8_t cur, sel, rsv[2]; } sc;
     struct { proj10_t p; uint8_t cur, sel, rsv[2]; } sd;
+    struct { proj12_t p; uint8_t cur, sel, rsv[2]; } se;
 } legacy;
 static void proj_fxb_old(proj_t *o)             /* a project from before 12: the delay as it was (that tone, in the
                                                  * middle), no TAPE, no AGE: it sounds as it did */
@@ -212,6 +218,7 @@ static void song_up_n(const uint8_t *head, const uint8_t *trk, uint32_t tsz, anm
         k->glide = 0; k->mdrop = 0;
         k->width = 0; k->drift = 0;
         for (j = 0; j < 5u; j++) k->rsv[j] = 0;
+        for (j = 0; j < ANM_STEPS; j++) k->sx[j][0] = k->sx[j][1] = ANM_SX_NONE;
         memcpy(k, trk + t * tsz, tsz);
     }
 }
@@ -238,6 +245,12 @@ static void proj_up9(const proj9_t *i, proj_t *o)
 {
     uint32_t u;
     PROJ_COPY(o, i); memcpy(o->fx, i->fx, 8); memcpy(o->lane, i->lane, sizeof o->lane);
+}
+static void proj_up12(const proj12_t *i, proj_t *o)   /* 11's and 12's (11: its delay, TAPE, AGE as they sounded) */
+{
+    uint32_t u;
+    PROJ_COPY(o, i); memcpy(o->fx, i->fx, 8); memcpy(o->lane, i->lane, sizeof o->lane); memcpy(o->lfo, i->lfo, sizeof o->lfo);
+    if (i->ver == 12u) memcpy(o->fxb, i->fxb, 4);
 }
 static void proj_up10(const proj10_t *i, proj_t *o)
 {
@@ -308,6 +321,28 @@ static void lim_block(int32_t *out, uint32_t n)
     lim_g = g1;
 }
 
+/* the METRONOME's clicks: each beat's tick, where it falls in the block; a click a short sine (1.76 kHz, the bar's first
+ * 2.64 kHz), dying in ~25 ms; on while asked (GLOBAL: ON, or REC while REC is on) */
+static uint32_t met_at[4], met_acc[4], met_n, met_ph, met_inc, met_left, met_on;   /* (met_on: the main loop says) */
+static int32_t met_amp;
+static void met_render(int32_t *out, uint32_t n)
+{
+    uint32_t i, c = 0, on = met_on;
+    for (i = 0; i < n; i++) {
+        int32_t y;
+        if (c < met_n && met_at[c] <= i) {      /* (a beat here: a click starts) */
+            if (on && clk_run) { met_inc = met_acc[c] ? 256850000u : 171400000u; met_amp = met_acc[c] ? 14000 : 9000; met_left = 1100u; met_ph = 0; }
+            c++;
+        }
+        if (!met_left) continue;
+        met_left--;
+        met_ph += met_inc;
+        y = vp_sine(met_ph) * met_amp >> 15;
+        met_amp -= met_amp >> 8;                /* (~25 ms) */
+        out[2u * i] += y; out[2u * i + 1u] += y;
+    }
+    met_n = 0;
+}
 static void app_audio(int32_t *out, uint32_t n)
 {
     uint32_t t0 = AUDIO_T0();
@@ -323,7 +358,7 @@ static void app_audio(int32_t *out, uint32_t n)
     }
     for (i = 0; i < ANM_TRACKS; i++) {          /* (CHORDS, ATLAS: their voices together; a drum track: its kit's notes) */
         vp_poly[i] = anm.trk[i].mode == ANM_MODE_CHORD || anm.trk[i].mode == ANM_MODE_ATLAS || anm.trk[i].mode == ANM_MODE_ANSWER
-                     || anm.trk[i].mode == ANM_MODE_BALLS;
+                     || anm.trk[i].mode == ANM_MODE_BALLS || (anm.trk[i].mode == ANM_MODE_STEP && anm_has_chords(i));
         anm.trk[i].drum = anm_patch[i].engine == ENG_DRUM;
     }
     vp_drain();                                 /* the keys and MIDI since the last block */
@@ -342,7 +377,10 @@ static void app_audio(int32_t *out, uint32_t n)
         }
         if (next > at) { vp_render(out + 2u * at, next - at); at = next; }
         pend_fire(base + at);
-        while (q < tickq_n && (tickq_ofs[q] < n ? tickq_ofs[q] : n) <= at) anm_tick(tickq_t[q++]);
+        while (q < tickq_n && (tickq_ofs[q] < n ? tickq_ofs[q] : n) <= at) {
+            if (tickq_t[q] % 24u == 0u && met_n < 4u) { met_at[met_n] = at; met_acc[met_n++] = tickq_t[q] % 96u == 0u; }
+            anm_tick(tickq_t[q++]);
+        }
         pend_fire(base + at);                   /* (a swing of 0 frames: at once) */
         if (at >= n && q >= tickq_n) break;
     }
@@ -351,6 +389,7 @@ static void app_audio(int32_t *out, uint32_t n)
         for (i = 0; i < 2u * n; i++) out[i] = (out[i] * vol) >> 15;
     punch_block(out, n);                        /* (FX held + a key: on the whole mix) */
     fx_tape(out, n);                            /* (TAPE, AGE: the cassette's colour) */
+    met_render(out, n);                         /* (the METRONOME: clean, after the colour) */
     lim_block(out, n);
     audio_us = AUDIO_US(t0);
     cpu_acc += audio_us; cpu_n++;
@@ -361,7 +400,12 @@ static void app_audio(int32_t *out, uint32_t n)
 static uint32_t dirty, t_change;                /* the settings changed, and when */
 #define SET_VER 2u
 #define NTHEME 8u                               /* the palettes (THEMES, below) */
-static struct { uint8_t ver, oct, ch, tempo, root, scale, sync, scene, pal, font, keyl, btnl; } set = {SET_VER, 0, 0, 120, 9, 1, 0, 0, 0, 0, 0, 0};
+static struct { uint8_t ver, oct, ch, tempo, root, scale, sync, scene, pal, font, keyl, btnl, metro, rsv[3]; } set =
+    {SET_VER, 0, 0, 120, 9, 1, 0, 0, 0, 0, 0, 0, 0, {0, 0, 0}};   /* (metro and after: since 1.3; older settings, 12 bytes,
+                                                 * read as the start of these) */
+/* the METRONOME (GLOBAL): OFF; REC: while REC is on; ON. A click on each beat, higher on the bar's first */
+enum { MT_OFF, MT_REC, MT_ON, MT_N };
+static const char *const MT_NAME[MT_N] = {"OFF", "REC", "ON"};
 /* LIGHTS (SETUP 2/2): the keys lit as they are PLAYED; and the SCALE glowing; and the TRACK's notes lit as it plays them;
  * or OFF; or DARK, to play in the dark: every key glows, those played and the track's notes lit bright. The buttons'
  * lights ON, DIM, OFF, or GLOW: all glowing, the page's bright */
@@ -380,7 +424,7 @@ static void set_check(void)
     set.sync &= 1u;
     if (set.scene >= SCENE_N) set.scene = 0;
     if (set.pal >= NTHEME) set.pal = 0;
-    set.font &= 1u; set.keyl %= KL_N; set.btnl %= NBL;
+    set.font &= 1u; set.keyl %= KL_N; set.btnl %= NBL; set.metro %= MT_N;
 }
 
 /* ---- the screen, as SLOOP lays it out: the four knobs on top (a dial, a label, a value: 62 px), the picture under
@@ -992,6 +1036,7 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
     case PG_GLOBAL:                             /* GLO: what holds for the whole instrument */
         k[0].label = "MIDI CH"; if (set.ch) put_u(k[0].value, set.ch); else put(k[0].value, "OMNI");
         k[1].label = "SYNC"; put(k[1].value, set.sync ? "INT" : "AUTO");
+        k[2].label = "METRO"; put(k[2].value, MT_NAME[set.metro % MT_N]);
         break;
     case PG_MIX:                                /* what SUB mixes into its wave (CHIP: nothing); FM: its operators */
         if (p->engine == ENG_FM) {
@@ -1223,6 +1268,7 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
     case PG_GLOBAL:
         if (i == 0u) { set.ch = (uint8_t)step_in(set.ch, e, 17); }
         if (i == 1u) { set.sync = (uint8_t)step_in(set.sync, e, 2); clock_set_sync(set.sync); }
+        if (i == 2u) set.metro = (uint8_t)step_in(set.metro, e, MT_N);
         dirty = 1; t_change = fm1_ms;
         break;
     case PG_MIX:
@@ -1365,7 +1411,12 @@ static void vis_steps(void)                     /* home, as Tessera's: each trac
     q = put_u(s, clock_bpm10() / 10u); q = put(q, " BPM  "); q = put(q, NOTE_NAME[anm.root % 12u]); q = put(q, " ");
     put(q, ANM_SCALE_NAME[anm.scale % ANM_NSCALE]);
     vis_sun();
-    vis_title(s, 0, clk_run ? C_TXT : C_OFF);
+    {                                           /* the BAR and the beat (running: 12.3), on the right */
+        char bb[12], *w;
+        uint32_t tk = clk_tick ? clk_tick - 1u : 0u;
+        w = put_u(bb, clk_run ? tk / 96u + 1u : 1u); w = put(w, "."); put_u(w, clk_run ? tk / 24u % 4u + 1u : 1u);
+        vis_title(s, bb, clk_run ? C_TXT : C_OFF);
+    }
     vis_battery(236, 160);
     for (t = 0; t < ANM_TRACKS; t++) {
         const anm_track_t *k = &anm.trk[t];
@@ -1553,6 +1604,8 @@ static void vis_global(void)                    /* GLO: the settings of the whol
     tx(12, 24, l, C_TXT);
     text_c(120, 40, set.ch ? "IN AND OUT ON THAT CHANNEL" : "IN: EVERY CHANNEL, OUT: 1", C_OFF);
     tx(12, 60, set.sync ? "SYNC  INTERNAL" : "SYNC  AUTO", C_TXT);
+    q = put(l, "METRO "); put(q, MT_NAME[set.metro % MT_N]);
+    tx(228 - tw(l), 60, l, set.metro ? C_ACC : C_OFF);
     text_c(120, 76, set.sync ? "A MIDI CLOCK IS IGNORED" : "A MIDI CLOCK LEADS", C_OFF);
     for (j = 0; j < CPU_NH; j++) if (cpu_h_pk[j] > top) top = cpu_h_pk[j];
     q = put(l, "CPU "); q = put_u(q, now); q = put(q, "%  VOICES "); put_u(q, show_voices);
@@ -2399,7 +2452,7 @@ static void proj_note(uint32_t i)               /* the page's summary of project
 static int proj_read(uint32_t i)                /* project i into proj_io, whichever version it was saved by; 0: done */
 {
     if (!blob_load(i, &proj_io, sizeof proj_io) && proj_io.ver == PROJ_VER) return 0;
-    if (!blob_load(i, &proj_io, sizeof proj_io) && proj_io.ver == 11u) { proj_fxb_old(&proj_io); proj_io.ver = PROJ_VER; return 0; }
+    if (!blob_load(i, &legacy.e, sizeof legacy.e) && (legacy.e.ver == 11u || legacy.e.ver == 12u)) { proj_up12(&legacy.e, &proj_io); return 0; }
     if (!blob_load(i, &legacy.d, sizeof legacy.d) && legacy.d.ver == 10u) { proj_up10(&legacy.d, &proj_io); return 0; }
     if (!blob_load(i, &legacy.c, sizeof legacy.c) && legacy.c.ver == 9u) { proj_up9(&legacy.c, &proj_io); return 0; }
     if (!blob_load(i, &legacy.b, sizeof legacy.b) && legacy.b.ver == 8u) { proj_up8(&legacy.b, &proj_io); return 0; }
@@ -2535,10 +2588,21 @@ static void rec_key(uint32_t k, uint32_t note)
     if (tk->mode == ANM_MODE_TURING) tk->mode = ANM_MODE_STEP;   /* (CHORDS keeps its mode: the steps are its rhythm) */
     anm_pl[sel].evo_dirty = 1;
     len = anm_len(sel);
-    if (rec_mode == REC_STEP) {                 /* at the cursor, then on */
+    {                                           /* a key held still, its note on a step: this one joins it, a chord */
+        uint32_t j;
+        for (j = 0; j < 27u; j++)
+            if (j != k && rec_kstep[j] && rec_kstep[j] - 1u < len && fm1_in.notes >> j & 1u
+                && (rec_mode == REC_STEP || !clk_run || rec_kstep[j] - 1u == ((clk_tick ? clk_tick - 1u : 0u) + div / 2u) / div % len)) {
+                anm_step_add(sel, rec_kstep[j] - 1u, deg);
+                rec_kstep[k] = rec_kstep[j]; rec_ktick[k] = rec_ktick[j];
+                return;
+            }
+    }
+    if (rec_mode == REC_STEP) {                 /* at the cursor, then on (the keys pressed with it: its chord) */
         uint32_t g = div * (rec_gate + 1u) / 4u;
         if (rec_cur >= len) rec_cur = 0;
         anm_set_step(sel, rec_cur, deg, 100u, g ? g : 1u);
+        rec_kstep[k] = (uint8_t)(rec_cur + 1u);
         rec_cur = (rec_cur + 1u) % len;
         return;
     }
@@ -2561,7 +2625,10 @@ static void app_init(void)
         uint32_t l;
         for (l = 0; l < NLFO; l++) { lfo[l].tgt = 0xFF; lfo[l].rate = 3; lfo_wrote[l] = -1; }
     }
-    if (settings_load(&set, sizeof set) || set.ver != SET_VER) set.ver = SET_VER;
+    if (settings_load(&set, sizeof set) || set.ver != SET_VER) {
+        if (settings_load(&set, 12u) || set.ver != SET_VER) set.ver = SET_VER;   /* (1.2's and before: 12 bytes) */
+        set.metro = 0; set.rsv[0] = set.rsv[1] = set.rsv[2] = 0;
+    }
     set_check();
     theme_set(set.pal);
     anm_init();
@@ -2572,8 +2639,8 @@ static void app_init(void)
     proj_scan();                                /* which of the 8 projects are saved */
     {                                           /* where we were (saved by this version or an older one) */
         int ok = !slot_load(AUTO_SLOT, &auto_io, sizeof auto_io) && auto_io.p.ver == PROJ_VER;
-        if (!ok && !slot_load(AUTO_SLOT, &auto_io, sizeof auto_io) && auto_io.p.ver == 11u) {
-            proj_fxb_old(&auto_io.p); auto_io.p.ver = PROJ_VER; ok = 1;
+        if (!ok && !slot_load(AUTO_SLOT, &legacy.se, sizeof legacy.se) && (legacy.se.p.ver == 11u || legacy.se.p.ver == 12u)) {
+            proj_up12(&legacy.se.p, &auto_io.p); auto_io.cur = legacy.se.cur; auto_io.sel = legacy.se.sel; ok = 1;
         }
         if (!ok && !slot_load(AUTO_SLOT, &legacy.sd, sizeof legacy.sd) && legacy.sd.p.ver == 10u) {
             proj_up10(&legacy.sd.p, &auto_io.p); auto_io.cur = legacy.sd.cur; auto_io.sel = legacy.sd.sel; ok = 1;
@@ -2688,7 +2755,8 @@ static void app_step(void)
         if (up >> k & 1u && rec_kstep[k]) {    /* LIVE: the note let go: its step lasts as long as it was held */
             anm_track_t *tk = &anm.trk[sel];
             uint32_t s = rec_kstep[k] - 1u, now = clk_tick ? clk_tick - 1u : 0u, g = now - rec_ktick[k];
-            if (clk_run && s < ANM_STEPS && tk->step[s].on) tk->step[s].gate = (uint8_t)(g < 1u ? 1u : g > 96u ? 96u : g);
+            if (rec_mode != REC_STEP && clk_run && s < ANM_STEPS && tk->step[s].on && g > tk->step[s].gate)
+                tk->step[s].gate = (uint8_t)(g < 1u ? 1u : g > 192u ? 192u : g);   /* (a chord: its longest note) */
             rec_kstep[k] = 0;
         }
         if (up >> k & 1u && anm.trk[sel].arp && !anm.trk[sel].arplatch && !glo_down && page != PG_SAVE && page != PG_SEQ2) {
@@ -2826,6 +2894,7 @@ static void app_step(void)
         if ((e = fm1_enc_take(ENC_KNOB1 + k)) != 0) { knob_turn(k, e); auto_knob(k); hot_k = k; hot_t = fm1_ms; }
     auto_run();
     lfo_run();
+    met_on = set.metro == MT_ON || (set.metro == MT_REC && arec);
     cpu_sample();
     batt_poll();
     midi_ch = set.ch;
@@ -2945,7 +3014,7 @@ static void app_step(void)
     if (page == PG_SAVE)
         st = (st ^ proj_used ^ proj_cur << 8 ^ (proj_key < NPROJ && !proj_key_done ? (fm1_ms - proj_key_t) / 40u + 1u : 0u) << 12
               ^ (uint32_t)(fm1_ms - proj_msg_t < 1500u) << 24) * 16777619u;
-    if (page == PG_GLOBAL) { st = (st ^ set.ch ^ (uint32_t)set.sync << 5 ^ cpu_hi << 8 ^ show_voices << 16) * 16777619u; }
+    if (page == PG_GLOBAL) { st = (st ^ set.ch ^ (uint32_t)set.metro << 6 ^ (uint32_t)set.sync << 5 ^ cpu_hi << 8 ^ show_voices << 16) * 16777619u; }
     if (page == PG_LFO) {
         st = sig_bytes(st, (const uint8_t *)lfo, sizeof lfo);
         st = (st ^ lfo_sel ^ (lfo_ph[lfo_sel % NLFO] >> 26) << 4) * 16777619u;
@@ -2974,6 +3043,7 @@ static void app_step(void)
         st = (st ^ (anm_pl[0].pos | anm_pl[1].pos << 4 | anm_pl[2].pos << 8 | anm_pl[3].pos << 12 | clk_run << 16)) * 16777619u;
         st = (st ^ (clock_bpm10() | anm.root << 12 | anm.scale << 16)) * 16777619u;
         for (k = 0; k < ANM_TRACKS; k++) { uint32_t i; for (i = 0; i < ANM_STEPS; i++) st = (st ^ anm.trk[k].step[i].on) * 16777619u; }
+        st = (st ^ (clk_run ? (clk_tick ? clk_tick - 1u : 0u) / 24u : 0u)) * 16777619u;   /* (the bar and beat) */
         st = (st ^ (uint32_t)batt_pct << 8 ^ (batt_usb() ? fm1_ms / 500u % 3u + 1u : 0u) << 16
               ^ (batt_pct >= 0 && batt_pct < 15 ? fm1_ms / 500u & 1u : 0u) << 20) * 16777619u;
     }

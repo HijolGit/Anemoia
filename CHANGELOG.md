@@ -23,7 +23,11 @@ For the ambient box: less flat, wider, warmer.
 - A third scene, **CAT** (HOME again, SELECT): a seal-point cat seen from behind, sitting on a dark hill above a lake,
   watching the sunset; backlit, its fur rimmed with light, its ears glowing; the sun's halo breathing, its road of light
   shimmering on the water, ripples, the birds going home
-- Projects version 12; those of 1.2 open as they were, sounding as they did (no TAPE, no AGE, the delay in the middle)
+- **Chords recorded on the steps**: on the REC page (STEP or LIVE), keys pressed together go on the same step, up to
+  three notes; a STEP track with chords plays them with its voices together
+- **METRONOME** (GLOBAL, KNOB 3): OFF, REC (while REC is on) or ON; a click each beat, higher on the bar's first. The
+  home screen counts the bars and beats (top right: 12.3)
+- Projects version 13 (the steps' chords); those of 1.2 open as they were, sounding as they did (no TAPE, no AGE, the delay in the middle)
 
 ## 1.2 – 2026-12-07
 

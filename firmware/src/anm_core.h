@@ -132,10 +132,15 @@ typedef struct {
      * wanders a little in pitch and brightness, slowly, as old analogue ones */
     uint8_t width, drift;
     uint8_t rsv[5];                             /* (kept for what comes: the projects need not change) */
+    /* a STEP's chord: up to two more degrees on each step (ANM_SX_NONE: none), recorded from the keys held together */
+    int8_t sx[ANM_STEPS][2];
 } anm_track_t;
+#define ANM_SX_NONE (-128)
+#define ANM_TRACK_V12_FIELDS ANM_TRACK_V10_FIELDS uint8_t mdrop, width, drift, rsv[5];
 enum { ANM_VM_POLY, ANM_VM_MONO, ANM_VM_LEGATO, ANM_NVM };
 typedef struct { ANM_TRACK_V9_FIELDS } anm_track_v9_t;
 typedef struct { ANM_TRACK_V10_FIELDS } anm_track_v10_t;
+typedef struct { ANM_TRACK_V12_FIELDS } anm_track_v12_t;
 
 typedef struct {
     uint8_t swing;                              /* 0..127: every second step late by up to half a step (50 % .. 75 %) */
@@ -146,7 +151,8 @@ typedef struct {
     anm_track_t trk[ANM_TRACKS];
 } anm_song_t;
 typedef struct { uint8_t swing, solo, root, scale, chrd, voic; anm_track_v9_t trk[ANM_TRACKS]; } anm_song_v9_t;
-typedef struct { uint8_t swing, solo, root, scale, chrd, voic; anm_track_v10_t trk[ANM_TRACKS]; } anm_song_v10_t;   /* (up to
+typedef struct { uint8_t swing, solo, root, scale, chrd, voic; anm_track_v10_t trk[ANM_TRACKS]; } anm_song_v10_t;
+typedef struct { uint8_t swing, solo, root, scale, chrd, voic; anm_track_v12_t trk[ANM_TRACKS]; } anm_song_v12_t;   /* (up to
                                                  * version 9) */
 
 /* what the sequencer is playing, per track (read by the screen: a 32-bit store each, safe to read) */
@@ -753,15 +759,22 @@ static void anm_tick(uint32_t tick)
                 continue;
             anm_release(t);                     /* (a mono track: the step before ends here at the latest) */
             anm_pl[t].held[0] = (uint8_t)anm_note(t, deg); anm_pl[t].nheld = 1;
+            if (k->mode == ANM_MODE_STEP) {     /* (its chord, if one was recorded there) */
+                uint32_t j;
+                for (j = 0; j < 2u; j++)
+                    if (k->sx[pos][j] != ANM_SX_NONE) anm_pl[t].held[anm_pl[t].nheld++] = (uint8_t)anm_note(t, k->sx[pos][j]);
+            }
             anm_hear(t, tick, deg, vel);
             if (pos & 1u && anm.swing && div < 48u) {   /* the swing: the second step of each pair, late by a part of a
                                                  * step (not the long ones) */
                 uint32_t q8 = (uint32_t)anm.swing * div * 128u / 127u;   /* (ticks, Q8: at most half a step) */
+                uint32_t j;
                 anm_pl[t].gate_left = gate + ((q8 + 255u) >> 8);   /* (it ends as late as it starts) */
-                ANM_NOTE_ON_LATER(t, anm_pl[t].held[0], vel, q8);
+                for (j = 0; j < anm_pl[t].nheld; j++) ANM_NOTE_ON_LATER(t, anm_pl[t].held[j], vel, q8);
             } else {
+                uint32_t j;
                 anm_pl[t].gate_left = gate;
-                ANM_NOTE_ON(t, anm_pl[t].held[0], vel);
+                for (j = 0; j < anm_pl[t].nheld; j++) ANM_NOTE_ON(t, anm_pl[t].held[j], vel);
             }
         }
     }
@@ -776,10 +789,26 @@ static void anm_stop(void)
     }
 }
 
-static void anm_set_step(uint32_t t, uint32_t i, int32_t deg, uint32_t vel, uint32_t gate)
+static void anm_set_step(uint32_t t, uint32_t i, int32_t deg, uint32_t vel, uint32_t gate)   /* (its chord gone) */
 {
     anm_step_t *s = &anm.trk[t].step[i];
     s->on = 1; s->deg = (int8_t)deg; s->vel = (uint8_t)vel; s->gate = (uint8_t)gate;
+    anm.trk[t].sx[i][0] = anm.trk[t].sx[i][1] = ANM_SX_NONE;
+}
+static int anm_step_add(uint32_t t, uint32_t i, int32_t deg)   /* a note more on step i (a chord, three at most); 0: done */
+{
+    anm_track_t *k = &anm.trk[t];
+    uint32_t j;
+    if (!k->step[i].on || k->step[i].deg == deg) return -1;
+    for (j = 0; j < 2u; j++) if (k->sx[i][j] == deg) return -1;
+    for (j = 0; j < 2u; j++) if (k->sx[i][j] == ANM_SX_NONE) { k->sx[i][j] = (int8_t)deg; return 0; }
+    return -1;
+}
+static uint32_t anm_has_chords(uint32_t t)      /* a STEP track with a chord on a step (it plays with its voices together) */
+{
+    uint32_t i;
+    for (i = 0; i < ANM_STEPS; i++) if (anm.trk[t].step[i].on && anm.trk[t].sx[i][0] != ANM_SX_NONE) return 1;
+    return 0;
 }
 
 static void anm_init(void)
@@ -801,6 +830,7 @@ static void anm_init(void)
         k->vmode = ANM_VM_POLY; k->glide = 0; k->mdrop = 0; anm_pl[t].c_sig = 0;
         k->width = 0; k->drift = 0;
         for (i = 0; i < 5u; i++) k->rsv[i] = 0;
+        for (i = 0; i < ANM_STEPS; i++) k->sx[i][0] = k->sx[i][1] = ANM_SX_NONE;
         anm_pl[t].evo_dirty = 1; anm_pl[t].ans_n = 0; anm_pl[t].ans_keys = 0; anm_pl[t].cap_n = 0; anm_pl[t].mk_sig = 0;
         for (i = 0; i < ANM_STEPS; i++) k->step[i].on = 0;
         anm_pl[t].pos = 0; anm_pl[t].gate_left = 0;
