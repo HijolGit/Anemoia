@@ -13,8 +13,8 @@ enum { FX_DIST, FX_CHORUS, FX_REVERB, FX_DELAY, FX_N };
 static const char *const FX_NAME[FX_N] = {"DIST", "CHORUS", "REVERB", "DELAY"};
 static uint8_t vp_send[ANM_TRACKS][FX_N] = {    /* each track's sends, 0..127 */
     {0, 0, 0, 0}, {0, 30, 40, 36}, {0, 0, 24, 0}, {0, 20, 50, 0}};
-static struct { uint8_t drive, size, dtime, dfb, rtype, rtone, rmod, crate, dtone, dwide, tape, age; } fxp =
-    {70, 80, 2, 54, 1, 70, 50, 40, 56, 64, 36, 24};
+static struct { uint8_t drive, size, dtime, dfb, rtype, rtone, rmod, crate, dtone, dwide, tape, age, duck, dsrc, drel; } fxp =
+    {70, 80, 2, 54, 1, 70, 50, 40, 56, 64, 36, 24, 0, 0, 50};   /* (DUCK, its SOURCE 0 beat 1 kick, RELEASE: FX 5/5) */
 /* the effects' own: DIST's drive; the reverb's decay (size), the delay's time (FX_DTIME) and feedback; the reverb's
  * type (RV_ROOM ..), its tone (0 dark .. 127 bright), its modulation; the chorus's rate; the delay's TONE (its repeats
  * 0 dark .. 127 as bright as they come) and WIDE (0 in the middle .. the right side's repeats later than the left's);

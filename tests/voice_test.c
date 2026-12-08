@@ -212,7 +212,16 @@ int main(int argc, char **argv)
         vp_all_off(); render(400, &peak, &rms);
         anm.trk[0].vmode = ANM_VM_POLY; anm.trk[0].glide = 0;
     }
-    printf("voices: every wave of SUB and CHIP bounded at every cutoff and resonance, filter closed/open rms %.0f/%.0f, release, stealing, the effects die away, the %u presets sound, the 5 drum kits, MONO, LEGATO, GLIDE%s\n",
+    {                                           /* DUCKING: a held note down at the hit, back up after RELEASE */
+        double base, dip, back;
+        anm_patch[0] = ANM_PRESETS[0].p;
+        vp_note_on(0, 57, 100, 0); render(100, &peak, &base);
+        vp_duck_amt = 127u * 258u; vp_duck_rel = 4410u; vp_duck_hit();
+        render(2, &peak, &dip); render(20, &peak, &back); render(10, &peak, &back);
+        CHECK(dip < base * 0.25 && back > base * 0.8, "DUCKING: rms %.0f, ducked %.0f, back %.0f", base, dip, back);
+        vp_duck_amt = 0; vp_note_off(0, 57); render(400, &peak, &rms);
+    }
+    printf("voices: every wave of SUB and CHIP bounded at every cutoff and resonance, filter closed/open rms %.0f/%.0f, release, stealing, the effects die away, the %u presets sound, the 5 drum kits, MONO, LEGATO, GLIDE, DUCKING%s\n",
            lo, hi, (unsigned)ANM_NPRESET, errors ? "" : "  ok");
     return errors ? 1 : 0;
 }

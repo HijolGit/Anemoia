@@ -134,7 +134,9 @@ typedef struct {
     /* OVERLAP (SEQ 3/3: TURING, MARKOV, TREE, EUCLID): how many of the notes are held long, sounding on under the next
      * ones (0: none); HOLD: how long, in steps (2..8; 0 is taken as 4) */
     uint8_t ovl, ohold;
-    uint8_t rsv[3];                             /* (kept for what comes: the projects need not change) */
+    uint8_t ahold;                              /* ANSWER (SEQ 2/2): its notes held this many steps (0, 1: one), or till the
+                                                 * next one comes */
+    uint8_t rsv[2];                             /* (kept for what comes: the projects need not change) */
     /* a STEP's chord: up to two more degrees on each step (ANM_SX_NONE: none), recorded from the keys held together */
     int8_t sx[ANM_STEPS][2];
 } anm_track_t;
@@ -549,7 +551,7 @@ static void anm_answer_tick(uint32_t t, uint32_t tick)
         nh++;
         p->gen_on[p->pos] = 1; p->gen_deg[p->pos] = (int8_t)d;
     }
-    if (nh) { p->nheld = (uint8_t)nh; p->gate_left = div; }
+    if (nh) { p->nheld = (uint8_t)nh; p->gate_left = div * (k->ahold ? k->ahold : 1u); }   /* (HOLD: long, till the next) */
 }
 
 /* EVOLVE, at its bar: AMOUNT of the track changes a little; GRAVITY of it goes back to what it was */
@@ -879,7 +881,8 @@ static void anm_init(void)
         k->ehits = 5; k->erot = 0; k->enote = 7; k->crule = 6; k->cdens = 40; k->cspan = 2;
         k->vmode = ANM_VM_POLY; k->glide = 0; k->mdrop = 0; anm_pl[t].c_sig = 0;
         k->width = 0; k->drift = 0; k->ovl = 0; k->ohold = 4;
-        for (i = 0; i < 3u; i++) k->rsv[i] = 0;
+        k->ahold = 1;
+        for (i = 0; i < 2u; i++) k->rsv[i] = 0;
         for (i = 0; i < ANM_STEPS; i++) k->sx[i][0] = k->sx[i][1] = ANM_SX_NONE;
         anm_pl[t].evo_dirty = 1; anm_pl[t].ans_n = 0; anm_pl[t].ans_keys = 0; anm_pl[t].cap_n = 0; anm_pl[t].mk_sig = 0;
         for (i = 0; i < ANM_STEPS; i++) k->step[i].on = 0;

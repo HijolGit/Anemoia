@@ -46,6 +46,11 @@ typedef struct {                                /* a track's sound; every field 
                                                  * (FM_RATIO_Q8 indices), the index, its envelope's decay, op 4's feedback */
 } anm_patch_t;
 
+/* DUCKING (FX 5/5): the tracks that are not drums turned down at each beat (or each kick of a drum track), then back
+ * up over RELEASE: the pump. vp_duck_amt Q15 (0: off), vp_duck_rel frames, vp_duck_src 0 beat, 1 kick */
+static volatile uint32_t vp_duck_amt, vp_duck_rel = 11025u, vp_duck_src;
+static uint32_t vp_duck_f = 0xFFFFFFFFu;        /* frames since the last hit */
+static void vp_duck_hit(void) { vp_duck_f = 0; }
 static anm_patch_t anm_patch[ANM_TRACKS] = {
     /* T1 an acid-ish bass, T2 a pulse lead, T3 the drums (the 808), T4 a chip triangle (4 bit, the NES's) */
     {ENG_SUB, SUBW_SAW, CHIPW_4B, 40, 70, 0, FLT_LP, 30, 95, 85, 0, 50, 70, 30, 0, 40, 0, 30},
@@ -115,6 +120,7 @@ static void vp_note_on(uint32_t t, uint32_t note, uint32_t vel, uint32_t poly)  
     if (drum) {                                 /* a drum: its sound again takes its own voice (a hat cuts the last
                                                  * hat); a closed or pedal hat cuts the open one */
         lane = anm_drum_lane(note);
+        if (lane == ANM_DR_KICK && vp_duck_src == 1u) vp_duck_hit();   /* (DUCKING on the kick) */
         note = ANM_DRUM_NOTE[lane];
         poly = 1;
         if (lane == ANM_DR_HAT || lane == 6u)
@@ -443,14 +449,28 @@ static void vp_voice(anm_voice_t *x, const anm_patch_t *p, int32_t *out, int32_t
 /* the voices into their tracks' buffers (mono), then each track panned into the output and sent to the effects'
  * buses (anm_fx.h): the pan and the sends cost per track, not per voice */
 static int32_t vp_tb[ANM_TRACKS][256];          /* (a block is 256 frames at most) */
+static int32_t vp_dk[256];
 static int32_t vp_sb[ANM_TRACKS][256];          /* WIDTH: each track's side: to the left, and from the right */
 static uint32_t vp_tb_dirty = 0xFu;             /* bit t: vp_tb[t] may hold a sound (else zeros) */
 static void fx_render(int32_t *out, uint32_t n);
 static void fx_sends(int32_t tb[][256], uint32_t used, uint32_t n);
 static void vp_render(int32_t *out, uint32_t n)
 {
-    uint32_t v, i, t, active = 0, used = 0, sided = 0;
+    uint32_t v, i, t, active = 0, used = 0, sided = 0, ducking = 0;
     if (n > 256u) n = 256u;
+    if (vp_duck_amt && vp_duck_f < 0x7FFFFFFFu) {   /* DUCKING: the gain, frame by frame: down in 64 frames, held, then up
+                                                 * slowly at first, quicker at the end (the pump's curve) */
+        uint32_t rel = vp_duck_rel ? vp_duck_rel : 1u, amt = vp_duck_amt;
+        for (i = 0; i < n; i++, vp_duck_f++) {
+            int32_t e;
+            if (vp_duck_f < 64u) e = (int32_t)(vp_duck_f * 32767u / 64u);
+            else if (vp_duck_f - 64u >= rel) e = 0;
+            else { int32_t x = (int32_t)(((vp_duck_f - 64u) << 15) / rel); e = 32767 - ((x * x) >> 15); }
+            vp_dk[i] = 32767 - (int32_t)((amt * (uint32_t)e) >> 15);
+        }
+        ducking = 1;
+        if (vp_duck_f - 64u >= rel && vp_duck_f > 64u) vp_duck_f = 0x7FFFFFFFu;   /* (back up: nothing to do till the next) */
+    } else if (vp_duck_f < 0x7FFFFFFFu) vp_duck_f += n;
     for (v = 0; v < ANM_NV; v++) {
         anm_voice_t *x = &vp[v];
         const anm_patch_t *p = &anm_patch[x->track % ANM_TRACKS];
@@ -494,9 +514,13 @@ static void vp_render(int32_t *out, uint32_t n)
     for (t = 0; t < ANM_TRACKS; t++) {          /* each track that sounds: panned (a balance: the centre loses nothing) */
         uint32_t pan = vp_pan[t], peak = 0;
         int32_t gl = pan <= 64u ? 128 : (int32_t)(127u - pan) * 2, gr = pan >= 64u ? 128 : (int32_t)pan * 2;
-        const int32_t *tb = vp_tb[t], *sb = vp_sb[t];
+        int32_t *tb = vp_tb[t], *sb = vp_sb[t];
         uint32_t sd = sided >> t & 1u;
         if (!(used >> t & 1u)) continue;
+        if (ducking && anm_patch[t].engine != ENG_DRUM) {   /* (DUCKING: this track down, its sends too) */
+            for (i = 0; i < n; i++) tb[i] = (tb[i] * vp_dk[i]) >> 15;
+            if (sd) for (i = 0; i < n; i++) sb[i] = (sb[i] * vp_dk[i]) >> 15;
+        }
         if (sd) for (i = 0; i < n; i++) {       /* (WIDTH: the side, to the left and from the right) */
             int32_t z = sb[i];
             out[2u * i] += (z * gl) >> 7;

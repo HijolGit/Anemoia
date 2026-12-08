@@ -11,9 +11,9 @@ For the ambient box: less flat, wider, warmer.
 
 - **WIDTH** and **DRIFT** (EDIT 4/4), per track: a second oscillator a little out of tune, and the notes spread left
   and right; each voice wandering slowly in pitch and brightness, as old analogue ones
-- **DELAY** (FX 3/4): TONE (the repeats darker, or as bright as they come) and **WIDE** (the right side's repeats
+- **DELAY** (FX 3/5): TONE (the repeats darker, or as bright as they come) and **WIDE** (the right side's repeats
   later: stereo); its repeats waver a little with TAPE
-- **COLOR** (FX 4/4): DRIVE, the chorus's rate, **TAPE** (on the whole mix: a soft saturation, wow and flutter) and
+- **COLOR** (FX 4/5): DRIVE, the chorus's rate, **TAPE** (on the whole mix: a soft saturation, wow and flutter) and
   **AGE** (the highs dulled, a hiss)
 - Long divisions: **1/2, 1 BAR, 2 BARS** (SEQ 2/2); a long step's note held most of it, the generators' too (no swing
   there)
@@ -27,6 +27,11 @@ For the ambient box: less flat, wider, warmer.
   three notes; a STEP track with chords plays them with its voices together
 - **METRONOME** (GLOBAL, KNOB 3): OFF, REC (while REC is on) or ON; a click each beat, higher on the bar's first. The
   home screen counts the bars and beats (top right: 12.3)
+- **DUCKING** (FX 5/5): the tracks that are not drums turned down on each beat (or each kick of a drum track) and
+  brought back up over RELEASE (50 to 600 ms): the pump. DUCK 0 to 100 %; AUTOMATION and the LFOs reach DUCK and
+  RELEASE
+- **ANSWER HOLD** (SEQ 2/2, K4): the answer's notes held 1 to 16 steps (each ends when the next comes): long answer
+  basses
 - **OVERLAP** (SEQ 3/3, for TURING, MARKOV, TREE, EUCLID): some notes held long, sounding on under the next ones
   (deep pads); HOLD: 2 to 8 steps; three long notes a track at most (the oldest ends first). Turning it on says it may
   cause CPU spikes

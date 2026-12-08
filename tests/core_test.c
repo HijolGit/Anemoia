@@ -201,6 +201,22 @@ int main(int argc, char **argv)
         anm_stop();
         ans = (ev_n - b) / 2u;                  /* (on and off) */
         CHECK(ans == 9, "ANSWER, the keys' phrase of 3 notes, FADE 3: %u notes, want 9", ans);
+        {                                       /* HOLD: the same phrase, its notes held till the next one */
+            uint32_t on_at = 0, longest = 0, k;
+            anm_init();
+            for (t = 0; t < 4; t++) anm.trk[t].mute = t != 1;
+            anm.trk[1].mode = ANM_MODE_ANSWER; anm.trk[1].alisten = 0; anm.trk[1].avary = 0; anm.trk[1].afade = 1; anm.trk[1].ahold = 16;
+            anm_seed.t = 1; anm_seed.n = 3; anm_seed.len = 96;
+            for (i = 0; i < 3; i++) { anm_seed.pos[i] = (uint16_t)(i * 24u); anm_seed.deg[i] = (int8_t)(i * 2); anm_seed.vel[i] = 100; }
+            anm_seed.ready = 1;
+            for (now_tick = 0; now_tick < 3u * 96u; now_tick++) {
+                anm_tick(now_tick);
+                for (k = 0, b = 0; k < 128; k++) b |= held[1][k];
+                if (b) { if (!on_at) on_at = now_tick + 1u; } else if (on_at) { if (now_tick + 1u - on_at > longest) longest = now_tick + 1u - on_at; on_at = 0; }
+            }
+            anm_stop();
+            CHECK(longest >= 60u, "ANSWER HOLD 16: the notes sound %u ticks at most, want them joined", longest);
+        }
     }
     {                                           /* EVOLVE: AMOUNT changes the steps; GRAVITY all the way brings them back */
         uint32_t i, diff = 0, back = 1;

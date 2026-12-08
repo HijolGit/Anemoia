@@ -185,7 +185,8 @@ static volatile uint8_t lfo_new[NLFO];          /* its target just set (or a pro
     anm_patch_t patch[ANM_TRACKS];                                                                                        \
     uint8_t level[ANM_TRACKS], pan[ANM_TRACKS], send[ANM_TRACKS][FX_N], pre_idx[ANM_TRACKS], pre_mod[ANM_TRACKS];
 typedef struct { uint8_t ver, tempo, fx[8]; anm_song_t song; PROJ_HEAD_FIELDS lane_t lane[NLANE]; lfo_t lfo[NLFO];
-                 uint8_t fxb[4], rsv[12]; } proj_t;   /* (fxb: the delay's TONE, WIDE; TAPE, AGE) */
+                 uint8_t fxb[8], rsv[8]; } proj_t;   /* (fxb: the delay's TONE, WIDE; TAPE, AGE; DUCK, its SOURCE,
+                                                 * RELEASE: these three in 13's rsv, kept empty: off) */
 typedef struct { uint8_t ver, tempo, fx[4]; anm_song_v9_t song; PROJ_HEAD_FIELDS } proj7_t;   /* (1.0's) */
 typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v9_t song; PROJ_HEAD_FIELDS } proj8_t;
 typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v9_t song; PROJ_HEAD_FIELDS lane_t lane[NLANE]; } proj9_t;   /* (1.1's) */
@@ -205,7 +206,7 @@ static union {                                  /* an older project or autosave,
 static void proj_fxb_old(proj_t *o)             /* a project from before 12: the delay as it was (that tone, in the
                                                  * middle), no TAPE, no AGE: it sounds as it did */
 {
-    o->fxb[0] = 58; o->fxb[1] = 0; o->fxb[2] = 0; o->fxb[3] = 0;
+    o->fxb[0] = 58; o->fxb[1] = 0; o->fxb[2] = 0; o->fxb[3] = 0; o->fxb[4] = 0; o->fxb[5] = 0; o->fxb[6] = 50;
 }
 static void song_up_n(const uint8_t *head, const uint8_t *trk, uint32_t tsz, anm_song_t *o)   /* an older song: its
                                                  * tracks as they were (an old track is the start of a new one), what came
@@ -218,8 +219,8 @@ static void song_up_n(const uint8_t *head, const uint8_t *trk, uint32_t tsz, anm
         memset(k, 0, sizeof *k);
         k->ehits = 5; k->erot = 0; k->enote = 7; k->crule = 6; k->cdens = 40; k->cspan = 2; k->vmode = ANM_VM_POLY;
         k->glide = 0; k->mdrop = 0;
-        k->width = 0; k->drift = 0; k->ovl = 0; k->ohold = 4;
-        for (j = 0; j < 3u; j++) k->rsv[j] = 0;
+        k->width = 0; k->drift = 0; k->ovl = 0; k->ohold = 4; k->ahold = 1;
+        for (j = 0; j < 2u; j++) k->rsv[j] = 0;
         for (j = 0; j < ANM_STEPS; j++) k->sx[j][0] = k->sx[j][1] = ANM_SX_NONE;
         memcpy(k, trk + t * tsz, tsz);
     }
@@ -281,10 +282,11 @@ static void proj_take(void)                     /* (in the interrupt) the loaded
     fxp.drive = proj_io.fx[0]; fxp.size = proj_io.fx[1]; fxp.dtime = proj_io.fx[2] % FX_NDT; fxp.dfb = proj_io.fx[3];
     fxp.rtype = proj_io.fx[4] % RV_NTYPE; fxp.rtone = proj_io.fx[5]; fxp.rmod = proj_io.fx[6]; fxp.crate = proj_io.fx[7];
     fxp.dtone = proj_io.fxb[0]; fxp.dwide = proj_io.fxb[1]; fxp.tape = proj_io.fxb[2]; fxp.age = proj_io.fxb[3];
-    for (f = 0; f < NLANE; f++) { lane[f] = proj_io.lane[f]; if (lane[f].tgt >= 36u || lane[f].trk >= ANM_TRACKS) lane[f].used = 0; }
+    fxp.duck = proj_io.fxb[4]; fxp.dsrc = proj_io.fxb[5] & 1u; fxp.drel = proj_io.fxb[6] ? proj_io.fxb[6] : 50u;
+    for (f = 0; f < NLANE; f++) { lane[f] = proj_io.lane[f]; if (lane[f].tgt >= 38u || lane[f].trk >= ANM_TRACKS) lane[f].used = 0; }
     for (f = 0; f < NLFO; f++) {
         lfo[f] = proj_io.lfo[f];
-        if (lfo[f].tgt >= 36u || lfo[f].trk >= ANM_TRACKS) lfo[f].tgt = 0xFF;
+        if (lfo[f].tgt >= 38u || lfo[f].trk >= ANM_TRACKS) lfo[f].tgt = 0xFF;
         lfo_new[f] = 1;                         /* (the main loop takes its base again) */
     }
     for (t = 0; t < ANM_TRACKS; t++) { anm_pl[t].evo_dirty = 1; anm_pl[t].ans_n = 0; anm_pl[t].ans_keys = 0; anm_pl[t].mk_sig = 0; }
@@ -364,6 +366,8 @@ static void app_audio(int32_t *out, uint32_t n)
                      || (anm.trk[i].ovl && anm_ovl_mode(anm.trk[i].mode));   /* (OVERLAP: the long notes under the next) */
         anm.trk[i].drum = anm_patch[i].engine == ENG_DRUM;
     }
+    vp_duck_amt = (uint32_t)fxp.duck * 258u; vp_duck_src = fxp.dsrc;   /* (DUCKING: how much, on what, how long) */
+    vp_duck_rel = (50u + (uint32_t)fxp.drel * 550u / 127u) * 441u / 10u;
     vp_drain();                                 /* the keys and MIDI since the last block */
     tickq_n = 0;
     clock_audio(n);                             /* the transport: the ticks of this block, with their frames */
@@ -382,6 +386,7 @@ static void app_audio(int32_t *out, uint32_t n)
         pend_fire(base + at);
         while (q < tickq_n && (tickq_ofs[q] < n ? tickq_ofs[q] : n) <= at) {
             if (tickq_t[q] % 24u == 0u && met_n < 4u) { met_at[met_n] = at; met_acc[met_n++] = tickq_t[q] % 96u == 0u; }
+            if (tickq_t[q] % 24u == 0u && fxp.duck && !fxp.dsrc) vp_duck_hit();   /* (DUCKING on the beat) */
             anm_tick(tickq_t[q++]);
         }
         pend_fire(base + at);                   /* (a swing of 0 frames: at once) */
@@ -547,8 +552,8 @@ static void put_hz(char *p, uint32_t hz)        /* 440Hz, 2.4k, 12k */
     else { p = put_u(p, hz / 1000u); put(p, "k"); }
 }
 
-enum { PG_STEPS, PG_OSC, PG_MIX, PG_FILTER, PG_VOICE, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SCALE2, PG_SEQ, PG_SEQ2, PG_SEQ3, PG_FX, PG_FX2, PG_FXR, PG_FXD, PG_PRESET, PG_SAVE, PG_REC, PG_ARP, PG_EVO, PG_ANS, PG_LFO, PG_AUTO, PG_SETUP, PG_SETUP2, PG_SCENE, PG_N };
-static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "MIX", "FILTER", "VOICE", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "CHORD", "SEQ", "STEPS", "OVERLAP", "SENDS", "COLOR", "REVERB", "DELAY", "PRESETS", "PROJECTS", "REC", "ARP", "EVOLVE", "ANSWER", "LFO", "AUTOMATION", "SETUP", "LIGHTS", ""};
+enum { PG_STEPS, PG_OSC, PG_MIX, PG_FILTER, PG_VOICE, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SCALE2, PG_SEQ, PG_SEQ2, PG_SEQ3, PG_FX, PG_FX2, PG_FXR, PG_FXD, PG_FXK, PG_PRESET, PG_SAVE, PG_REC, PG_ARP, PG_EVO, PG_ANS, PG_LFO, PG_AUTO, PG_SETUP, PG_SETUP2, PG_SCENE, PG_N };
+static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "MIX", "FILTER", "VOICE", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "CHORD", "SEQ", "STEPS", "OVERLAP", "SENDS", "COLOR", "REVERB", "DELAY", "DUCKING", "PRESETS", "PROJECTS", "REC", "ARP", "EVOLVE", "ANSWER", "LFO", "AUTOMATION", "SETUP", "LIGHTS", ""};
 static const char *const SUBW_NAME[SUBW_N] = {"SINE", "TRI", "SQUARE", "SAW", "PULSE"};
 static const char *const CHIPW_NAME[CHIPW_N] = {"1-BIT", "2-BIT", "4-BIT", "8-BIT"};
 static const char *const FLT_NAME[FLT_N] = {"LP", "BP", "HP"};
@@ -656,13 +661,14 @@ enum { AT_CUT, AT_RESO, AT_ENV, AT_A, AT_D, AT_S, AT_R, AT_FA, AT_FD, AT_FS, AT_
        AT_SWING, AT_DECAY, AT_TONE, AT_MOD, AT_DRIVE, AT_CRATE, AT_FEED,
        AT_DTONE, AT_DWIDE, AT_TAPE, AT_AGE,     /* (12: the delay's TONE, WIDE; TAPE, AGE: all the tracks' too) */
        AT_WIDTH, AT_DRIFT,                      /* (12: a track's own again) */
+       AT_DUCK, AT_DREL,                        /* (13: DUCK, its RELEASE: all the tracks') */
        AT_N };                                  /* (kept in the projects: new ones only ever at the end) */
-_Static_assert(AT_N == 36, "proj_take checks the targets against 36");
-#define AT_IS_GLOBAL(t) ((t) >= AT_SWING && (t) < AT_WIDTH)   /* (all the tracks': not on one) */
+_Static_assert(AT_N == 38, "proj_take checks the targets against 38");
+#define AT_IS_GLOBAL(t) (((t) >= AT_SWING && (t) < AT_WIDTH) || (t) >= AT_DUCK)   /* (all the tracks': not on one) */
 static const char *const AT_NAME[AT_N] = {"CUTOFF", "RESO", "FLT ENV", "ATTACK", "DECAY", "SUSTAIN", "RELEASE",
     "F ATTACK", "F DECAY", "F SUSTAIN", "F RELEASE", "SUB", "NOISE", "PW", "FM INDEX", "FM FDBK", "FM DECAY", "VOLUME",
     "PAN", "DIST", "CHORUS", "REVERB", "DELAY", "SWING", "RV DECAY", "RV TONE", "RV MOD", "DRIVE", "CHO RATE", "FEEDBACK",
-    "DLY TONE", "DLY WIDE", "TAPE", "AGE", "WIDTH", "DRIFT"};
+    "DLY TONE", "DLY WIDE", "TAPE", "AGE", "WIDTH", "DRIFT", "DUCK", "DUCK REL"};
 static uint8_t *at_ptr(uint32_t tgt, uint32_t t)   /* the byte a target is, on track t */
 {
     anm_patch_t *p = &anm_patch[t & 3u];
@@ -680,6 +686,7 @@ static uint8_t *at_ptr(uint32_t tgt, uint32_t t)   /* the byte a target is, on t
     case AT_FEED: return &fxp.dfb;
     case AT_DTONE: return &fxp.dtone; case AT_DWIDE: return &fxp.dwide; case AT_TAPE: return &fxp.tape;
     case AT_AGE: return &fxp.age;       case AT_WIDTH: return &anm.trk[t & 3u].width;
+    case AT_DUCK: return &fxp.duck;     case AT_DREL: return &fxp.drel;
     default: return &anm.trk[t & 3u].drift;
     }
 }
@@ -693,6 +700,7 @@ static uint32_t knob_tgt(uint32_t pg, uint32_t i)   /* what KNOB i sweeps on pag
     case PG_FXR: return i == 1u ? AT_DECAY : i == 2u ? AT_TONE : i == 3u ? AT_MOD : 0xFFu;
     case PG_FX2: return i == 0u ? AT_DRIVE : i == 1u ? AT_CRATE : i == 2u ? AT_TAPE : AT_AGE;
     case PG_FXD: return i == 1u ? AT_FEED : i == 2u ? AT_DTONE : i == 3u ? AT_DWIDE : 0xFFu;
+    case PG_FXK: return i == 0u ? AT_DUCK : i == 2u ? AT_DREL : 0xFFu;
     case PG_VOICE: return p->engine == ENG_DRUM ? 0xFFu : i == 2u ? AT_WIDTH : i == 3u ? AT_DRIFT : 0xFFu;
     case PG_PRESET:
         if (p->engine == ENG_DRUM) return 0xFFu;
@@ -881,6 +889,12 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
         k[2].label = "TONE"; put_u(k[2].value, fxp.rtone * 100u / 127u); k[2].bar = fxp.rtone;
         k[3].label = "MOD"; put_u(k[3].value, fxp.rmod * 100u / 127u); k[3].bar = fxp.rmod;
         break;
+    case PG_FXK:                                /* FX 5/5: DUCKING (the tracks not drums, all together) */
+        k[0].label = "DUCK"; k[0].bar = fxp.duck;
+        if (fxp.duck) put(put_u(k[0].value, fxp.duck * 100u / 127u), "%"); else put(k[0].value, "OFF");
+        k[1].label = "SOURCE"; put(k[1].value, fxp.dsrc ? "KICK" : "BEAT");
+        k[2].label = "RELEASE"; put_ms(k[2].value, 50u + fxp.drel * 550u / 127u); k[2].bar = fxp.drel;
+        break;
     case PG_FXD:                                /* FX 3/4: the delay (all tracks) */
         k[0].label = "TIME"; put(k[0].value, FX_DT_NAME[fxp.dtime % FX_NDT]);
         k[1].label = "FEEDBK"; put_u(k[1].value, fxp.dfb * 100u / 127u); k[1].bar = fxp.dfb;
@@ -898,6 +912,10 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
         if (anm.trk[sel].mode != ANM_MODE_TURING) { k[1].label = "STEPS"; put_u(k[1].value, anm_len(sel)); }
         if (anm.trk[sel].mode == ANM_MODE_MARKOV) {   /* MARKOV 2/2: DROP, notes left out anew each time round */
             k[3].label = "DROP"; put(put_u(k[3].value, anm.trk[sel].mdrop * 100u / 127u), "%"); k[3].bar = anm.trk[sel].mdrop;
+        }
+        if (anm.trk[sel].mode == ANM_MODE_ANSWER) {   /* ANSWER 2/2: HOLD, its notes long (long basses) */
+            k[3].label = "HOLD"; put(put_u(k[3].value, anm.trk[sel].ahold ? anm.trk[sel].ahold : 1u), anm.trk[sel].ahold > 1u ? " STEPS" : " STEP");
+            k[3].bar = (int32_t)((anm.trk[sel].ahold ? anm.trk[sel].ahold : 1u) - 1u) * 127 / 15;
         }
         if (anm.trk[sel].mode == ANM_MODE_ATLAS) {   /* ATLAS 2/2: RANDOM, the map bent a little each time round */
             k[3].label = "RANDOM"; put(put_u(k[3].value, anm.trk[sel].arand * 100u / 127u), "%"); k[3].bar = anm.trk[sel].arand;
@@ -1191,6 +1209,11 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
         if (i == 2u) fxp.rtone = (uint8_t)clamp127(fxp.rtone + 2 * e);
         if (i == 3u) fxp.rmod = (uint8_t)clamp127(fxp.rmod + 2 * e);
         break;
+    case PG_FXK:
+        if (i == 0u) fxp.duck = (uint8_t)clamp127(fxp.duck + 2 * e);
+        if (i == 1u) fxp.dsrc = (uint8_t)step_in(fxp.dsrc, e, 2);
+        if (i == 2u) fxp.drel = (uint8_t)clamp127(fxp.drel + 2 * e);
+        break;
     case PG_FXD:
         if (i == 0u) fxp.dtime = (uint8_t)step_in(fxp.dtime, e, FX_NDT);
         if (i == 1u) fxp.dfb = (uint8_t)clamp127(fxp.dfb + 2 * e);
@@ -1226,6 +1249,7 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
         }
         if (i == 3u && tk->mode == ANM_MODE_ATLAS) tk->arand = (uint8_t)clamp127(tk->arand + 2 * e);
         if (i == 3u && tk->mode == ANM_MODE_MARKOV) tk->mdrop = (uint8_t)clamp127(tk->mdrop + 2 * e);
+        if (i == 3u && tk->mode == ANM_MODE_ANSWER) tk->ahold = (uint8_t)(1 + step_in((tk->ahold ? tk->ahold : 1) - 1, e, 16));
         if (i == 2u && seq_pages() > 1u) seq_page = (uint32_t)step_in((int32_t)seq_page, e, (int32_t)seq_pages());
         break;
     }
@@ -2075,7 +2099,7 @@ static void vis_reverb(void)                    /* FX 2/3: the reverb: its tail 
     uint32_t ty = fxp.rtype % RV_NTYPE, i;
     int32_t len = (ty == RV_HALL ? 130 : ty == RV_PLATE ? 100 : ty == RV_ROOM ? 40 : 50) * (40 + fxp.size) / 167;
     int32_t pre = ty == RV_HALL ? 10 : ty == RV_PLATE ? 3 : ty == RV_ROOM ? 1 : 0, x0 = 16, y0 = 120;
-    vis_title("REVERB", "2/4", C_ACC);
+    vis_title("REVERB", "2/5", C_ACC);
     text_c(120, 24, RV_NAME[ty], TRACK_COL[1]);
     text_c(120, 40, ABOUT[ty], C_OFF);
     cv_rect(x0, y0, 208, 1, C_GRID);
@@ -2099,7 +2123,7 @@ static void vis_fx(void)                        /* FX 1/2: the sends, track by t
     char s[24], *q;
     if (page == PG_FX) {
         q = put(s, "T"); q = put_u(q, sel + 1u); put(q, " SENDS");
-        vis_title(s, "1/4", TRACK_COL[sel]);
+        vis_title(s, "1/5", TRACK_COL[sel]);
         for (f = 0; f < FX_N; f++) text_c(64 + (int32_t)f * 46, 26, f == 0 ? "DST" : f == 1 ? "CHO" : f == 2 ? "REV" : "DLY", C_OFF);
         for (t = 0; t < 4u; t++) {
             int32_t y = 48 + (int32_t)t * 24;
@@ -2119,7 +2143,7 @@ static void vis_fx(void)                        /* FX 1/2: the sends, track by t
                                                  * right's under (later by WIDE); each darker by TONE, lower by FEEDBACK */
         int32_t e, step = FX_DT_16THS[fxp.dtime % FX_NDT] * 8, off = step * fxp.dwide / 254;
         int32_t a = 40, fb = fxp.dfb * 86 / 127;
-        vis_title("DELAY", "3/4", C_ACC);
+        vis_title("DELAY", "3/5", C_ACC);
         tx(8, 46, "L", C_OFF); tx(8, 106, "R", C_OFF);
         cv_rect(20, 74, 210, 1, C_GRID); cv_rect(20, 134, 210, 1, C_GRID);
         for (e = 0; e < 10 && a > 2; e++) {
@@ -2132,7 +2156,7 @@ static void vis_fx(void)                        /* FX 1/2: the sends, track by t
         text_c(120, 146, fxp.dwide ? "THE RIGHT LATER: WIDE" : "BOTH SIDES TOGETHER", C_OFF);
         return;
     }
-    vis_title("COLOR", "4/4", C_ACC);
+    vis_title("COLOR", "4/5", C_ACC);
     {                                           /* the clip: in to out, the drive bending it */
         int32_t x, py = 0, gain = 1 + fxp.drive / 8;
         cv_rect(14, 30, 96, 96, C_GRID); cv_rect(15, 31, 94, 94, C_BG);
@@ -2311,6 +2335,29 @@ static void vis_overlap(void)                   /* SEQ 3/3: the notes in a row, 
     text_c(120, 128, k->ovl ? "MORE VOICES AT ONCE: WATCH THE CPU" : "TURN OVERLAP: SOME NOTES HELD LONG", C_OFF);
     (void)n;
 }
+static void vis_duck(void)                      /* FX 5/5: the pump, a bar of it: the gain of the tracks (not the drums)
+                                                 * along four beats (or kicks), the place now lit */
+{
+    int32_t x, py = 0, x0 = 14, w = 212, yt = 40, h = 70;
+    uint32_t rel = (50u + fxp.drel * 550u / 127u) * 441u / 10u, amt = (uint32_t)fxp.duck * 258u;
+    uint32_t beat = clk_q ? clk_q : 22050u, tk = clk_tick ? clk_tick - 1u : 0u;
+    vis_title("DUCKING", "5/5", C_ACC);
+    for (x = 0; x < 4; x++) cv_rect(x0 + x * w / 4, yt - 4, 1, h + 8, C_GRID);   /* (the beats) */
+    for (x = 0; x < w; x++) {
+        uint32_t f = (uint32_t)(x % (w / 4)) * beat / (uint32_t)(w / 4);
+        int32_t e, g, y;
+        if (f < 64u) e = (int32_t)(f * 32767u / 64u);
+        else if (f - 64u >= rel) e = 0;
+        else { int32_t q = (int32_t)(((f - 64u) << 15) / rel); e = 32767 - ((q * q) >> 15); }
+        g = 32767 - (int32_t)((amt * (uint32_t)e) >> 15);
+        y = yt + h - g * h / 32767;
+        if (x) cv_line(x0 + x - 1, py, x0 + x, y, fxp.duck ? C_ACC : C_OFF);
+        py = y;
+    }
+    if (clk_run) { x = x0 + (int32_t)(tk % 96u) * w / 96; cv_rect(x - 1, yt - 4, 3, h + 8, C_HOT); }
+    text_c(120, 122, fxp.duck ? (fxp.dsrc ? "ON EACH KICK OF A DRUM TRACK" : "ON EACH BEAT") : "DUCK OFF", C_OFF);
+    text_c(120, 138, "THE TRACKS THAT ARE NOT DRUMS PUMP", C_OFF);
+}
 static void vis_lfo(void)                       /* LFO 1/2: the one picked, its shape over a cycle (where it is now: a
                                                  * dot), its target swaying; under it the four, a row each */
 {
@@ -2431,6 +2478,7 @@ static void draw_visual(void)
         if (page == PG_SEQ || page == PG_SEQ2) { vis_seq(); goto out; }
         if (page == PG_SEQ3) { vis_overlap(); goto out; }
         if (page == PG_FX || page == PG_FX2 || page == PG_FXD) { vis_fx(); goto out; }
+        if (page == PG_FXK) { vis_duck(); goto out; }
         if (page == PG_FXR) { vis_reverb(); goto out; }
         if (page == PG_PRESET) { vis_presets(); goto out; }
         if (page == PG_SAVE) { vis_projects(); goto out; }
@@ -2542,6 +2590,8 @@ static void lfo_unsway(proj_t *o)               /* in a project being kept: the 
         else if (v == &fxp.dwide) w = &o->fxb[1];
         else if (v == &fxp.tape) w = &o->fxb[2];
         else if (v == &fxp.age) w = &o->fxb[3];
+        else if (v == &fxp.duck) w = &o->fxb[4];
+        else if (v == &fxp.drel) w = &o->fxb[6];
         if (w) *w = (uint8_t)lfo_base[l];
     }
 }
@@ -2552,6 +2602,7 @@ static void proj_fill(proj_t *o)                 /* the music as it is now, into
     o->fx[0] = fxp.drive; o->fx[1] = fxp.size; o->fx[2] = fxp.dtime; o->fx[3] = fxp.dfb;
     o->fx[4] = fxp.rtype; o->fx[5] = fxp.rtone; o->fx[6] = fxp.rmod; o->fx[7] = fxp.crate;
     o->fxb[0] = fxp.dtone; o->fxb[1] = fxp.dwide; o->fxb[2] = fxp.tape; o->fxb[3] = fxp.age;
+    o->fxb[4] = fxp.duck; o->fxb[5] = fxp.dsrc; o->fxb[6] = fxp.drel; o->fxb[7] = 0;
     o->song = anm;
     for (t = 0; t < ANM_TRACKS; t++) {
         o->patch[t] = anm_patch[t];
@@ -2881,7 +2932,7 @@ static void app_step(void)
         page = page == PG_SAVE ? PG_STEPS : PG_SAVE; edit = 0; proj_key = 0xFFu;
     }   /* SEL: the scale and the root */
     if (rel & (1u << BTN_FX) && fx_down) {      /* FX let go: a tap (no key used) its pages in turn */
-        if (!fx_used && fm1_ms - fx_t < 400u) { page = page == PG_FX ? PG_FXR : page == PG_FXR ? PG_FXD : page == PG_FXD ? PG_FX2 : PG_FX; edit = 0; }
+        if (!fx_used && fm1_ms - fx_t < 400u) { page = page == PG_FX ? PG_FXR : page == PG_FXR ? PG_FXD : page == PG_FXD ? PG_FX2 : page == PG_FX2 ? PG_FXK : PG_FX; edit = 0; }
         fx_down = 0;
     }
     if (b & (1u << BTN_EDIT)) { page = page == PG_OSC ? PG_MIX : page == PG_MIX ? PG_FILTER : page == PG_FILTER ? PG_VOICE : PG_OSC; edit = 0; }   /* OSC, MIX, FILTER, VOICE, OSC.. */
@@ -2909,11 +2960,11 @@ static void app_step(void)
             w = step_in(w > n - 1 ? n - 1 : w, e, n);
             page = w == 0 ? PG_SEQ : w == 1 ? PG_SEQ2 : PG_SEQ3;
         }
-        else if (page == PG_FX || page == PG_FXR || page == PG_FXD || page == PG_FX2) {   /* (SENDS, REVERB, DELAY, COLOR: in a
-                                                 * row) */
-            static const uint8_t ORD[4] = {PG_FX, PG_FXR, PG_FXD, PG_FX2};
-            int32_t w = page == PG_FX ? 0 : page == PG_FXR ? 1 : page == PG_FXD ? 2 : 3;
-            page = ORD[step_in(w, e, 4)];
+        else if (page == PG_FX || page == PG_FXR || page == PG_FXD || page == PG_FX2 || page == PG_FXK) {   /* (SENDS, REVERB,
+                                                 * DELAY, COLOR, DUCKING: in a row) */
+            static const uint8_t ORD[5] = {PG_FX, PG_FXR, PG_FXD, PG_FX2, PG_FXK};
+            int32_t w = page == PG_FX ? 0 : page == PG_FXR ? 1 : page == PG_FXD ? 2 : page == PG_FX2 ? 3 : 4;
+            page = ORD[step_in(w, e, 5)];
         }
         else if (page == PG_SCALE || page == PG_SCALE2) page = e > 0 ? PG_SCALE2 : PG_SCALE;
         else if (page == PG_LFO || page == PG_AUTO) page = e > 0 ? PG_AUTO : PG_LFO;
@@ -2967,7 +3018,7 @@ static void app_step(void)
     led_btn(BTN_SEQ, page == PG_SEQ || page == PG_SEQ2 || page == PG_SEQ3);
     if (page == PG_SEQ3 && !anm_ovl_mode(anm.trk[sel].mode)) page = PG_SEQ2;   /* (another track, or mode: no OVERLAP) */
     led_btn(BTN_SEL, page == PG_SCALE || page == PG_SCALE2);
-    led_btn(BTN_FX, page == PG_FX || page == PG_FX2 || page == PG_FXR || page == PG_FXD);
+    led_btn(BTN_FX, page == PG_FX || page == PG_FX2 || page == PG_FXR || page == PG_FXD || page == PG_FXK);
     led_btn(BTN_EDIT, page == PG_OSC || page == PG_MIX || page == PG_FILTER || page == PG_VOICE);
     led_btn(BTN_ENV, page == PG_AMP || page == PG_FENV);
     led_btn(BTN_HOME, page == PG_STEPS || page == PG_SETUP || page == PG_SETUP2);
@@ -3088,6 +3139,7 @@ static void app_step(void)
     if (page == PG_SETUP2) st = (st ^ set.keyl ^ (uint32_t)set.btnl << 4 ^ (uint32_t)anm.scale << 8 ^ (uint32_t)anm.root << 12) * 16777619u;
     st = (st ^ fx_down ^ (fx_used || fm1_ms - fx_t >= 250u) << 1 ^ pk_cur << 2 ^ pk_want << 10 ^ (pk_prog >> 3) << 18) * 16777619u;
     if (page == PG_FX2 && (fxp.tape || fxp.age)) st = (st ^ fm1_ms / 64u) * 16777619u;   /* (the tape turning) */
+    if (page == PG_FXK) st = (st ^ (uint32_t)fxp.duck ^ (uint32_t)fxp.dsrc << 8 ^ (uint32_t)fxp.drel << 9 ^ (clk_run ? (clk_tick / 2u) : 0u) << 16) * 16777619u;
     if (page == PG_FX || page == PG_FX2 || page == PG_FXR || page == PG_FXD) { st = sig_bytes(st, &vp_send[0][0], sizeof vp_send); st = sig_bytes(st, (const uint8_t *)&fxp, sizeof fxp); }
     if (page == PG_SEQ || page == PG_SEQ2 || page == PG_SEQ3 || page == PG_SCALE || page == PG_SCALE2) {
         st = (st ^ anm.chrd << 16 ^ anm.voic << 20 ^ anm_pl[sel].chord << 24) * 16777619u;
