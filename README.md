@@ -61,13 +61,13 @@ tap or a hold on a button, nothing to confirm, every list stopping at its ends.
   **metronome** and a bar count; the **swing**; mute and solo
 - **AUTOMATION**: REC on, the music playing, every knob that sweeps (sound, mixer, sends, effects) is recorded step
   by step; up to 8 lanes, listed on LFO 2/2, each muted on its key
-- **4 LFOs** (LFO 1/2): any knob that sweeps, SINE, TRIANGLE, SAW, SQUARE, S&H, DRIFT, 8 bars to a 16th on the tempo
-- **PUNCH-IN** (FX held + a white key), on the whole mix: LOOP 1/4, 1/8, 1/16, 1/32, 1/8T, STUTTER, LP SWEEP, HP SWEEP
+- **4 LFOs** (LFO 1/2): any knob that sweeps, SINE, TRIANGLE, SAW, SQUARE, S&H, DRIFT, SMOOTH, 8 bars to a 16th on the tempo
+- **PUNCH-IN** (FX held + a white key), on the whole mix: LOOP 1/4, 1/8, 1/16, 1/32, 1/8T, STUTTER, LP SWEEP, HP SWEEP, locked to the beat (each begins on the next 16th)
 - **Engines**: **SUB** (sine, triangle, square, saw, pulse; a sub-octave, noise), **CHIP** (a triangle at 1, 2, 4, 8
   bits), **FM** (Felucca's four operators, eight algorithms), each through a resonant filter and two envelopes;
   **DRUM**: five kits of 16 sounds on the white keys, SLOOP's layout: 808, 909, LOFI, GAMEBOY (synthesised) and
   ACOUSTIC (sampled)
-- **34 sound presets** (SUB, CHIP, FM; seven AMBIENT ones: slow, wide, wandering), **4 send effects** (DIST, CHORUS, a
+- **44 sound presets** (SUB, CHIP, FM; seven AMBIENT ones: slow, wide, wandering; ten more, eighties and dusk, with MONO, LEGATO and GLIDE), **4 send effects** (DIST, CHORUS, a
   stereo DELAY on the tempo, and a REVERB of four kinds: ROOM, HALL, PLATE, SPRING); **TAPE** and **AGE** on the
   whole mix, a cassette's colour; **DUCKING**, the pump of the tracks on the beat or the kick
 - Each track's notes **wide** (a second oscillator a little out of tune, the notes spread left and right) and

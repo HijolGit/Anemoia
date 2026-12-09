@@ -51,7 +51,7 @@
  *              held: CLEAR the track's steps, after a warning (let go before the bar is full: nothing happens); on
  *              LFO 2/2: the lane picked
  *   LFO        tap 1: the LFOs: four (white keys 1-4 pick one), KNOB 1 its TARGET (a knob that sweeps, on the selected
- *              track), 2 SHAPE (SINE, TRIANGLE, SAW, SQUARE, S&H, DRIFT), 3 RATE (8 bars .. 1/16, on the tempo), 4
+ *              track), 2 SHAPE (SINE, TRIANGLE, SAW, SQUARE, S&H, DRIFT, SMOOTH), 3 RATE (8 bars .. 1/16, on the tempo), 4
  *              DEPTH; tap 2: AUTOMATION, the lanes (KNOB 1 one of them, 2 its MUTE; white keys 1-8 mute them)
  *   ARP        tap 1: ARP, the selected track's arpeggiator over the keys held (KNOB 1 OFF, UP, DOWN, UP-DN, RANDOM,
  *              PLAYED; 2 RATE; 3 OCTAVES; 4 LATCH); tap 2: EVOLVE (KNOB 1 EVERY OFF..16 bars, 2 AMOUNT of the track that
@@ -375,6 +375,7 @@ static void app_audio(int32_t *out, uint32_t n)
     if (was_running && !clk_run) { anm_stop(); pend_n = 0; }   /* stopped: the held notes end, the late ones too */
     was_running = clk_run;
     base = vp_frames;
+    pk_gate = clk_run ? -1 : 0;                 /* (PUNCH-IN: on the next 16th; stopped, at once) */
     while (at < n || q < tickq_n) {             /* render up to the next tick or late note, then let it play */
         uint32_t next = n, i;
         if (q < tickq_n) next = tickq_ofs[q] < n ? tickq_ofs[q] : n;
@@ -388,6 +389,7 @@ static void app_audio(int32_t *out, uint32_t n)
         while (q < tickq_n && (tickq_ofs[q] < n ? tickq_ofs[q] : n) <= at) {
             if (tickq_t[q] % 24u == 0u && met_n < 4u) { met_at[met_n] = at; met_acc[met_n++] = tickq_t[q] % 96u == 0u; }
             if (tickq_t[q] % 24u == 0u && fxp.duck && !fxp.dsrc) vp_duck_hit();   /* (DUCKING on the beat) */
+            if (tickq_t[q] % 6u == 0u && pk_gate < 0) pk_gate = (int32_t)at;   /* (a 16th: PUNCH-IN may begin here) */
             anm_tick(tickq_t[q++]);
         }
         pend_fire(base + at);                   /* (a swing of 0 frames: at once) */
@@ -782,8 +784,8 @@ static uint32_t lane_count(void) { uint32_t l, n = 0; for (l = 0; l < NLANE; l++
 /* ---- LFOs: each sways its target round a base: the value as last set by anything else (a knob, AUTOMATION, a preset,
  * a project), taken back whenever the value is found other than the LFO left it. The phase runs on the tempo, and
  * starts again with PLAY and at each of its cycles' starts on the clock */
-enum { LS_SINE, LS_TRI, LS_SAW, LS_SQUARE, LS_SH, LS_DRIFT, LS_N };
-static const char *const LS_NAME[LS_N] = {"SINE", "TRIANGLE", "SAW", "SQUARE", "S&H", "DRIFT"};
+enum { LS_SINE, LS_TRI, LS_SAW, LS_SQUARE, LS_SH, LS_DRIFT, LS_SMOOTH, LS_N };
+static const char *const LS_NAME[LS_N] = {"SINE", "TRIANGLE", "SAW", "SQUARE", "S&H", "DRIFT", "SMOOTH"};
 #define NLRATE 8u
 static const uint16_t LR_TICKS[NLRATE] = {768, 384, 192, 96, 48, 24, 12, 6};
 static const char *const LR_NAME[NLRATE] = {"8 BARS", "4 BARS", "2 BARS", "1 BAR", "1/2", "1/4", "1/8", "1/16"};
@@ -800,6 +802,11 @@ static int32_t lfo_wave(uint32_t l)             /* its shape at its phase: -3276
     case LS_SQUARE: return ph < 0x80000000u ? 32767 : -32767;
     case LS_SH: return lfo_sh[l][0];
     case LS_DRIFT: return lfo_sh[l][0] + (((lfo_sh[l][1] - lfo_sh[l][0]) >> 1) * (int32_t)(x >> 1) >> 14);
+    case LS_SMOOTH: {                           /* SMOOTH: to the next random value along a curve (3t^2 - 2t^3), no
+                                                 * corners */
+        int32_t t = (int32_t)(x >> 1), t2 = t * t >> 15, w = (3 * t2 - (2 * t2 * t >> 15));
+        return lfo_sh[l][0] + (int32_t)((int64_t)(lfo_sh[l][1] - lfo_sh[l][0]) * w >> 15);
+    }
     default: return vp_sine(ph);
     }
 }
@@ -845,6 +852,15 @@ static void lfo_run(void)                       /* the main loop's: the phases o
         *v = (uint8_t)out; lfo_wrote[l] = (int16_t)out;
     }
 }
+static void lfo_clear(uint32_t l)               /* REC held on LFO 1/2: this one off, its target back on its base */
+{
+    if (lfo[l].tgt < AT_N && lfo_wrote[l] >= 0) {
+        uint8_t *v = at_ptr(lfo[l].tgt, lfo[l].trk);
+        if (*v == (uint8_t)lfo_wrote[l]) *v = (uint8_t)lfo_base[l];
+    }
+    memset(&lfo[l], 0, sizeof lfo[l]);
+    lfo[l].tgt = 0xFF; lfo[l].rate = 3; lfo_wrote[l] = -1; lfo_out[l] = 0;
+}
 static void lfo_target(uint32_t l, int32_t e)   /* KNOB 1: the target, OFF and the list (on the selected track) */
 {
     lfo_t *f = &lfo[l];
@@ -868,7 +884,7 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
             k[1].label = "OCTAVE"; k[1].bar = (o + 2) * 127 / 4;
             if (o > 0) put_u(put(k[1].value, "+"), (uint32_t)o); else if (o < 0) put_u(put(k[1].value, "-"), (uint32_t)-o); else put(k[1].value, "0");
         }
-        k[2].label = "SWING"; put(put_u(k[2].value, 50u + anm.swing * 25u / 127u), "%"); k[2].bar = anm.swing;   /* (all tracks) */
+        k[2].label = "SWING"; put(put_u(k[2].value, (anm.swing * 100u + 63u) / 127u), "%"); k[2].bar = anm.swing;   /* (all tracks) */
         k[3].label = "PAN"; k[3].bar = vp_pan[sel];
         if (vp_pan[sel] == 64u) put(k[3].value, "C");
         else { char *w = put(k[3].value, vp_pan[sel] < 64u ? "L" : "R"); put_u(w, vp_pan[sel] < 64u ? 64u - vp_pan[sel] : vp_pan[sel] - 64u); }
@@ -2401,7 +2417,7 @@ static void vis_lfo(void)                       /* LFO 1/2: the one picked, its 
             cv_rect(190 + (m < 0 ? m : 0), y + 4, m < 0 ? -m : m ? m : 1, 4, c);
         }
     }
-    text_c(120, 160, f->tgt < AT_N ? "KEYS 1-4: AN LFO  LFO: AUTOMATION" : "KNOB 1: WHAT IT SWAYS (THIS TRACK)", C_OFF);
+    text_c(120, 160, f->tgt < AT_N ? "KEYS 1-4: AN LFO  HOLD REC: CLEAR" : "KNOB 1: WHAT IT SWAYS (THIS TRACK)", C_OFF);
 }
 static void vis_auto(void)                      /* LFO 2/2: the lanes, a row each: its key, its track, what it moves,
                                                  * its values step by step (the step playing lit); muted: dimmed */
@@ -2441,6 +2457,7 @@ static void vis_clear(void)                     /* REC held: the warning, a bar 
     char s[24], *q;
     if (rec_cleared) {
         if (page == PG_AUTO) { q = put(s, "LANE "); q = put_u(q, lane_sel + 1u); put(q, " CLEARED"); }
+        else if (page == PG_LFO) { q = put(s, "LFO "); q = put_u(q, lfo_sel % NLFO + 1u); put(q, " CLEARED"); }
         else { q = put(s, "T"); q = put_u(q, sel + 1u); put(q, " CLEARED"); }
         text_c(120, 76, s, C_ACC);
         return;
@@ -2449,6 +2466,11 @@ static void vis_clear(void)                     /* REC held: the warning, a bar 
         q = put(s, "CLEAR LANE "); q = put_u(q, lane_sel + 1u); put(q, "?");
         text_c(120, 46, s, C_ACC);
         text_c(120, 66, lane[lane_sel].used ? AT_NAME[lane[lane_sel].tgt % AT_N] : "(EMPTY)", C_TXT);
+    } else if (page == PG_LFO) {
+        const lfo_t *f = &lfo[lfo_sel % NLFO];
+        q = put(s, "CLEAR LFO "); q = put_u(q, lfo_sel % NLFO + 1u); put(q, "?");
+        text_c(120, 46, s, C_ACC);
+        text_c(120, 66, f->tgt < AT_N ? AT_NAME[f->tgt] : "(OFF)", C_TXT);
     } else {
         q = put(s, "CLEAR T"); q = put_u(q, sel + 1u); put(q, "?");
         text_c(120, 46, s, TRACK_COL[sel]);
@@ -2914,6 +2936,7 @@ static void app_step(void)
                                                  * (on LFO 2/2: the lane picked) */
         uint32_t i;
         if (page == PG_AUTO) lane_clear(lane_sel);
+        else if (page == PG_LFO) lfo_clear(lfo_sel % NLFO);
         else {
             for (i = 0; i < ANM_STEPS; i++) anm.trk[sel].step[i].on = 0;
             anm_pl[sel].evo_dirty = 1;
@@ -2995,9 +3018,10 @@ static void app_step(void)
         if (i >= 0) {
             pre_idx[sel] = (uint8_t)i; pre_mod[sel] = 0;
             anm_patch[sel] = ANM_PRESETS[i].p;  /* (bytes: the interrupt reads each once a chunk) */
-            if ((uint32_t)i >= ANM_PRESET_AMB) {   /* (an AMBIENT one: its WIDTH, DRIFT on the track too) */
-                anm.trk[sel].width = ANM_PRESET_AMB_WD[(uint32_t)i - ANM_PRESET_AMB][0];
-                anm.trk[sel].drift = ANM_PRESET_AMB_WD[(uint32_t)i - ANM_PRESET_AMB][1];
+            if ((uint32_t)i >= ANM_PRESET_AMB) {   /* (from AMBIENT on: its WIDTH, DRIFT, voice, GLIDE on the track too) */
+                const uint8_t *w = ANM_PRESET_TRK[(uint32_t)i - ANM_PRESET_AMB];
+                anm.trk[sel].width = w[0]; anm.trk[sel].drift = w[1];
+                if (w[2] != 0xFFu) { anm.trk[sel].vmode = w[2]; anm.trk[sel].glide = w[3]; }
             }
         }
         boot_title = 0; page = PG_PRESET; edit = 0;

@@ -6,7 +6,10 @@
  *   8 HP SWEEP   a high-pass opening over two beats
  * The loops borrow the DELAY's line (the echoes stop meanwhile, and start again empty): 24000 stereo frames, so a
  * slice longer than that is halved till it fits. In and out through a short fade, as are the loop's seams.
- * The main loop sets pk_want (an effect, or PK_OFF) and pk_fpq (frames a quarter); the interrupt does the rest. */
+ * Locked to the beat: an effect begins on the next 16th of the clock (at once when it is stopped), so the loops are
+ * taken from the grid and repeat in time; it ends as soon as the key is let go.
+ * The main loop sets pk_want (an effect, or PK_OFF) and pk_fpq (frames a quarter); the interrupt sets pk_gate (the frame
+ * of this block where a 16th falls, -1: none) and does the rest. */
 #ifndef ANM_PUNCH_H
 #define ANM_PUNCH_H
 
@@ -15,6 +18,7 @@ enum { PK_LOOP4, PK_LOOP8, PK_LOOP16, PK_LOOP32, PK_LOOP8T, PK_STUTTER, PK_LPSWE
 static const char *const PK_NAME[PK_N] = {"LOOP 1/4", "LOOP 1/8", "LOOP 1/16", "LOOP 1/32", "LOOP 1/8T", "STUTTER",
                                            "LP SWEEP", "HP SWEEP"};
 static volatile uint32_t pk_want = PK_OFF, pk_fpq = 22050;   /* (from the main loop) */
+static int32_t pk_gate = -1;                    /* (this block: where an effect may begin, frames; -1 not here) */
 static volatile uint32_t pk_cur = PK_OFF;       /* the effect heard (the screen reads it) */
 static volatile uint32_t pk_prog;               /* how far it has gone, 0..255 (the screen) */
 static uint32_t pk_mix, pk_t, pk_len, pk_cap, pk_borrowed;   /* the wet's share (0..256), frames since it began, the
@@ -68,10 +72,11 @@ static void punch_block(int32_t *out, uint32_t n)
     uint32_t want = pk_want, i, cur = pk_cur, e;
     int32_t f = 0;
     if (cur == PK_OFF && want == PK_OFF) return;
-    if (cur != want && pk_mix == 0u) {          /* (faded out: the one wanted now begins) */
-        if (cur != PK_OFF) pk_end();
+    if (cur != want && pk_mix == 0u) {          /* (faded out: the one wanted begins, on the grid) */
+        if (cur != PK_OFF) { pk_end(); cur = PK_OFF; pk_cur = PK_OFF; }
+        if (want == PK_OFF || pk_gate < 0 || (uint32_t)pk_gate >= n) return;   /* (not on a 16th yet: the next block) */
+        out += 2u * (uint32_t)pk_gate; n -= (uint32_t)pk_gate;
         cur = want; pk_cur = cur;
-        if (cur == PK_OFF) return;
         pk_start(cur);
     }
     e = cur;

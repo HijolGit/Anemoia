@@ -69,7 +69,7 @@ track; **PRESETS** goes through the sound bank (on a DRUM track: the kits).
 
 The home page shows the four tracks as squares (T1 and T3 on the left, T2 and T4 on the right), with the tempo and
 scale at the top and the bar and beat counting on the right while it plays. The battery is at the bottom right.
-The knobs here are the selected track's **VOLUME**, **OCTAVE** (-2 to +2), **SWING** and **PAN**.
+The knobs here are the selected track's **VOLUME**, **OCTAVE** (-2 to +2), **SWING** (0 %: straight, 100 %: every second 16th as late as it goes) and **PAN**.
 
 Hold **GLO** and press white keys 1-4 to **mute** tracks, or 5-8 to **solo** them.
 
@@ -122,7 +122,7 @@ or never.
 
 ## Sound (PRESETS, EDIT, ENV)
 
-Turn **PRESETS** to go through the 34 sounds; the last seven are **AMBIENT** pads (slow, wide, drifting). On a DRUM
+Turn **PRESETS** to go through the 44 sounds. Seven are **AMBIENT** pads (slow, wide, drifting); the last ten, from POLY STRINGS on, lean on the eighties and the dusk, and set the track's voice too (SOLO LEAD and SLOW GLIDE play LEGATO with a GLIDE, SYNTH BASS MONO). On a DRUM
 track it picks between the five kits (808, 909, LOFI, GAMEBOY, ACOUSTIC), each with 16 sounds on the white keys.
 
 **EDIT** goes deeper:
@@ -159,7 +159,8 @@ Tap **FX** to cycle through its five pages:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Effect | LOOP 1/4 | LOOP 1/8 | LOOP 1/16 | LOOP 1/32 | LOOP 1/8T | STUTTER | LP SWEEP | HP SWEEP |
 
-The loops borrow the delay's memory, so the delay is silent while one plays.
+Each effect is locked to the beat: it begins on the next 16th while the music plays (at once when it is stopped), so
+the loops repeat in time. The loops borrow the delay's memory, so the delay is silent while one plays.
 
 ## Movement: ARP, EVOLVE, ANSWER
 
@@ -177,8 +178,8 @@ The loops borrow the delay's memory, so the delay is silent while one plays.
 <p align="center"><img src="media/automation.png" width="240" alt="AUTOMATION: a lane"></p>
 
 **LFO 1/2** has four LFOs. White keys 1-4 pick one; then KNOB 1 sets the **TARGET** (any knob that sweeps, on a track
-or in the effects), KNOB 2 the **SHAPE** (SINE, TRIANGLE, SAW, SQUARE, S&H, DRIFT), KNOB 3 the **RATE** (8 bars to a
-16th, on the tempo) and KNOB 4 the **DEPTH**.
+or in the effects), KNOB 2 the **SHAPE** (SINE, TRIANGLE, SAW, SQUARE, S&H, DRIFT, SMOOTH: a random line with no corners), KNOB 3 the **RATE** (8 bars to a
+16th, on the tempo) and KNOB 4 the **DEPTH**. **Hold REC** here to clear the selected LFO (a warning comes first).
 
 **LFO 2/2** lists the **AUTOMATION** lanes (up to 8) that you recorded with REC on. KNOB 1 picks a lane and KNOB 2
 mutes it; white keys 1-8 also mute lanes. Hold REC on this page to clear the selected lane.

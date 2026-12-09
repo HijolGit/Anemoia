@@ -5,6 +5,17 @@ Every Anemoia release. The packages and their build attestations are on the
 [download page](https://hijolgit.github.io/Anemoia/). Identity: FM-1_2636642 from 2.0.2 (before: FM-1_94Y for release X.Y).
 (Dinghy's own history, the platform underneath: [docs/DINGHY-CHANGELOG.md](docs/DINGHY-CHANGELOG.md).)
 
+## 2.1 – 2026-12-09
+
+- **10 new presets** (44 in all), the eighties and the dusk: POLY STRINGS, BRASS STAB, SOLO LEAD, SQUARE LEAD, SYNTH
+  BASS, SWEEP PAD, FM HALO, SLOW GLIDE, NIGHT BASS, TIDE. With the filter's envelope, and they set the track's voice
+  too: LEGATO and GLIDE (SOLO LEAD, SLOW GLIDE, NIGHT BASS), MONO (SQUARE LEAD, SYNTH BASS), WIDTH and DRIFT
+- **LFO**: a new shape, **SMOOTH** (a random line with no corners, softer than DRIFT); **REC held** on LFO 1/2 clears
+  the selected LFO, after the warning, as it does a track or a lane
+- **PUNCH-IN locked to the beat**: each effect begins on the next 16th, so the loops are taken from the grid and repeat
+  in time (at once when the music is stopped)
+- **SWING** reads 0 to 100 % (it read 50 to 75 %, the share of the pair; the swing itself is as it was)
+
 ## 2.0.2 – 2026-12-08
 
 - Anemoia's own identity on the FM-1: **FM-1_2636642**, the same for every version (until 2.0.1: FM-1_94Y, and

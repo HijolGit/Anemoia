@@ -50,9 +50,29 @@ static const anm_preset_t ANM_PRESETS[] = {
     {"DEEP DRONE",    {ENG_SUB, SUBW_SQUARE, CHIPW_4B, 64,100,  0, FLT_LP,  44, 30, 20,110,110, 127, 112,110,110, 100,112}},
     {"CHIP DREAM",    {ENG_CHIP,SUBW_SAW,    CHIPW_8B, 64,  0,  0, FLT_LP,  78, 10, 20, 98, 96, 110, 106,  0, 64,   0, 64}},
     {"GLASS SWELL",   {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0, 100, 100, 110, 108, 0, 64, 0, 64, 0, 4, 2, 1, 5, 30, 110, 0}},
+    /* 2.1: the eighties and more dusk, with the voice's ways too (MONO, LEGATO, GLIDE: ANM_PRESET_TRK below) and the
+     * filter's envelope */
+    /*                    eng      wave        chip      pw  sub noi  flt     cut res env   A   D    S    R    fA  fD   fS  fR */
+    {"POLY STRINGS",  {ENG_SUB, SUBW_PULSE,  CHIPW_4B, 44,  0,  0, FLT_LP,  66, 10, 30, 92, 96, 110, 100, 96,100,  90,100}},
+    {"BRASS STAB",    {ENG_SUB, SUBW_SAW,    CHIPW_4B, 64, 20,  0, FLT_LP,  46, 20, 85, 40, 80, 100,  82, 70, 86,  50, 82}},
+    {"SOLO LEAD",     {ENG_SUB, SUBW_SAW,    CHIPW_4B, 64, 30,  0, FLT_LP,  74, 45, 40,  8, 80, 110,  76,  0, 80,  60, 76}},
+    {"SQUARE LEAD",   {ENG_SUB, SUBW_PULSE,  CHIPW_4B, 52,  0,  0, FLT_LP,  84, 20, 20,  4, 80, 100,  72,  0, 76,  70, 72}},
+    {"SYNTH BASS",    {ENG_SUB, SUBW_SAW,    CHIPW_4B, 64, 70,  0, FLT_LP,  38, 50, 80,  0, 74,  70,  60,  0, 70,  20, 60}},
+    {"SWEEP PAD",     {ENG_SUB, SUBW_SAW,    CHIPW_4B, 64, 20, 10, FLT_LP,  40, 50, 90,100,100, 116, 108,112,112,  90,108}},
+    {"FM HALO",       {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0,  96, 100, 110, 106, 0, 64, 0, 64, 0, 4, 1, 2, 5, 40, 110, 6}},
+    {"SLOW GLIDE",    {ENG_SUB, SUBW_TRI,    CHIPW_4B, 64, 20,  0, FLT_LP,  70, 20, 25, 90,100, 116, 104, 90,100,  90,104}},
+    {"NIGHT BASS",    {ENG_SUB, SUBW_SINE,   CHIPW_4B, 64, 60,  0, FLT_LP,  50,  0, 10, 40, 90, 116,  90, 40, 90, 100, 90}},
+    {"TIDE",          {ENG_SUB, SUBW_SAW,    CHIPW_4B, 64, 40, 40, FLT_BP,  60, 70, 70,108,110, 100, 112,112,112,  40,112}},
 };
-/* AMBIENT's presets: the first of them, and the WIDTH, DRIFT each gives its track */
+/* From AMBIENT on, a preset sets its track too: WIDTH, DRIFT, the voice (POLY, MONO, LEGATO; 0xFF: left as it is) and
+ * GLIDE */
 #define ANM_PRESET_AMB 27u
-_Static_assert(sizeof ANM_PRESETS / sizeof ANM_PRESETS[0] == ANM_PRESET_AMB + 7u, "AMBIENT: 7 presets at the end");
-static const uint8_t ANM_PRESET_AMB_WD[][2] = {{90, 50}, {70, 40}, {110, 70}, {80, 90}, {60, 30}, {90, 60}, {50, 30}};
+static const uint8_t ANM_PRESET_TRK[][4] = {
+    {90, 50, 0xFF, 0}, {70, 40, 0xFF, 0}, {110, 70, 0xFF, 0}, {80, 90, 0xFF, 0}, {60, 30, 0xFF, 0}, {90, 60, 0xFF, 0},
+    {50, 30, 0xFF, 0},                          /* (AMBIENT, 2.0) */
+    {100, 30, 0, 0}, {60, 20, 0, 0}, {20, 15, 2, 45}, {30, 10, 1, 25}, {0, 0, 1, 12}, {110, 50, 0, 0}, {90, 30, 0, 0},
+    {80, 70, 2, 95}, {0, 20, 2, 40}, {100, 90, 0, 0},
+};
+_Static_assert(sizeof ANM_PRESETS / sizeof ANM_PRESETS[0] == ANM_PRESET_AMB + sizeof ANM_PRESET_TRK / 4u,
+               "every preset from AMBIENT on has its track's settings");
 #define ANM_NPRESET (sizeof ANM_PRESETS / sizeof ANM_PRESETS[0])
