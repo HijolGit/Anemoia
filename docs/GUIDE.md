@@ -68,7 +68,8 @@ track; **PRESETS** goes through the sound bank (on a DRUM track: the kits).
 <p align="center"><img src="media/home2.png" width="240" alt="Home: the four tracks, the sun behind them"></p>
 
 The home page shows the four tracks as squares (T1 and T3 on the left, T2 and T4 on the right), with the tempo and
-scale at the top and the bar and beat counting on the right while it plays. The battery is at the bottom right.
+scale at the top and the bar and beat counting on the right while it plays. The count goes round the longest loop of the four tracks
+(its steps times its division): with an 8-bar track it runs 1.1 to 8.4, then starts again. The battery is at the bottom right.
 The knobs here are the selected track's **VOLUME**, **OCTAVE** (-2 to +2), **SWING** (0 %: straight, 100 %: every second 16th as late as it goes) and **PAN**.
 
 Hold **GLO** and press white keys 1-4 to **mute** tracks, or 5-8 to **solo** them.
@@ -205,7 +206,7 @@ example after trying another firmware.
 <img src="media/cat.gif" width="200" alt="CAT">
 </p>
 
-**Hold HOME** for SETUP: the **PALETTE** (7 pastel inks on dark, one on warm paper), the **TEXT** face and the
+**Hold HOME** for SETUP (it also shows the version, and the identity FM-1_2636642 that installers see): the **PALETTE** (7 pastel inks on dark, one on warm paper), the **TEXT** face and the
 **SCENE** (SUNSET, CAMPFIRE, CAT). Tap HOME twice to watch the scene. Its wind follows the tempo, and the cat
 watches the sunset.
 

@@ -5,6 +5,12 @@ Every Anemoia release. The packages and their build attestations are on the
 [download page](https://hijolgit.github.io/Anemoia/). Identity: FM-1_2636642 from 2.0.2 (before: FM-1_94Y for release X.Y).
 (Dinghy's own history, the platform underneath: [docs/DINGHY-CHANGELOG.md](docs/DINGHY-CHANGELOG.md).)
 
+## 2.1.1 – 2026-12-09
+
+- The bar count on the home page goes round the **longest loop** of the four tracks (its steps times its division),
+  instead of counting on forever
+- **SETUP** (HOME held) shows the version and the identity, FM-1_2636642 (unchanged)
+
 ## 2.1 – 2026-12-09
 
 - **10 new presets** (44 in all), the eighties and the dusk: POLY STRINGS, BRASS STAB, SOLO LEAD, SQUARE LEAD, SYNTH

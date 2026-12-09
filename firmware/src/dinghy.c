@@ -1485,7 +1485,14 @@ static void vis_steps(void)                     /* home, as Tessera's: each trac
     vis_sun();
     {                                           /* the BAR and the beat (running: 12.3), on the right */
         char bb[12], *w;
-        uint32_t tk = clk_tick ? clk_tick - 1u : 0u;
+        uint32_t tk = clk_tick ? clk_tick - 1u : 0u, lp = 0, j;
+        for (j = 0; j < ANM_TRACKS; j++) {      /* (counted round the longest loop of the four: its steps x division, in
+                                                 * whole beats) */
+            uint32_t d = anm.trk[j].div ? anm.trk[j].div : 6u, l = anm_len(j) * d;
+            if (l > lp) lp = l;
+        }
+        lp = (lp + 23u) / 24u * 24u;
+        if (lp) tk %= lp;
         w = put_u(bb, clk_run ? tk / 96u + 1u : 1u); w = put(w, "."); put_u(w, clk_run ? tk / 24u % 4u + 1u : 1u);
         vis_title(s, bb, clk_run ? C_TXT : C_OFF);
     }
@@ -2273,8 +2280,16 @@ static void vis_setup(void)                     /* SETUP: the palettes, a swatch
         for (j = 0; j < 4u; j++) cv_rect(x + 60 + (int32_t)j * 11, y + 5, 9, 10, RGB(T->c[7 + j][0], T->c[7 + j][1], T->c[7 + j][2]));
         tx(x + 4, y + 2, T->name, RGB(T->c[1][0], T->c[1][1], T->c[1][2]));
     }
-    text_c(120, 132, set.font ? "SMOOTH TEXT, AS ON SLOOP" : "PIXEL TEXT, 5 X 7, AS ON TESSERA", C_OFF);
-    text_c(120, 152, "SELECT: THE LIGHTS  HOME: BACK", C_OFF);
+    text_c(120, 128, set.font ? "SMOOTH TEXT, AS ON SLOOP" : "PIXEL TEXT, 5 X 7, AS ON TESSERA", C_OFF);
+    {                                           /* the version, and the identity installers see */
+        char v[48], *q = put(v, "ANEMOIA ");
+        q = put(q, APP_VER[0] == '0' && APP_VER[1] == '.' && APP_VER[2] == '0' && !APP_VER[3] ? "DEV BUILD" : APP_VER);
+#ifdef FELUCCA_ID
+        q = put(q, "  "); put(q, FELUCCA_ID);
+#endif
+        text_c(120, 142, v, C_TXT);
+    }
+    text_c(120, 156, "SELECT: THE LIGHTS  HOME: BACK", C_OFF);
 }
 static void vis_lights(void)                    /* SETUP 2/2: the lights, the keyboard drawn as they will be lit */
 {
