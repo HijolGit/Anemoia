@@ -10,7 +10,7 @@ light engines on a fixed voice budget, and a pixel-art dusk to look at while it 
 <a href="https://hijolgit.github.io/Anemoia/"><b>Download and install</b></a> ·
 <a href="https://hijolgit.github.io/Anemoia/sim/"><b>Try it in your browser</b></a> ·
 <a href="docs/GUIDE.md"><b>Guide</b></a> ·
-<a href="https://youtu.be/ENCaTosGDao"><b>Video</b></a> ·
+<a href="https://youtu.be/wHFmz5s5Jcc"><b>Video</b></a> ·
 <a href="https://github.com/HijolGit/Anemoia/releases/latest">Latest release</a>
 </p>
 
