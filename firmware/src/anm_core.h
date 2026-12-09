@@ -136,7 +136,9 @@ typedef struct {
     uint8_t ovl, ohold;
     uint8_t ahold;                              /* ANSWER (SEQ 2/2): its notes held this many steps (0, 1: one), or till the
                                                  * next one comes */
-    uint8_t rsv[2];                             /* (kept for what comes: the projects need not change) */
+    int8_t dshift;                              /* a drum track (EDIT, OSC): the sounds its generator plays, moved this many
+                                                 * along the 16 (-15 .. +15, round): KICK, SNARE, HAT become toms, rides.. */
+    uint8_t rsv[1];                             /* (kept for what comes: the projects need not change) */
     /* a STEP's chord: up to two more degrees on each step (ANM_SX_NONE: none), recorded from the keys held together */
     int8_t sx[ANM_STEPS][2];
 } anm_track_t;
@@ -270,7 +272,11 @@ static const char *const ANM_SCALE_LONG[ANM_NSCALE] = {"MAJOR", "MINOR", "DORIAN
 
 static uint32_t anm_note(uint32_t t, int32_t deg)
 {
-    if (anm.trk[t % ANM_TRACKS].drum) return ANM_DRUM_NOTE[(uint32_t)deg & 15u];   /* (a drum track: its 16 sounds) */
+    if (anm.trk[t % ANM_TRACKS].drum) {         /* (a drum track: its 16 sounds; a generator's moved by its SHIFT) */
+        const anm_track_t *k = &anm.trk[t % ANM_TRACKS];
+        if (k->mode != ANM_MODE_STEP) deg += k->dshift;
+        return ANM_DRUM_NOTE[(uint32_t)deg & 15u];
+    }
     uint32_t sc = anm.scale < ANM_NSCALE ? anm.scale : 0u, n = ANM_SCALE_N[sc];
     int32_t o = 0, note;
     while (deg < 0) { deg += (int32_t)n; o--; }  /* (no division of negatives: their rounding is a trap) */
@@ -882,7 +888,7 @@ static void anm_init(void)
         k->vmode = ANM_VM_POLY; k->glide = 0; k->mdrop = 0; anm_pl[t].c_sig = 0;
         k->width = 0; k->drift = 0; k->ovl = 0; k->ohold = 4;
         k->ahold = 1;
-        for (i = 0; i < 2u; i++) k->rsv[i] = 0;
+        k->dshift = 0; k->rsv[0] = 0;
         for (i = 0; i < ANM_STEPS; i++) k->sx[i][0] = k->sx[i][1] = ANM_SX_NONE;
         anm_pl[t].evo_dirty = 1; anm_pl[t].ans_n = 0; anm_pl[t].ans_keys = 0; anm_pl[t].cap_n = 0; anm_pl[t].mk_sig = 0;
         for (i = 0; i < ANM_STEPS; i++) k->step[i].on = 0;

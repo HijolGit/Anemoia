@@ -127,7 +127,9 @@ track it picks between the five kits (808, 909, LOFI, GAMEBOY, ACOUSTIC), each w
 
 **EDIT** goes deeper:
 
-1. **OSC**: the ENGINE (SUB, CHIP, FM, DRUM) and its wave, kit or algorithm.
+1. **OSC**: the ENGINE (SUB, CHIP, FM, DRUM) and its wave, kit or algorithm. On a DRUM track, knob 3 is **SHIFT** (-15 to +15): it
+   moves the sounds a generator plays along the kit's 16, so ATLAS or EUCLID can play toms, rides or congas instead of
+   kick, snare and hat. The cells they now play are lit. STEP tracks and the keys are not moved.
 2. **MIX** (SUB: sub-octave, noise, pulse width) or **OPS** (FM: the operators' ratios, the modulation decay).
 3. **FILTER**: TYPE, CUTOFF, RESO, how much the filter envelope moves it.
 4. **VOICE**: POLY, MONO or LEGATO; **GLIDE** between notes; **WIDTH** (a second, slightly detuned oscillator, the

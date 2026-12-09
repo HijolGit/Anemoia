@@ -221,7 +221,7 @@ static void song_up_n(const uint8_t *head, const uint8_t *trk, uint32_t tsz, anm
         k->ehits = 5; k->erot = 0; k->enote = 7; k->crule = 6; k->cdens = 40; k->cspan = 2; k->vmode = ANM_VM_POLY;
         k->glide = 0; k->mdrop = 0;
         k->width = 0; k->drift = 0; k->ovl = 0; k->ohold = 4; k->ahold = 1;
-        for (j = 0; j < 2u; j++) k->rsv[j] = 0;
+        k->dshift = 0; k->rsv[0] = 0;
         for (j = 0; j < ANM_STEPS; j++) k->sx[j][0] = k->sx[j][1] = ANM_SX_NONE;
         memcpy(k, trk + t * tsz, tsz);
     }
@@ -1071,7 +1071,13 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
         break;
     case PG_OSC:                                /* the engine, then that engine's waves */
         k[0].label = "ENGINE"; put(k[0].value, ENG_NAME[p->engine % ENG_N]);
-        if (p->engine == ENG_DRUM) { k[1].label = "KIT"; put(k[1].value, DS_KIT_SHORT[p->kit % DS_NKIT]); break; }
+        if (p->engine == ENG_DRUM) {            /* DRUM: the kit; SHIFT, the sounds a generator plays moved along the 16 */
+            int32_t d = anm.trk[sel].dshift;
+            k[1].label = "KIT"; put(k[1].value, DS_KIT_SHORT[p->kit % DS_NKIT]);
+            k[2].label = "SHIFT"; k[2].bar = (d + 15) * 127 / 30;
+            if (d > 0) put_u(put(k[2].value, "+"), (uint32_t)d); else if (d < 0) put_u(put(k[2].value, "-"), (uint32_t)-d); else put(k[2].value, "0");
+            break;
+        }
         if (p->engine == ENG_FM) {              /* FM: the algorithm, the index, the feedback */
             k[1].label = "ALG"; put_u(k[1].value, (p->fmalg % FM_NALG) + 1u);
             k[2].label = "INDEX"; put_u(k[2].value, p->fmidx); k[2].bar = p->fmidx;
@@ -1319,6 +1325,7 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
             p->fmalg = 4; p->fmr2 = 1; p->fmr3 = 1; p->fmr4 = 3; p->fmidx = 60; p->fmdec = 40; p->fmfb = 0;
         }
         if (i == 1u && p->engine == ENG_DRUM) { p->kit = (uint8_t)step_in(p->kit, e, DS_NKIT); break; }
+        if (i == 2u && p->engine == ENG_DRUM) { anm.trk[sel].dshift = (int8_t)(step_in(anm.trk[sel].dshift + 15, e, 31) - 15); break; }
         if (p->engine == ENG_FM) {
             if (i == 1u) p->fmalg = (uint8_t)step_in(p->fmalg, e, FM_NALG);
             if (i == 2u) p->fmidx = (uint8_t)clamp127(p->fmidx + 2 * e);
@@ -1537,6 +1544,18 @@ static void vis_kit(const anm_patch_t *p)       /* DRUM: the kit's 16 sounds as 
         q = put(s, NOTE_NAME[ANM_DRUM_NOTE[i] % 12u]); put_u(q, ANM_DRUM_NOTE[i] / 12u - 1u);
         tx(x + 3, y + 1, s, C_OFF);
         text_c(x + 27, y + 12, DS_LANE_SHORT[i], TRACK_COL[i / 4u]);
+    }
+    {                                           /* SHIFT: where a generator's kick, snare, hat go now (each's cell lit) */
+        int32_t d = anm.trk[sel].dshift;
+        if (d && anm.trk[sel].mode != ANM_MODE_STEP) {
+            static const uint8_t L[3] = {ANM_DR_KICK, ANM_DR_SNARE, ANM_DR_HAT};
+            for (i = 0; i < 3u; i++) {
+                uint32_t j = (uint32_t)((int32_t)L[i] + d) & 15u;
+                int32_t x = 4 + (int32_t)(j % 4u) * 58, y = 24 + (int32_t)(j / 4u) * 30;
+                cv_rect(x, y, 54, 2, C_HOT); cv_rect(x, y + 24, 54, 2, C_HOT);
+                cv_rect(x, y, 2, 26, C_HOT); cv_rect(x + 52, y, 2, 26, C_HOT);
+            }
+        }
     }
     (void)p;
 }
@@ -3135,7 +3154,7 @@ static void app_step(void)
           ^ (uint32_t)(anm.trk[0].mute | anm.trk[1].mute << 1 | anm.trk[2].mute << 2 | anm.trk[3].mute << 3) << 12
           ^ (uint32_t)(glo_down && (glo_used || fm1_ms - glo_t >= 300u)) << 16) * 16777619u;
     st = sig_bytes(st, (const uint8_t *)&anm_patch[sel], sizeof anm_patch[sel]);
-    st = (st ^ anm.trk[sel].vmode ^ (uint32_t)anm.trk[sel].glide << 4 ^ (uint32_t)anm.trk[sel].width << 12 ^ (uint32_t)anm.trk[sel].drift << 20) * 16777619u;
+    st = (st ^ anm.trk[sel].vmode ^ (uint32_t)anm.trk[sel].glide << 4 ^ (uint32_t)anm.trk[sel].width << 12 ^ (uint32_t)anm.trk[sel].drift << 20 ^ (uint32_t)(uint8_t)anm.trk[sel].dshift << 26 ^ (uint32_t)anm.trk[sel].mode << 9) * 16777619u;
     st = sig_bytes(st, pre_idx, ANM_TRACKS); st = sig_bytes(st, pre_mod, ANM_TRACKS);
     st = (st ^ (rec_down && fm1_ms - rec_t >= 400u ? (fm1_ms - rec_t) / 40u + 1u : 0u) ^ (uint32_t)(fm1_ms - rec_clr_t < 1200u) << 20 ^ rec_cleared << 21) * 16777619u;
     if (page == PG_SEQ && anm.trk[sel].mode == ANM_MODE_BALLS)

@@ -14,6 +14,9 @@ Every Anemoia release. The packages and their build attestations are on the
   the selected LFO, after the warning, as it does a track or a lane
 - **PUNCH-IN locked to the beat**: each effect begins on the next 16th, so the loops are taken from the grid and repeat
   in time (at once when the music is stopped)
+- **SHIFT** for drum tracks (EDIT, OSC, knob 3, -15 to +15): the sounds a generator plays moved along the kit's
+  16, so ATLAS, EUCLID and the others can play toms, rides, congas instead of kick, snare and hat; the cells it now
+  plays are lit
 - **SWING** reads 0 to 100 % (it read 50 to 75 %, the share of the pair; the swing itself is as it was)
 
 ## 2.0.2 – 2026-12-08
