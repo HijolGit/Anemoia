@@ -12,8 +12,10 @@ Every Anemoia release. The packages and their build attestations are on the
 - **CHORDS per track**: each CHORDS track has its own chord kind and voicing (SEL 2/3, for the selected track). Both
   can be **automated** and swayed by an **LFO** (targets CHORD, VOICING): a new kind waits for the next chord, and a
   turn recorded keeps only where the knob stopped, not the kinds it went past. Older projects keep their chords
-- **QUICK, your own four** (hold SEL): on QUICK, turn ALGO to pick a slot, then turn any knob on any page: it goes
-  there, with its track. Kept by the FM-1, the same in every project; out of the box tempo, key, scale and sync
+- **QUICK, your own four** (hold SEL): on QUICK, turn ALGO to pick a slot, then turn any knob on any page (SEQ DIV,
+  MIDI CH, an LFO's RATE, a sound's CUTOFF..): it goes there, with its track. It works there as on its page, and
+  records AUTOMATION where its page's would. Kept by the FM-1, the same in every project; out of the box tempo, key,
+  scale and sync
 - **Lock a held page** as in SLOOP: SEL (QUICK), FX (PUNCH-IN) or GLO (mutes, solos) held, then HOME: it stays open,
   its knobs and keys live; that button again, or HOME, closes it
 

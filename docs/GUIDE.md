@@ -86,9 +86,12 @@ box they are the **TEMPO**, the **KEY**, the **SCALE** and **SYNC**. Let go of S
 
 **Your own four**: on QUICK, turn **ALGO**: PICK starts, for slot 1 (turn ALGO again for 2, 3, 4), and a message
 stays at the foot. Let go of SEL, go to any page and turn the knob you want: it goes in that slot, with its track
-(T2's CUTOFF stays T2's). HOME leaves the slot as it was. A slot is only ever replaced, never emptied. The four are
-the FM-1's, the same in every project. Any knob that AUTOMATION can record can go there, and the tempo (SELECT on
-the home page), the key and the scale (SEL), SYNC (GLO 2/2).
+(T2's CUTOFF stays T2's; an LFO page's knob, that LFO's). HOME leaves the slot as it was. A slot is only ever
+replaced, never emptied. The four are the FM-1's, the same in every project. **Any knob of any page** can go there
+(SEQ's DIV, a generator's settings, the ARP, an LFO's RATE, MIDI CH..), and the tempo (SELECT on the home page); not
+REC's, SAVE's or a scene's. On QUICK it works as on its page: a list steps the same, and a knob that AUTOMATION
+records is recorded from QUICK too. A slot is that knob on that page: if the page changes with the generator (SEQ),
+the slot follows it.
 
 **Locking a held page**, as in SLOOP: while holding **SEL** (QUICK), **FX** (PUNCH-IN) or **GLO** (mutes and solos),
 press **HOME**: the page stays when you let go, its knobs and keys live. That button again, or HOME, closes it.

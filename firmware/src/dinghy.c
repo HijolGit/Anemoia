@@ -432,10 +432,11 @@ static uint32_t dirty, t_change;                /* the settings changed, and whe
 #define NTHEME 8u                               /* the palettes (THEMES, below) */
 enum { SYNC_AUTO, SYNC_INT, SYNC_MASTER };      /* GLO 2/2: a MIDI clock leads; ours alone; ours, sent out too */
 static const char *const SYNC_NAME[3] = {"AUTO", "INT", "MASTER"};
-/* QUICK (SEL held): its four knobs, the FM-1's own (not a project's): an AUTOMATION target on a track, or one of these */
-enum { QK_BPM = 0xF0, QK_KEY, QK_SCALE, QK_SYNC };
-static struct { uint8_t ver, oct, ch, tempo, root, scale, sync, scene, pal, font, keyl, btnl, metro, rsv[3], qk[4][2]; } set =
-    {SET_VER, 0, 0, 120, 9, 1, 0, 0, 0, 0, 0, 0, 0, {0, 0, 0}, {{QK_BPM, 0}, {QK_KEY, 0}, {QK_SCALE, 0}, {QK_SYNC, 0}}};   /* (metro and after: since 1.3; older settings, 12 bytes,
+/* QUICK (SEL held): its four knobs, the FM-1's own (not a project's): each a page, a knob on it (4: SELECT), the track
+ * and the LFO it was taken on (0xFF: the slot's own, out of the box: QK_DEF) */
+static struct { uint8_t ver, oct, ch, tempo, root, scale, sync, scene, pal, font, keyl, btnl, metro, rsv[3], qk[4][4]; } set =
+    {SET_VER, 0, 0, 120, 9, 1, 0, 0, 0, 0, 0, 0, 0, {0, 0, 0},
+     {{0xFF, 0, 0, 0}, {0xFF, 0, 0, 0}, {0xFF, 0, 0, 0}, {0xFF, 0, 0, 0}}};   /* (metro and after: since 1.3; older settings, 12 bytes,
                                                  * read as the start of these) */
 /* the METRONOME (GLOBAL): OFF; REC: while REC is on; ON. A click on each beat, higher on the bar's first */
 enum { MT_OFF, MT_REC, MT_ON, MT_N };
@@ -463,10 +464,8 @@ static void set_check(void)
     set.font &= 1u; set.keyl %= KL_N; set.btnl %= NBL; set.metro %= MT_N;
     {
         uint32_t i;
-        for (i = 0; i < 4u; i++)
-            if ((set.qk[i][0] >= AT_COUNT && (set.qk[i][0] < QK_BPM || set.qk[i][0] > QK_SYNC)) || set.qk[i][1] >= ANM_TRACKS) {
-                set.qk[i][0] = (uint8_t)(QK_BPM + i); set.qk[i][1] = 0;
-            }
+        for (i = 0; i < 4u; i++)                /* (a slot that makes no sense: back to its own) */
+            if (set.qk[i][0] != 0xFFu && (set.qk[i][1] > 4u || set.qk[i][2] >= ANM_TRACKS || set.qk[i][3] >= 4u)) set.qk[i][0] = 0xFF;
     }
 }
 
@@ -925,64 +924,77 @@ static void lfo_target(uint32_t l, int32_t e)   /* KNOB 1: the target, OFF and t
     lfo_new[l] = 1;
 }
 
-/* ---- QUICK (SEL held): four knobs the FM-1 keeps across the projects. ALGO turned there: PICK, the slot (1..4) to
- * fill; then on any page the knob turned is put in it (with its track), and PICK ends (HOME: leaves it as it was) */
+/* ---- QUICK (SEL held): four knobs the FM-1 keeps across the projects, any knob of any page. A slot is a place: the
+ * page, the knob, the track (and the LFO) it was taken on; turned on QUICK, it is that page's own knob that turns,
+ * page and track set for the moment, and its name and value are what that page shows (so a list steps as there, a
+ * knob that AUTOMATION records is recorded). ALGO turned on QUICK: PICK, the slot (1..4) to fill; then on any page the
+ * knob turned is put in it, and PICK ends (HOME: leaves it as it was) */
 static uint32_t qpick, qslot;                   /* picking (1), for which slot */
-static uint32_t quick_tgt(uint32_t pg, uint32_t i)   /* what KNOB i is, for QUICK (0xFF: none it can hold) */
+static void page_knobs(knob_t k[4]);
+static void knob_turn(uint32_t i, int32_t e);
+static void auto_knob(uint32_t i);
+static const uint8_t QK_DEF[4][4] = {{PG_STEPS, 4, 0, 0}, {PG_SCALE, 1, 0, 0}, {PG_SCALE, 0, 0, 0}, {PG_GLOBAL, 1, 0, 0}};   /* (the
+                                                 * tempo, the key, the scale, SYNC) */
+static const uint8_t *quick_slot(uint32_t i) { return set.qk[i & 3u][0] == 0xFFu ? QK_DEF[i & 3u] : set.qk[i & 3u]; }
+static uint32_t quick_ok(uint32_t pg)           /* a page whose knobs QUICK can hold (not those of a moment's state) */
 {
-    if (pg == PG_SCALE) return i == 0u ? QK_SCALE : i == 1u ? QK_KEY : 0xFFu;
-    if (pg == PG_GLOBAL) return i == 1u ? QK_SYNC : 0xFFu;
-    return knob_tgt(pg, i);
+    return pg < PG_N && pg != PG_REC && pg != PG_SAVE && pg != PG_NEW && pg != PG_QUICK && pg != PG_SCENE;
 }
+static uint32_t quick_trk(uint32_t pg)          /* a track's page (QUICK says which track) */
+{
+    return pg != PG_GLOBAL && pg != PG_MIXER && pg != PG_SETUP && pg != PG_SETUP2 && pg != PG_FXR && pg != PG_FXD
+        && pg != PG_FX2 && pg != PG_FXK && pg != PG_SCALE && pg != PG_LFO && pg != PG_AUTO && pg != PG_SCENE;
+}
+static uint32_t qs_page, qs_sel, qs_lfo, qs_edit;   /* (the page, the track.. as they were, put back after) */
+static void quick_in(const uint8_t *q)
+{
+    qs_page = page; qs_sel = sel; qs_lfo = lfo_sel; qs_edit = edit;
+    page = q[0]; sel = q[2] & 3u; lfo_sel = q[3] & 3u; edit = 0;
+}
+static void quick_out(void) { page = qs_page; sel = qs_sel; lfo_sel = qs_lfo; edit = qs_edit; }
 static void quick_knob(uint32_t i, knob_t *k)
 {
-    uint32_t tg = set.qk[i][0], t = set.qk[i][1] & 3u, v;
-    char *w;
-    switch (tg) {
-    case QK_BPM: k->label = "BPM"; put_u(k->value, set.tempo); return;
-    case QK_KEY: k->label = "KEY"; put(k->value, NOTE_NAME[anm.root % 12u]); return;
-    case QK_SCALE: k->label = "SCALE"; put(k->value, ANM_SCALE_NAME[anm.scale % ANM_NSCALE]); return;
-    case QK_SYNC: k->label = "SYNC"; put(k->value, SYNC_NAME[set.sync % 3u]); return;
-    default: break;
-    }
-    if (tg >= AT_N) return;
-    v = *at_ptr(tg, t);
-    k->label = AT_NAME[tg]; k->bar = (int16_t)v;
-    w = k->value;
-    if (!AT_IS_GLOBAL(tg)) { w[0] = 'T'; w[1] = (char)('1' + t); w[2] = ' '; w += 3; *w = 0; }
-    if (tg == AT_CHRD) put(w, ANM_CHRD_NAME[anm_chrd(t)]);
-    else if (tg == AT_VOIC) put(w, ANM_VOIC_NAME[anm_voic(t)]);
-    else put_u(w, v * 100u / 127u);
+    const uint8_t *q = quick_slot(i);
+    knob_t all[4];
+    if (q[1] == 4u) { k->label = "BPM"; put_u(k->value, set.tempo); return; }   /* (SELECT on the home page: the tempo) */
+    memset(all, 0, sizeof all);
+    quick_in(q);
+    page_knobs(all);
+    quick_out();
+    *k = all[q[1] & 3u];
+    if (!k->label) { k->label = "--"; k->value[0] = 0; }
 }
 static void quick_turn(uint32_t i, int32_t e)
 {
-    uint32_t tg = set.qk[i][0], t = set.qk[i][1] & 3u;
-    uint8_t *v;
-    switch (tg) {
-    case QK_BPM: { int32_t c = (int32_t)set.tempo + e; set.tempo = (uint8_t)(c < 40 ? 40 : c > 240 ? 240 : c); clk_tempo = set.tempo; break; }
-    case QK_KEY: set.root = (uint8_t)step_in(set.root, e, 12); anm.root = set.root; break;
-    case QK_SCALE: set.scale = ANM_SCALE_ORD[step_in((int32_t)anm_scale_pos(set.scale), e, ANM_NSCALE)]; anm.scale = set.scale; break;
-    case QK_SYNC: set.sync = (uint8_t)step_in(set.sync, e, 3); clock_set_sync(set.sync != 0u); break;
-    default:
-        if (tg >= AT_N) return;
-        v = at_ptr(tg, t);
-        if (tg == AT_CHRD) *v = anm_chrd_v(ANM_CHRD_ORD[step_in((int32_t)((*v & 127u) * ANM_NCHRD / 128u), e, ANM_NCHRD)]);
-        else if (tg == AT_VOIC) *v = anm_voic_v((uint32_t)step_in((int32_t)anm_voic(t), e, ANM_NVOIC));
-        else *v = (uint8_t)clamp127(*v + 2 * e);
+    const uint8_t *q = quick_slot(i);
+    if (q[1] == 4u) {
+        int32_t c = (int32_t)set.tempo + e;
+        set.tempo = (uint8_t)(c < 40 ? 40 : c > 240 ? 240 : c); clk_tempo = set.tempo; dirty = 1; t_change = fm1_ms;
         return;
     }
-    dirty = 1; t_change = fm1_ms;
+    quick_in(q);
+    knob_turn(q[1] & 3u, e); auto_knob(q[1] & 3u);   /* (as on its page: heard, and recorded if it records) */
+    quick_out();
 }
-static void quick_put(uint32_t tg)              /* PICK: the knob just turned goes in the slot */
+static void quick_put(uint32_t knob)            /* PICK: the knob just turned (4: SELECT) on this page goes in the slot */
 {
-    static char msg[32];
+    static char msg[40];
+    knob_t all[4];
     char *w;
-    if (tg == 0xFFu) { toast = "NOT THIS ONE: ANOTHER KNOB"; toast_t = fm1_ms; return; }
-    set.qk[qslot & 3u][0] = (uint8_t)tg; set.qk[qslot & 3u][1] = (uint8_t)sel; dirty = 1; t_change = fm1_ms;
-    qpick = 0;
+    const char *name = "BPM";
+    if (!quick_ok(page) || knob > 4u || (knob == 4u && page != PG_STEPS)) { toast = "NOT THIS ONE: ANOTHER KNOB"; toast_t = fm1_ms; return; }
+    if (knob < 4u) {
+        page_knobs(all);
+        if (!all[knob].label) { toast = "NOT THIS ONE: ANOTHER KNOB"; toast_t = fm1_ms; return; }
+        name = all[knob].label;
+    }
+    set.qk[qslot & 3u][0] = (uint8_t)page; set.qk[qslot & 3u][1] = (uint8_t)knob;
+    set.qk[qslot & 3u][2] = (uint8_t)sel; set.qk[qslot & 3u][3] = (uint8_t)lfo_sel;
+    dirty = 1; t_change = fm1_ms; qpick = 0;
     w = put(msg, "QUICK "); w = put_u(w, (qslot & 3u) + 1u); w = put(w, ": ");
-    if (tg < AT_N && !AT_IS_GLOBAL(tg)) { w[0] = 'T'; w[1] = (char)('1' + sel); w[2] = ' '; w += 3; *w = 0; }
-    put(w, tg == QK_BPM ? "BPM" : tg == QK_KEY ? "KEY" : tg == QK_SCALE ? "SCALE" : tg == QK_SYNC ? "SYNC" : AT_NAME[tg]);
+    if (knob < 4u && quick_trk(page)) { w[0] = 'T'; w[1] = (char)('1' + sel); w[2] = ' '; w += 3; *w = 0; }
+    if (page == PG_LFO) { w = put(w, "LFO"); w = put_u(w, lfo_sel + 1u); w = put(w, " "); }
+    put(w, name);
     toast = msg; toast_t = fm1_ms;
 }
 static void page_knobs(knob_t k[4])             /* what the four knobs are on this page, and their values now */
@@ -1871,16 +1883,20 @@ static void vis_quick(void)                     /* SEL held: the four the FM-1 k
     vis_title("QUICK", qpick ? "PICK" : 0, C_ACC);
     for (i = 0; i < 4u; i++) {
         int32_t y = 26 + (int32_t)i * 24;
-        uint32_t tg = set.qk[i][0];
-        uint16_t c = tg < AT_N && !AT_IS_GLOBAL(tg) ? TRACK_COL[set.qk[i][1] & 3u] : C_TXT;
-        char n[4];
+        const uint8_t *q = quick_slot(i);
+        uint16_t c = q[1] < 4u && quick_trk(q[0]) ? TRACK_COL[q[2] & 3u] : C_TXT;
+        char n[12], *w;
         k.label = 0; k.value[0] = 0; k.bar = -1;
         quick_knob(i, &k);
         if (qpick && i == qslot) cv_rect(8, y - 4, 224, 22, C_SEL);
         n[0] = (char)('1' + i); n[1] = 0;
         tx(14, y, n, qpick && i == qslot ? C_ACC : C_OFF);
-        tx(32, y, k.label ? k.label : "", c);
-        tx(140, y, k.value, C_TXT);
+        w = n; *w = 0;                          /* (whose: a track's, an LFO's) */
+        if (q[1] < 4u && quick_trk(q[0])) { w[0] = 'T'; w[1] = (char)('1' + (q[2] & 3u)); w[2] = 0; }
+        else if (q[0] == PG_LFO) { w = put(w, "L"); put_u(w, (q[3] & 3u) + 1u); }
+        tx(32, y, n, c);
+        tx(60, y, k.label ? k.label : "", c);
+        tx(150, y, k.value, C_TXT);
     }
     text_c(120, 128, qpick ? "GO TO A PAGE, TURN ITS KNOB (HOME: NO)" : hold_lock == 3u ? "LOCKED: SEL OR HOME CLOSES IT"
                                                                        : "ALGO: PUT ANOTHER KNOB HERE", C_OFF);
@@ -3116,12 +3132,11 @@ static void app_init(void)
     }
     uint32_t fresh = 0;                         /* (never ran Anemoia: no settings of ours) */
     if (settings_load(&set, sizeof set) || set.ver != SET_VER) {
-        static const uint8_t QK0[4][2] = {{QK_BPM, 0}, {QK_KEY, 0}, {QK_SCALE, 0}, {QK_SYNC, 0}};
         if (settings_load(&set, 16u) || set.ver != SET_VER) {   /* (1.3 .. 2.2.1's: 16 bytes, no QUICK of their own) */
             if (settings_load(&set, 12u) || set.ver != SET_VER) { set.ver = SET_VER; fresh = 1; }   /* (1.2's: 12) */
             set.metro = 0; set.rsv[0] = set.rsv[1] = set.rsv[2] = 0;
         }
-        memcpy(set.qk, QK0, sizeof set.qk);
+        memset(set.qk, 0xFF, sizeof set.qk);     /* (QUICK out of the box) */
     }
     set_check();
     theme_set(set.pal);
@@ -3392,7 +3407,7 @@ static void app_step(void)
         if (page == PG_STEPS) {
             int32_t c = (int32_t)set.tempo + e;
             set.tempo = (uint8_t)(c < 40 ? 40 : c > 240 ? 240 : c); clk_tempo = set.tempo; dirty = 1; t_change = fm1_ms;
-            if (qpick) quick_put(QK_BPM);       /* (PICK: the tempo in the slot) */
+            if (qpick) quick_put(4u);           /* (PICK: the tempo in the slot) */
         }
         else if (page == PG_OSC || page == PG_MIX || page == PG_FILTER || page == PG_VOICE)
             page = (uint32_t)(PG_OSC + step_in((int32_t)(page - PG_OSC), e, 4));   /* (OSC, MIX, FILTER, VOICE: in a row) */
@@ -3460,7 +3475,7 @@ static void app_step(void)
     for (k = 0; k < 4u; k++)
         if ((e = fm1_enc_take(ENC_KNOB1 + k)) != 0) {
             if (sel_down && page != PG_QUICK) { quick_prev = page; page = PG_QUICK; edit = 0; }   /* (SEL held: QUICK at once) */
-            if (qpick && page != PG_QUICK) quick_put(quick_tgt(page, k));   /* (PICK: this one in the slot) */
+            if (qpick && page != PG_QUICK) quick_put(k);   /* (PICK: this one in the slot) */
             knob_turn(k, e); auto_knob(k); hot_k = k; hot_t = fm1_ms;
         }
     auto_run();
@@ -3588,7 +3603,16 @@ static void app_step(void)
         st = (st ^ proj_used ^ proj_cur << 8 ^ (proj_key < NPROJ && !proj_key_done ? (fm1_ms - proj_key_t) / 40u + 1u : 0u) << 12
               ^ (uint32_t)(fm1_ms - proj_msg_t < 1500u) << 24) * 16777619u;
     if (page == PG_NEW) st = (st ^ tpl_sel ^ 0x5EEDu) * 16777619u;
-    if (page == PG_QUICK) { uint32_t q; for (q = 0; q < 4u; q++) st = (st ^ set.qk[q][0] ^ set.qk[q][1] << 8 ^ (set.qk[q][0] < AT_N ? *at_ptr(set.qk[q][0], set.qk[q][1]) << 12 : 0u) ^ qpick << 20 ^ qslot << 22) * 16777619u; }
+    if (page == PG_QUICK) {                     /* (each slot's value, as its page writes it) */
+        uint32_t q;
+        for (q = 0; q < 4u; q++) {
+            knob_t kq;
+            kq.label = 0; kq.value[0] = 0; kq.bar = -1;
+            quick_knob(q, &kq);
+            st = sig_bytes(st, (const uint8_t *)kq.value, sizeof kq.value);
+            st = (st ^ (uint32_t)kq.bar ^ qpick << 20 ^ qslot << 22) * 16777619u;
+        }
+    }
     st = (st ^ hold_lock << 3) * 16777619u;
     if (page == PG_MIXER || page == PG_QUICK) {
         st = sig_bytes(st, vp_level, sizeof vp_level);
