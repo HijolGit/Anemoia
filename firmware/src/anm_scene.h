@@ -278,13 +278,16 @@ static int32_t ct_hill(int32_t x)               /* the hill's top: a crest under
 /* the cat, from behind, sitting: 0 none, 1 its cream fur, 2 its dark points (the ears, the tail, a shade round the
  * ears and low on its back). dx, dy from its foot (dy < 0: up). The edge's fur is ragged (a fixed scatter) */
 /* the tail: thick, out on the right, then hanging down the hill; points along it, and their thickness */
-static const int8_t CT_TP0[7][3] = {{18, -8, 8}, {26, -3, 8}, {31, 5, 7}, {33, 14, 7}, {33, 23, 6}, {31, 31, 6}, {28, 38, 5}};
-static int8_t CT_TP[7][3];                      /* (as it is now: CT_TP0 swung; all 0 while the background is built) */
-static uint32_t ct_tail_in(int32_t dx, int32_t dy, int32_t fz, const int8_t tp[7][3])
+#define CT_NTP 10
+static const int8_t CT_TP0[CT_NTP][3] = {{13, -4, 8}, {21, 1, 8}, {27, 8, 7}, {31, 16, 7}, {35, 23, 6}, {41, 28, 6},
+                                         {48, 31, 5}, {55, 31, 5}, {61, 28, 4}, {65, 23, 4}};   /* (low on its back, a little
+                                                 * right; its tip curls up) */
+static int8_t CT_TP[CT_NTP][3];                 /* (as it is now: CT_TP0 swung; all 0 while the background is built) */
+static uint32_t ct_tail_in(int32_t dx, int32_t dy, int32_t fz, const int8_t tp[CT_NTP][3])
 {
     int32_t i, k;
     if (!tp[0][2]) return 0;
-    for (i = 0; i < 6; i++)                     /* (a run of discs along the curve) */
+    for (i = 0; i < CT_NTP - 1; i++)            /* (a run of discs along the curve) */
         for (k = 0; k < 4; k++) {
             int32_t px = tp[i][0] + (tp[i + 1][0] - tp[i][0]) * k / 4, py = tp[i][1] + (tp[i + 1][1] - tp[i][1]) * k / 4;
             int32_t r = tp[i][2] + 1 + fz / 3;
@@ -356,6 +359,8 @@ static void scene_build_cat(void)
     for (x = 0; x < SC_W; x++) {                /* the hill, backlit: black, its crest's grass lit here and there */
         int32_t t = ct_hill(x), g = (sc_hash((uint32_t)x + 5150u) % 5u == 0u) ? (int32_t)(sc_hash((uint32_t)x + 77u) % 6u) + 1 : 0;
         bg_vline(x, t - g, SC_H, CTI_HILL);
+        if (x > CT_CX - 34 && x < CT_CX + 76) continue;   /* (no lit grass by the cat and where its tail swings: stray
+                                                 * dots there) */
         if (g && (sc_hash((uint32_t)x + 888u) & 1u)) bg_pset(x, t - g, CTI_RIM);
         else if ((sc_hash((uint32_t)x + 999u) % 3u) == 0u) bg_pset(x, t, CTI_RIM);
     }
@@ -422,31 +427,40 @@ static void scene_pine_at(int32_t bx, int32_t by, int32_t h, int32_t sway)
     }
 }
 
-/* the cat's tail, with the music: every 3 or 4 bars (they take turns) it swings out, gently, over two beats, and comes
- * back as smoothly; each point a little more than the one before, so it curls as a tail does. Drawn over the
- * background each frame: the dark points' brown, its edge a dim line where it meets the hill, lit where the sky is */
-static uint32_t ct_beat_seen, ct_beats, ct_gap = 3u, ct_sw_t0, ct_sw_dur, ct_sw_n;
+/* the cat's tail, with the music: every 3 or 4 bars (they take turns) it swings out and comes back, and its momentum
+ * carries it a little past, the other way, before it settles: a spring with some damping, pulled out for a beat, then
+ * let go. Each point turns a little more than the one before, so it curls as a tail does. Drawn over the background
+ * each frame: the dark points' brown, edged with a dim line */
+static uint32_t ct_beat_seen, ct_beats, ct_gap = 3u, ct_pull_t0, ct_pull_ms, ct_sw_n, ct_last_ms;
+static int64_t ct_x, ct_v;                      /* the swing: where (Q24, 1 = at its widest), how fast (Q24 a ms) */
 static void ct_tail_frame(uint32_t running, uint32_t beat, uint32_t bpm)
 {
-    static const int32_t AMAX = 0x18000000;     /* the swing at its widest: ~34 degrees at the tip (2^32 a turn) */
-    int32_t a = 0, i, x, y, x0 = 999, x1 = -999, y0 = 999, y1 = -999;
+    static const int32_t AMAX = 0x20000000;     /* the swing at its widest: 45 degrees at the tip (2^32 a turn) */
+    static const int64_t K = 116000, C = 17900000;   /* (Q32 a ms: about 1.2 s a sway, damped so the swing back
+                                                 * overshoots by about a quarter) */
+    int32_t a, i, x, y, x0 = 999, x1 = -999, y0 = 999, y1 = -999;
+    uint32_t dt = fm1_ms - ct_last_ms;
+    ct_last_ms = fm1_ms;
+    if (dt > 100u) dt = 100u;
     if (running && beat != ct_beat_seen) {      /* a beat: a bar more, every four */
         ct_beat_seen = beat;
         if (++ct_beats >= ct_gap * 4u) {
+            uint32_t q = 60000u / (bpm ? bpm : 120u);
             ct_beats = 0; ct_sw_n++;
             ct_gap = ct_sw_n & 1u ? 4u : 3u;    /* (3, then 4, then 3..) */
-            ct_sw_t0 = fm1_ms; ct_sw_dur = 120000u / (bpm ? bpm : 120u);   /* (two beats) */
+            ct_pull_t0 = fm1_ms; ct_pull_ms = q < 450u ? 450u : q > 900u ? 900u : q;   /* (pulled out for a beat) */
         }
     }
     if (!running) ct_beats = 0;
-    if (ct_sw_dur && fm1_ms - ct_sw_t0 < ct_sw_dur) {   /* out and back: (1 - cos) / 2, no corner at either end */
-        uint32_t p = (uint32_t)(((uint64_t)(fm1_ms - ct_sw_t0) << 32) / ct_sw_dur);
-        int32_t c = sc_sin(p + 0x40000000u);    /* (cos) */
-        a = (int32_t)(((int64_t)AMAX * (32767 - c)) >> 16);
+    while (dt--) {                              /* the spring, a ms at a time */
+        int64_t tgt = fm1_ms - dt - ct_pull_t0 < ct_pull_ms ? ((int64_t)1 << 24) : 0, acc;
+        acc = ((K * (tgt - ct_x)) >> 32) - ((C * ct_v) >> 32);
+        ct_v += acc; ct_x += ct_v;
     }
-    for (i = 0; i < 7; i++) {                   /* each point turned round the root, the further the more */
+    a = (int32_t)(((int64_t)AMAX * ct_x) >> 24);
+    for (i = 0; i < CT_NTP; i++) {              /* each point turned round the root, the further the more */
         int32_t dx = CT_TP0[i][0] - CT_TP0[0][0], dy = CT_TP0[i][1] - CT_TP0[0][1];
-        uint32_t ph = (uint32_t)(-(a / 6) * i);     /* (minus: the tip swings out to the right and up) */
+        uint32_t ph = (uint32_t)(-(int32_t)((int64_t)a * i / (CT_NTP - 1)));   /* (minus: out to the right, and up) */
         int32_t sn = sc_sin(ph), cs = sc_sin(ph + 0x40000000u);
         CT_TP[i][0] = (int8_t)(CT_TP0[0][0] + ((dx * cs - dy * sn) >> 15));
         CT_TP[i][1] = (int8_t)(CT_TP0[0][1] + ((dx * sn + dy * cs) >> 15));
@@ -456,22 +470,21 @@ static void ct_tail_frame(uint32_t running, uint32_t beat, uint32_t bpm)
         if (CT_TP[i][1] - 10 < y0) y0 = CT_TP[i][1] - 10;
         if (CT_TP[i][1] + 10 > y1) y1 = CT_TP[i][1] + 10;
     }
+    if (y1 > SC_H - 1 - CT_CY) y1 = SC_H - 1 - CT_CY;
     for (y = y0; y <= y1; y++)
         for (x = x0; x <= x1; x++) {
-            int32_t fz = (int32_t)(sc_hash((uint32_t)(x + 100) * 131u + (uint32_t)(y + 200) * 7u) % 9u) - 4;
+            const int32_t fz = 0;               /* (no fur scatter on the tail: a clean edge, no stray pixels) */
             uint32_t b, edge = 0;
             int32_t k;
             static const int8_t N4[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
             if (!ct_tail_in(x, y, fz, CT_TP)) continue;
             for (k = 0; k < 4 && !edge; k++) {   /* its edge: a neighbour off the tail, and not the cat's body */
                 int32_t nx = x + N4[k][0], ny = y + N4[k][1];
-                int32_t nf = (int32_t)(sc_hash((uint32_t)(nx + 100) * 131u + (uint32_t)(ny + 200) * 7u) % 9u) - 4;
-                if (ct_tail_in(nx, ny, nf, CT_TP)) continue;
+                if (ct_tail_in(nx, ny, 0, CT_TP)) continue;
                 b = bg_get(CT_CX + nx, CT_CY + ny);
-                if (b == CTI_HILL) edge = 1;
-                else if (b != CTI_CREAM && b != CTI_DARK && b != CTI_RIM && b != CTI_SUN3) edge = 2;
+                if (b != CTI_CREAM && b != CTI_DARK) edge = 1;
             }
-            cv_pset(CT_CX + x, CT_CY + y, edge == 1u ? CT_PAL[CTI_LAKE] : edge == 2u ? CT_PAL[CTI_RIM] : CT_PAL[CTI_DARK]);
+            cv_pset(CT_CX + x, CT_CY + y, edge ? CT_PAL[CTI_LAKE] : CT_PAL[CTI_DARK]);
         }
 }
 
