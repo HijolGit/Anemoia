@@ -13,7 +13,7 @@ Every Anemoia release. The packages and their build attestations are on the
 - **Suspended chords** for the CHORDS tracks (SEL 2/3, CHRD): **DSUS2** and **DSUS4**, made of the scale's own notes
   (the 2nd or the 4th in place of the third, in the key on every degree), and a fixed **SUS2** beside SUS4; CHRD goes
   through the scale's kinds first, then the fixed ones
-- The **CAT** scene: a longer tail, lower on its back, that swings with the music every 3 or 4 bars (in turn): out for
+- The **CAT** scene: a longer tail, lower on its back and hanging straight down, that swings with the music every 3 or 4 bars (in turn): out for
   a beat, back, a little past the other way with its momentum, then still; the stray lit pixels by the cat cleaned
 - A track's **KEY** (SEL 3/3) is now any of the twelve keys, played at the nearest octave (a key set in 2.2 may need
   setting again)

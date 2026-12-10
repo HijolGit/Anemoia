@@ -279,9 +279,9 @@ static int32_t ct_hill(int32_t x)               /* the hill's top: a crest under
  * ears and low on its back). dx, dy from its foot (dy < 0: up). The edge's fur is ragged (a fixed scatter) */
 /* the tail: thick, out on the right, then hanging down the hill; points along it, and their thickness */
 #define CT_NTP 10
-static const int8_t CT_TP0[CT_NTP][3] = {{13, -4, 8}, {21, 1, 8}, {27, 8, 7}, {31, 16, 7}, {35, 23, 6}, {41, 28, 6},
-                                         {48, 31, 5}, {55, 31, 5}, {61, 28, 4}, {65, 23, 4}};   /* (low on its back, a little
-                                                 * right; its tip curls up) */
+static const int8_t CT_TP0[CT_NTP][3] = {{13, -4, 8}, {18, 2, 8}, {21, 9, 7}, {23, 16, 7}, {24, 23, 6}, {24, 30, 6},
+                                         {24, 37, 5}, {25, 44, 5}, {27, 50, 4}, {30, 55, 4}};   /* (low on its back, hanging
+                                                 * straight down the hill, out of the picture: its end shows as it swings) */
 static int8_t CT_TP[CT_NTP][3];                 /* (as it is now: CT_TP0 swung; all 0 while the background is built) */
 static uint32_t ct_tail_in(int32_t dx, int32_t dy, int32_t fz, const int8_t tp[CT_NTP][3])
 {
@@ -359,8 +359,7 @@ static void scene_build_cat(void)
     for (x = 0; x < SC_W; x++) {                /* the hill, backlit: black, its crest's grass lit here and there */
         int32_t t = ct_hill(x), g = (sc_hash((uint32_t)x + 5150u) % 5u == 0u) ? (int32_t)(sc_hash((uint32_t)x + 77u) % 6u) + 1 : 0;
         bg_vline(x, t - g, SC_H, CTI_HILL);
-        if (x > CT_CX - 34 && x < CT_CX + 76) continue;   /* (no lit grass by the cat and where its tail swings: stray
-                                                 * dots there) */
+        if (x > CT_CX - 34 && x < CT_CX + 28) continue;   /* (no lit grass right by the cat: stray dots there) */
         if (g && (sc_hash((uint32_t)x + 888u) & 1u)) bg_pset(x, t - g, CTI_RIM);
         else if ((sc_hash((uint32_t)x + 999u) % 3u) == 0u) bg_pset(x, t, CTI_RIM);
     }
