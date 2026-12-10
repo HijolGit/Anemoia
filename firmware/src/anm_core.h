@@ -115,36 +115,35 @@ typedef struct {
     uint8_t drum;                               /* 1: the track's sound is the DRUM engine (kept so by the firmware) */ \
 
 #define ANM_TRACK_V10_FIELDS ANM_TRACK_V9_FIELDS uint8_t ehits, erot, enote, crule, cdens, cspan, vmode, glide;
-typedef struct {
-    ANM_TRACK_V9_FIELDS
-    /* EUCLID: HITS spread as evenly as can be over the track's steps, turned by ROTATE, on one NOTE (a scale degree + 7;
-     * a drum track: its sound) */
-    uint8_t ehits, erot, enote;
-    /* TREE: a row of cells (one a step) that lives by a RULE, a generation each time round; DENS: how full a new row
-     * is sown; SPAN: 1..3 octaves the notes spread over */
-    uint8_t crule, cdens, cspan;
-    /* VOICE (EDIT 4/4): POLY (as the mode has it), MONO (one voice, the last key held sounding), LEGATO (and a note tied
-     * to the last does not start its envelopes again); GLIDE: 0 off, else how long a note slides from the last one */
-    uint8_t vmode, glide;
-    uint8_t mdrop;                              /* MARKOV (SEQ 2/2): how many of the walk's notes are left out, anew each
-                                                 * time round (0..127) */
-    /* WIDTH (EDIT 4/4): a second oscillator a little out of tune, and the notes spread left and right; DRIFT: each voice
-     * wanders a little in pitch and brightness, slowly, as old analogue ones */
-    uint8_t width, drift;
-    /* OVERLAP (SEQ 3/3: TURING, MARKOV, TREE, EUCLID): how many of the notes are held long, sounding on under the next
-     * ones (0: none); HOLD: how long, in steps (2..8; 0 is taken as 4) */
-    uint8_t ovl, ohold;
-    uint8_t ahold;                              /* ANSWER (SEQ 2/2): its notes held this many steps (0, 1: one), or till the
-                                                 * next one comes */
-    int8_t dshift;                              /* a drum track (EDIT, OSC): the sounds its generator plays, moved this many
-                                                 * along the 16 (-15 .. +15, round): KICK, SNARE, HAT become toms, rides.. */
-    uint8_t tkm;                                /* SEL 3/3, the track's own KEY and MODE: bits 0..3 its key, semitones up
-                                                 * from the song's root (0..11, played at the nearest octave: -5 .. +6),
-                                                 * bits 4..7 its scale (0: the song's, else ANM_SCALE_... + 1); 0: as the
-                                                 * song (old projects) */
-    /* a STEP's chord: up to two more degrees on each step (ANM_SX_NONE: none), recorded from the keys held together */
+/* what came after 9 (as 13 kept it; the newer after them):
+ *   EUCLID: HITS spread as evenly as can be over the track's steps, turned by ROTATE, on one NOTE (a scale degree + 7; a
+ *     drum track: its sound). TREE: a row of cells (one a step) that lives by a RULE, a generation each time round;
+ *     DENS: how full a new row is sown; SPAN: 1..3 octaves the notes spread over
+ *   VOICE (EDIT 4/4): POLY (as the mode has it), MONO (one voice, the last key held sounding), LEGATO (and a note tied
+ *     to the last does not start its envelopes again); GLIDE: 0 off, else how long a note slides from the last one
+ *   mdrop: MARKOV (SEQ 2/2), how many of the walk's notes are left out, anew each time round (0..127)
+ *   WIDTH (EDIT 4/4): a second oscillator a little out of tune, and the notes spread left and right; DRIFT: each voice
+ *     wanders a little in pitch and brightness, slowly, as old analogue ones
+ *   OVERLAP (SEQ 3/3: TURING, MARKOV, TREE, EUCLID): how many of the notes are held long, sounding on under the next
+ *     ones (0: none); HOLD: how long, in steps (2..8; 0 is taken as 4)
+ *   ahold: ANSWER (SEQ 2/2), its notes held this many steps (0, 1: one), or till the next one comes
+ *   dshift: a drum track (EDIT, OSC), the sounds its generator plays, moved this many along the 16 (-15 .. +15, round):
+ *     KICK, SNARE, HAT become toms, rides..
+ *   tkm: SEL 3/3, the track's own KEY and MODE: bits 0..3 its key, semitones up from the song's root (0..11, played at
+ *     the nearest octave: -5 .. +6), bits 4..7 its scale (0: the song's, else ANM_SCALE_... + 1); 0: as the song
+ *   sx: a STEP's chord, up to two more degrees on each step (ANM_SX_NONE: none), recorded from the keys held together */
+#define ANM_TRACK_V13_FIELDS ANM_TRACK_V9_FIELDS                                                                       \
+    uint8_t ehits, erot, enote, crule, cdens, cspan, vmode, glide, mdrop, width, drift, ovl, ohold, ahold;              \
+    int8_t dshift;                                                                                                       \
+    uint8_t tkm;                                                                                                         \
     int8_t sx[ANM_STEPS][2];
+typedef struct {
+    ANM_TRACK_V13_FIELDS
+    /* 14: CHORDS (SEL 2/3), the track's own chord kind and voicing, kept as a knob's 0..127 (so AUTOMATION and the LFOs
+     * move them as any other): anm_chrd(), anm_voic() read the kind and the voicing from them */
+    uint8_t chrdv, voicv;
 } anm_track_t;
+typedef struct { ANM_TRACK_V13_FIELDS } anm_track_v13_t;
 #define ANM_SX_NONE (-128)
 #define ANM_TRACK_V12_FIELDS ANM_TRACK_V10_FIELDS uint8_t mdrop, width, drift, rsv[5];   /* (ovl, ohold came in the rsv) */
 #define ANM_OVL_MAX 3u                          /* OVERLAP: long notes a track holds at once (the oldest ends first) */
@@ -362,17 +361,28 @@ static int32_t anm_prog_deg(uint32_t t, uint32_t i)
     }
     return ANM_PROG_DEG[p][i];
 }
-/* the notes of the chord on degree deg for track t (CHRD, VOIC), lowest first; how many */
+/* a track's chord kind and voicing, from their knobs (0..127: the kinds in their order, ANM_CHRD_ORD, a band each);
+ * and the knob's value in the middle of a kind's band, a voicing's */
+static uint32_t anm_chrd(uint32_t t) { return ANM_CHRD_ORD[(anm.trk[t % ANM_TRACKS].chrdv & 127u) * ANM_NCHRD / 128u]; }
+static uint32_t anm_voic(uint32_t t) { return (anm.trk[t % ANM_TRACKS].voicv & 127u) * ANM_NVOIC / 128u; }
+static uint8_t anm_chrd_v(uint32_t kind)
+{
+    uint32_t w = 0;
+    while (w < ANM_NCHRD - 1u && ANM_CHRD_ORD[w] != kind) w++;
+    return (uint8_t)((w * 128u + 64u) / ANM_NCHRD);
+}
+static uint8_t anm_voic_v(uint32_t v) { return (uint8_t)(((v % ANM_NVOIC) * 128u + 64u) / ANM_NVOIC); }
+/* the notes of the chord on degree deg for track t (its CHRD, VOIC), lowest first; how many */
 static uint32_t anm_chord_notes(uint32_t t, int32_t deg, uint8_t *out)
 {
-    uint32_t c = anm.chrd < ANM_NCHRD ? anm.chrd : 0u, n = 0, i, j;
+    uint32_t c = anm_chrd(t), n = 0, i, j;
     int32_t nt[ANM_CHORD_MAX + 1];
     uint32_t root = anm_note(t, deg);
     if (ANM_CHRD_DEG[c][0] >= 0) {              /* of the scale's degrees (a 5-note scale: its own steps) */
         for (i = 0; i < 4u && ANM_CHRD_DEG[c][i] >= 0; i++) nt[n++] = (int32_t)anm_note(t, deg + ANM_CHRD_DEG[c][i]);
     } else
         for (i = 0; i < 4u && ANM_CHRD_ST[c][i] >= 0; i++) nt[n++] = (int32_t)root + ANM_CHRD_ST[c][i];
-    switch (anm.voic) {
+    switch (anm_voic(t)) {
     case ANM_VOIC_OPEN: if (n >= 3u) nt[1] += 12; break;   /* the third up an octave: wider */
     case ANM_VOIC_INV1: nt[0] += 12; break;
     case ANM_VOIC_INV2: nt[0] += 12; if (n >= 3u) nt[1] += 12; break;
@@ -932,14 +942,14 @@ static void anm_init(void)
         k->vmode = ANM_VM_POLY; k->glide = 0; k->mdrop = 0; anm_pl[t].c_sig = 0;
         k->width = 0; k->drift = 0; k->ovl = 0; k->ohold = 4;
         k->ahold = 1;
-        k->dshift = 0; k->tkm = 0;
+        k->dshift = 0; k->tkm = 0; k->chrdv = anm_chrd_v(ANM_CHRD_DIA3); k->voicv = anm_voic_v(ANM_VOIC_CLOSE);
         for (i = 0; i < ANM_STEPS; i++) k->sx[i][0] = k->sx[i][1] = ANM_SX_NONE;
         anm_pl[t].evo_dirty = 1; anm_pl[t].ans_n = 0; anm_pl[t].ans_keys = 0; anm_pl[t].cap_n = 0; anm_pl[t].mk_sig = 0;
         for (i = 0; i < ANM_STEPS; i++) k->step[i].on = 0;
         anm_pl[t].pos = 0; anm_pl[t].gate_left = 0;
     }
     anm.root = 9; anm.scale = ANM_SCALE_MINOR;  /* A minor */
-    anm.solo = 0; anm.swing = 0; anm.chrd = ANM_CHRD_DIA3; anm.voic = ANM_VOIC_CLOSE;
+    anm.solo = 0; anm.swing = 0; anm.chrd = ANM_CHRD_DIA3; anm.voic = ANM_VOIC_CLOSE;   /* (the song's: before 14) */
     anm.trk[0].oct = -1;                        /* bass */
     anm.trk[1].oct = 0;                         /* lead */
     anm.trk[2].oct = 1;

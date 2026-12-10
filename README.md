@@ -96,7 +96,7 @@ All of it, explained with pictures: the [guide](docs/GUIDE.md).
 | ALGO | the track (T1..T4) |
 | PRESETS | the sound bank for the selected track, heard at once (a DRUM track: its kit) |
 | HOME | home: the four tracks (KNOB 1 volume, 2 octave -2..+2, 3 swing, 4 pan), the battery; again: a scene. **Held: SETUP** (palette, text, scene; SELECT: LIGHTS, the keys' and the buttons', DARK and GLOW to play in the dark) |
-| SEL | 1: the scale and the root; 2: the chords' kind and voicing (CHORDS tracks); 3: the track's own KEY and MODE. **Held: QUICK** (tempo, key, scale, sync) |
+| SEL | 1: the scale and the root; 2: the selected track's chord kind and voicing (CHORDS; both automatable); 3: the track's own KEY and MODE. **Held: QUICK**, four knobs of your choice (on QUICK, ALGO: put another knob there). Held + HOME: locked open (FX and GLO too) |
 | SEQ | 1: the track's MODE and its generator's knobs; 2: the division (2 bars to 1/32), the number of steps, the page (ATLAS: RANDOM, MARKOV: DROP, ANSWER: HOLD); the white keys are the steps; 3 (TURING, MARKOV, TREE, EUCLID): OVERLAP, HOLD |
 | EDIT | 1: OSC (engine; wave, kit or algorithm); 2: MIX (SUB) or OPS (FM); 3: FILTER; 4: VOICE (POLY, MONO, LEGATO; GLIDE, WIDTH, DRIFT) |
 | ENV | 1: the amp's ADSR; 2: the filter's |

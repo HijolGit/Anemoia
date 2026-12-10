@@ -50,7 +50,7 @@ below). Nothing asks for confirmation, and every list stops at its ends.
 | --- | --- | --- |
 | PLAY | start / stop | |
 | HOME | the four tracks; again: a scene | SETUP (palette, text, scene, LIGHTS) |
-| SEL | the scale and root; 2/3: the chords; 3/3: the track's own KEY and MODE | QUICK: tempo, key, scale, sync |
+| SEL | the scale and root; 2/3: the track's chords; 3/3: the track's own KEY and MODE | QUICK: your four knobs |
 | SEQ | the generator; 2/2: division, steps; 3/3: OVERLAP | |
 | EDIT | the sound: OSC, MIX/OPS, FILTER, VOICE | |
 | ENV | the amp envelope; 2/2: the filter's | |
@@ -81,8 +81,17 @@ before the FM-1's own volume knob; kept with the settings). Muted tracks are dim
 
 ## Playing live: QUICK
 
-**Hold SEL**: the QUICK page shows what a set with other gear needs, on one screen. KNOB 1 the **TEMPO**, 2 the
-**KEY**, 3 the **SCALE**, 4 **SYNC**. Let go of SEL and you are back where you were.
+**Hold SEL**: the QUICK page puts four knobs of your choice under your hand, whatever page you were on. Out of the
+box they are the **TEMPO**, the **KEY**, the **SCALE** and **SYNC**. Let go of SEL and you are back where you were.
+
+**Your own four**: on QUICK, turn **ALGO**: PICK starts, for slot 1 (turn ALGO again for 2, 3, 4), and a message
+stays at the foot. Let go of SEL, go to any page and turn the knob you want: it goes in that slot, with its track
+(T2's CUTOFF stays T2's). HOME leaves the slot as it was. A slot is only ever replaced, never emptied. The four are
+the FM-1's, the same in every project. Any knob that AUTOMATION can record can go there, and the tempo (SELECT on
+the home page), the key and the scale (SEL), SYNC (GLO 2/2).
+
+**Locking a held page**, as in SLOOP: while holding **SEL** (QUICK), **FX** (PUNCH-IN) or **GLO** (mutes and solos),
+press **HOME**: the page stays when you let go, its knobs and keys live. That button again, or HOME, closes it.
 
 ## A track's own key and mode (SEL 3/3)
 
@@ -107,9 +116,12 @@ SEQ 1/3 holds the **MODE** (KNOB 1) and that generator's three knobs:
 | TURING | a looping shift register: locked it repeats, open it drifts | CHANGE, RANGE, DENSITY |
 | CHORDS | progressions from the scale | PROG, BARS, HIT |
 
-What the CHORDS tracks' chords are is set on **SEL 2/3**: **CHRD** DIA3 and DIA7 (the scale's triads and sevenths), DSUS2 and
+What a CHORDS track's chords are is set on **SEL 2/3**, for the selected track (each has its own): **CHRD** DIA3 and DIA7 (the scale's triads and sevenths), DSUS2 and
 DSUS4 (the scale's 2nd or 4th instead of the third: suspended, and still in the key on every degree), then the fixed
 kinds MAJ, MIN, DOM7, MAJ7, MIN7, SUS2, SUS4, POW; **VOIC** spreads them (CLOSE, OPEN, INV1, INV2, +OCT).
+Both can be **automated** (turn them with REC on while it plays) and swayed by an **LFO** (target CHORD or VOICING:
+S&H gives a new colour each cycle). A new kind waits for the next chord, it never changes one already sounding; and
+a turn recorded keeps only the kind where the knob stopped, not the ones it went past.
 | ATLAS | a map of nine drum patterns | X, Y, DENS |
 | MARKOV | a walk over the scale, small steps or leaps | LEAP, DENS, SPAN |
 | BALLS | balls bouncing in a box; a wall hit is a note | SPEED, ANGLE, BALLS |

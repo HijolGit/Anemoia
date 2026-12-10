@@ -94,7 +94,7 @@ int main(int argc, char **argv)
         anm_stop();
         for (kinds = 0; kinds < ANM_NCHRD; kinds++)   /* every kind and voicing: bounded, no note twice, ends */
             for (v = 0; v < ANM_NVOIC; v++) {
-                anm.chrd = (uint8_t)kinds; anm.voic = (uint8_t)v;
+                anm.trk[1].chrdv = anm_chrd_v(kinds); anm.trk[1].voicv = anm_voic_v(v);
                 for (c = 0; c < ANM_NHIT; c++) {
                     anm.trk[1].hit = (uint8_t)c;
                     for (now_tick = 0; now_tick < 2u * 96u; now_tick++) anm_tick(now_tick);

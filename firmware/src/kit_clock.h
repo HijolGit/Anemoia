@@ -42,6 +42,7 @@ static volatile uint32_t clk_n, clk_t0, clk_last, clk_ext_cnt;
 /* the ISR writes, the main loop reads */
 static volatile uint32_t clk_frames;            /* frames rendered so far: the MIDI clock is measured in them */
 static volatile uint32_t clk_run, clk_tick, clk_ui_beat;
+static volatile uint32_t clk_beat_n;            /* the beats since PLAY (0: the first), for clock_pos() */
 
 static int clk_ext(void) { return clk_ext_quarter != 0u; }
 
@@ -130,7 +131,7 @@ static void clk_block(uint32_t ofs)             /* CLK_CTL frames from ofs in th
         clk_req = 0;
         if (r == 1u) {                          /* start: tick 0 in this block */
             clk_run = 1; clk_tick = 0; clk_beat_cnt = 0; clk_tick_in = 0;
-            clk_q = clk_q0 = 0; clk_err = clk_i = 0; clk_seen = clk_ext_beats;
+            clk_q = clk_q0 = 0; clk_err = clk_i = 0; clk_seen = clk_ext_beats; clk_beat_n = 0xFFFFFFFFu;
         } else clk_run = 0;
     }
     if (!clk_run) { clk_q = 0; return; }
@@ -140,7 +141,7 @@ static void clk_block(uint32_t ofs)             /* CLK_CTL frames from ofs in th
 #ifdef TRACE
         TRACE('B', clk_tick / CLK_PPQN, clk_frames - clk_beat_cnt);   /* (tests/clock_sync_test.py: the beat's frame) */
 #endif
-        clk_ui_beat++;
+        clk_ui_beat++; clk_beat_n++;
     }
     q = clk_q;
     while (clk_tick_in < CLK_PPQN) {            /* the ticks of this beat that fall in these frames */
@@ -168,6 +169,17 @@ static void clock_audio(uint32_t n)             /* the audio ISR, once per block
 }
 
 /* ---- the main loop */
+/* where the music is, in beats since PLAY (Q32: the integer part in the high word, of the last 32 beats), from the
+ * main loop: exact to the audio block, the tempo's own (a MIDI clock's too). 0 when stopped */
+static uint64_t clock_pos(void)
+{
+    uint32_t f, b, c, q;
+    do { f = clk_frames; b = clk_beat_n; c = clk_beat_cnt; q = clk_q; } while (f != clk_frames);   /* (an ISR between:
+                                                 * read again) */
+    if (!clk_run || !q || b == 0xFFFFFFFFu) return 0;
+    if (c > q) c = q;
+    return ((uint64_t)(b & 31u) << 32) + (((uint64_t)c << 32) / q);
+}
 static void clock_start(void) { clk_req = 1; }
 static void clock_stop(void) { clk_req = 2; }
 static void clock_toggle(void) { clk_req = clk_run ? 2u : 1u; }
