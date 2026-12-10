@@ -1257,7 +1257,11 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
         }
         break;
     case PG_SCALE2:
-        if (i == 0u) anm.chrd = (uint8_t)step_in(anm.chrd, e, ANM_NCHRD);
+        if (i == 0u) {                          /* (in their order: of the scale, then the fixed) */
+            uint32_t w = 0;
+            while (w < ANM_NCHRD - 1u && ANM_CHRD_ORD[w] != anm.chrd) w++;
+            anm.chrd = ANM_CHRD_ORD[step_in((int32_t)w, e, ANM_NCHRD)];
+        }
         if (i == 1u) anm.voic = (uint8_t)step_in(anm.voic, e, ANM_NVOIC);
         break;
     case PG_MIXER:
@@ -1890,11 +1894,12 @@ static void chord_name(char *out, uint32_t t, int32_t deg)
 {
     static const struct { uint16_t set; const char *suf; } NAMES[] = {
         {0x091, ""}, {0x089, "m"}, {0x049, "dim"}, {0x111, "+"}, {0x491, "7"}, {0x891, "maj7"}, {0x489, "m7"},
-        {0x449, "m7b5"}, {0x249, "dim7"}, {0x0A1, "sus4"}, {0x081, "5"}, {0x889, "mM7"}, {0x911, "+maj7"}};
+        {0x449, "m7b5"}, {0x249, "dim7"}, {0x0A1, "sus4"}, {0x081, "5"}, {0x889, "mM7"}, {0x911, "+maj7"},
+        {0x085, "sus2"}, {0x045, "sus2b5"}, {0x061, "sus4b5"}, {0x083, "susb2"}, {0x0C1, "sus#4"}, {0x043, "susb2b5"}};
     uint8_t nt[ANM_CHORD_MAX];
     uint32_t c = anm.chrd % ANM_NCHRD, n = 0, i, set = 0, root = anm_note(t, deg);
-    if (c == ANM_CHRD_DIA3 || c == ANM_CHRD_DIA7)
-        for (i = 0; i < (c == ANM_CHRD_DIA7 ? 4u : 3u); i++) nt[n++] = (uint8_t)anm_note(t, deg + 2 * (int32_t)i);
+    if (ANM_CHRD_DEG[c][0] >= 0)
+        for (i = 0; i < 4u && ANM_CHRD_DEG[c][i] >= 0; i++) nt[n++] = (uint8_t)anm_note(t, deg + ANM_CHRD_DEG[c][i]);
     else for (i = 0; i < 4u && ANM_CHRD_ST[c][i] >= 0; i++) nt[n++] = (uint8_t)(root + (uint32_t)ANM_CHRD_ST[c][i]);
     for (i = 0; i < n; i++) set |= 1u << ((nt[i] + 12u - root % 12u) % 12u);
     out = put(out, NOTE_NAME[root % 12u]);

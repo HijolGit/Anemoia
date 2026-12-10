@@ -106,6 +106,10 @@ SEQ 1/3 holds the **MODE** (KNOB 1) and that generator's three knobs:
 | STEP | plays the steps you wrote | |
 | TURING | a looping shift register: locked it repeats, open it drifts | CHANGE, RANGE, DENSITY |
 | CHORDS | progressions from the scale | PROG, BARS, HIT |
+
+What the CHORDS tracks' chords are is set on **SEL 2/3**: **CHRD** DIA3 and DIA7 (the scale's triads and sevenths), DSUS2 and
+DSUS4 (the scale's 2nd or 4th instead of the third: suspended, and still in the key on every degree), then the fixed
+kinds MAJ, MIN, DOM7, MAJ7, MIN7, SUS2, SUS4, POW; **VOIC** spreads them (CLOSE, OPEN, INV1, INV2, +OCT).
 | ATLAS | a map of nine drum patterns | X, Y, DENS |
 | MARKOV | a walk over the scale, small steps or leaps | LEAP, DENS, SPAN |
 | BALLS | balls bouncing in a box; a wall hit is a note | SPEED, ANGLE, BALLS |

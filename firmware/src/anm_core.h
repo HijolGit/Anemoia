@@ -75,7 +75,7 @@ enum { ANM_AT_KICK, ANM_AT_SNARE, ANM_AT_HAT, ANM_AT_NPART };
 enum { ANM_PROG_POP, ANM_PROG_50S, ANM_PROG_251, ANM_PROG_CIRCLE, ANM_PROG_TWO, ANM_PROG_DRONE, ANM_PROG_WALK, ANM_NPROG };
 enum { ANM_HIT_HOLD, ANM_HIT_BEAT, ANM_HIT_STEP, ANM_HIT_OFFBEAT, ANM_NHIT };
 enum { ANM_CHRD_DIA3, ANM_CHRD_DIA7, ANM_CHRD_MAJ, ANM_CHRD_MIN, ANM_CHRD_DOM7, ANM_CHRD_MAJ7, ANM_CHRD_MIN7, ANM_CHRD_SUS4,
-       ANM_CHRD_POW, ANM_NCHRD };
+       ANM_CHRD_POW, ANM_CHRD_SUS2, ANM_CHRD_DSUS2, ANM_CHRD_DSUS4, ANM_NCHRD };   /* (saved by number: new ones last) */
 enum { ANM_VOIC_CLOSE, ANM_VOIC_OPEN, ANM_VOIC_INV1, ANM_VOIC_INV2, ANM_VOIC_OCT, ANM_NVOIC };
 #define ANM_CHORD_MAX 5u                        /* notes a chord at most (a 7th and +OCT) */
 
@@ -251,11 +251,19 @@ static const char *const ANM_PROG_ROMAN[ANM_NPROG] = {"I V vi IV", "I vi IV V", 
 static const uint16_t ANM_BARS_TICKS[4] = {48, 96, 192, 384};   /* (a bar: 4 quarters of 24) */
 static const char *const ANM_BARS_NAME[4] = {"1/2", "1", "2", "4"};
 static const char *const ANM_HIT_NAME[ANM_NHIT] = {"HOLD", "BEAT", "STEP", "OFFBEAT"};
-static const char *const ANM_CHRD_NAME[ANM_NCHRD] = {"DIA3", "DIA7", "MAJ", "MIN", "DOM7", "MAJ7", "MIN7", "SUS4", "POW"};
+static const char *const ANM_CHRD_NAME[ANM_NCHRD] = {"DIA3", "DIA7", "MAJ", "MIN", "DOM7", "MAJ7", "MIN7", "SUS4", "POW",
+                                                     "SUS2", "DSUS2", "DSUS4"};
 static const char *const ANM_VOIC_NAME[ANM_NVOIC] = {"CLOSE", "OPEN", "INV1", "INV2", "+OCT"};
 static const int8_t ANM_CHRD_ST[ANM_NCHRD][4] = {   /* the fixed kinds, semitones over the root (-1: none) */
     {-1, -1, -1, -1}, {-1, -1, -1, -1}, {0, 4, 7, -1}, {0, 3, 7, -1}, {0, 4, 7, 10}, {0, 4, 7, 11}, {0, 3, 7, 10}, {0, 5, 7, -1},
-    {0, 7, 12, -1}};
+    {0, 7, 12, -1}, {0, 2, 7, -1}, {-1, -1, -1, -1}, {-1, -1, -1, -1}};
+/* the kinds made of the scale's own degrees (DIA3, DIA7: thirds stacked; DSUS2, DSUS4: the 2nd or the 4th in place of the
+ * third, so they stay in the key on every degree): degrees over the chord's, up to four (-1: none) */
+static const int8_t ANM_CHRD_DEG[ANM_NCHRD][4] = {
+    {0, 2, 4, -1}, {0, 2, 4, 6}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {0, 1, 4, -1}, {0, 3, 4, -1}};
+/* the order CHRD goes through them: of the scale first, then the fixed ones */
+static const uint8_t ANM_CHRD_ORD[ANM_NCHRD] = {ANM_CHRD_DIA3, ANM_CHRD_DIA7, ANM_CHRD_DSUS2, ANM_CHRD_DSUS4, ANM_CHRD_MAJ,
+    ANM_CHRD_MIN, ANM_CHRD_DOM7, ANM_CHRD_MAJ7, ANM_CHRD_MIN7, ANM_CHRD_SUS2, ANM_CHRD_SUS4, ANM_CHRD_POW};
 
 /* ---- scales: the semitones of each degree in one octave */
 enum { ANM_SCALE_MAJOR, ANM_SCALE_MINOR, ANM_SCALE_DORIAN, ANM_SCALE_PENTA_MIN, ANM_SCALE_PENTA_MAJ,
@@ -360,9 +368,8 @@ static uint32_t anm_chord_notes(uint32_t t, int32_t deg, uint8_t *out)
     uint32_t c = anm.chrd < ANM_NCHRD ? anm.chrd : 0u, n = 0, i, j;
     int32_t nt[ANM_CHORD_MAX + 1];
     uint32_t root = anm_note(t, deg);
-    if (c == ANM_CHRD_DIA3 || c == ANM_CHRD_DIA7) {   /* stacked thirds of the scale (a 5-note scale: its own steps) */
-        uint32_t m = c == ANM_CHRD_DIA7 ? 4u : 3u;
-        for (i = 0; i < m; i++) nt[n++] = (int32_t)anm_note(t, deg + 2 * (int32_t)i);
+    if (ANM_CHRD_DEG[c][0] >= 0) {              /* of the scale's degrees (a 5-note scale: its own steps) */
+        for (i = 0; i < 4u && ANM_CHRD_DEG[c][i] >= 0; i++) nt[n++] = (int32_t)anm_note(t, deg + ANM_CHRD_DEG[c][i]);
     } else
         for (i = 0; i < 4u && ANM_CHRD_ST[c][i] >= 0; i++) nt[n++] = (int32_t)root + ANM_CHRD_ST[c][i];
     switch (anm.voic) {

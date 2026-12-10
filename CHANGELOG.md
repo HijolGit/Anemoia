@@ -10,6 +10,9 @@ Every Anemoia release. The packages and their build attestations are on the
 - **13 scales** (were 6): all the modes of the major scale (PHRYGIAN, LYDIAN, MIXOLYDIAN, LOCRIAN are new),
   **HARMONIC MINOR**, **DOUBLE HARMONIC** major and **BLUES**, for the song (SEL) and for each track (SEL 3/3); the
   knobs go through them in order, the modes first
+- **Suspended chords** for the CHORDS tracks (SEL 2/3, CHRD): **DSUS2** and **DSUS4**, made of the scale's own notes
+  (the 2nd or the 4th in place of the third, in the key on every degree), and a fixed **SUS2** beside SUS4; CHRD goes
+  through the scale's kinds first, then the fixed ones
 - A track's **KEY** (SEL 3/3) is now any of the twelve keys, played at the nearest octave (a key set in 2.2 may need
   setting again)
 
