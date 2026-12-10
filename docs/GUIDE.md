@@ -40,6 +40,8 @@ below). Nothing asks for confirmation, and every list stops at its ends.
 3. Turn **PRESETS**: the track's sound changes right away.
 4. Press **SEQ** and turn **KNOB 1** (MODE) to give the track another generator: TURING, MARKOV, TREE…
 5. Press **SEL**, then use KNOB 1 to change the **scale** and KNOB 2 to change the **root**. All four tracks follow.
+   The scales: the seven modes of the major scale (MAJOR, DORIAN, PHRYGIAN, LYDIAN, MIXOLYDIAN, MINOR, LOCRIAN),
+   HARMONIC MINOR, DOUBLE HARMONIC, the two PENTATONICS, BLUES and CHROMATIC.
 6. Press **HOME** to come back, and **HOME** again to see a scene.
 
 ## The buttons
@@ -84,8 +86,8 @@ before the FM-1's own volume knob; kept with the settings). Muted tracks are dim
 
 ## A track's own key and mode (SEL 3/3)
 
-Tap **SEL** three times (or turn SELECT on the SEL pages): **KEY** moves the selected track up or down (-11 to +11
-semitones, SONG: as the song) and **MODE** gives it its own scale (SONG: the song's). Its generator plays the same
+Tap **SEL** three times (or turn SELECT on the SEL pages): **KEY** gives the selected track its own key, any of the
+twelve (SONG: as the song), played at the nearest octave, up to 6 semitones up or 5 down, and **MODE** gives it its own scale (SONG: the song's). Its generator plays the same
 degrees, in its own key and mode: T2 in F DORIAN over a song in D# MINOR, or a TURING line a fifth up. The keyboard
 lights and the notes you record follow the selected track's key. ALGO picks the track; drum tracks have no key.
 

@@ -5,6 +5,14 @@ Every Anemoia release. The packages and their build attestations are on the
 [download page](https://hijolgit.github.io/Anemoia/). Identity: FM-1_2636642 from 2.0.2 (before: FM-1_94Y for release X.Y).
 (Dinghy's own history, the platform underneath: [docs/DINGHY-CHANGELOG.md](docs/DINGHY-CHANGELOG.md).)
 
+## 2.2.1 – 2026-12-10
+
+- **13 scales** (were 6): all the modes of the major scale (PHRYGIAN, LYDIAN, MIXOLYDIAN, LOCRIAN are new),
+  **HARMONIC MINOR**, **DOUBLE HARMONIC** major and **BLUES**, for the song (SEL) and for each track (SEL 3/3); the
+  knobs go through them in order, the modes first
+- A track's **KEY** (SEL 3/3) is now any of the twelve keys, played at the nearest octave (a key set in 2.2 may need
+  setting again)
+
 ## 2.2 – 2026-12-10
 
 For playing live with other gear, from the first feedback on the video:

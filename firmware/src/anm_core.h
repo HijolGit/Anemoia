@@ -138,9 +138,10 @@ typedef struct {
                                                  * next one comes */
     int8_t dshift;                              /* a drum track (EDIT, OSC): the sounds its generator plays, moved this many
                                                  * along the 16 (-15 .. +15, round): KICK, SNARE, HAT become toms, rides.. */
-    uint8_t tkm;                                /* SEL 3/3, the track's own KEY and MODE: bits 0..4 its transpose in semitones
-                                                 * (-11 .. +11, two's complement), bits 5..7 its scale (0: the song's,
-                                                 * else ANM_SCALE_... + 1); 0: as the song (old projects) */
+    uint8_t tkm;                                /* SEL 3/3, the track's own KEY and MODE: bits 0..3 its key, semitones up
+                                                 * from the song's root (0..11, played at the nearest octave: -5 .. +6),
+                                                 * bits 4..7 its scale (0: the song's, else ANM_SCALE_... + 1); 0: as the
+                                                 * song (old projects) */
     /* a STEP's chord: up to two more degrees on each step (ANM_SX_NONE: none), recorded from the keys held together */
     int8_t sx[ANM_STEPS][2];
 } anm_track_t;
@@ -258,8 +259,9 @@ static const int8_t ANM_CHRD_ST[ANM_NCHRD][4] = {   /* the fixed kinds, semitone
 
 /* ---- scales: the semitones of each degree in one octave */
 enum { ANM_SCALE_MAJOR, ANM_SCALE_MINOR, ANM_SCALE_DORIAN, ANM_SCALE_PENTA_MIN, ANM_SCALE_PENTA_MAJ,
-       ANM_SCALE_CHROMATIC, ANM_NSCALE };
-static const uint8_t ANM_SCALE_N[ANM_NSCALE] = {7, 7, 7, 5, 5, 12};
+       ANM_SCALE_CHROMATIC, ANM_SCALE_PHRYGIAN, ANM_SCALE_LYDIAN, ANM_SCALE_MIXOLYDIAN, ANM_SCALE_LOCRIAN,
+       ANM_SCALE_HARM_MIN, ANM_SCALE_DBL_HARM, ANM_SCALE_BLUES, ANM_NSCALE };   /* (saved by number: new ones go last) */
+static const uint8_t ANM_SCALE_N[ANM_NSCALE] = {7, 7, 7, 5, 5, 12, 7, 7, 7, 7, 7, 7, 6};
 static const uint8_t ANM_SCALE_ST[ANM_NSCALE][12] = {
     {0, 2, 4, 5, 7, 9, 11},
     {0, 2, 3, 5, 7, 8, 10},
@@ -267,16 +269,39 @@ static const uint8_t ANM_SCALE_ST[ANM_NSCALE][12] = {
     {0, 3, 5, 7, 10},
     {0, 2, 4, 7, 9},
     {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11},
+    {0, 1, 3, 5, 7, 8, 10},                     /* PHRYGIAN */
+    {0, 2, 4, 6, 7, 9, 11},                     /* LYDIAN */
+    {0, 2, 4, 5, 7, 9, 10},                     /* MIXOLYDIAN */
+    {0, 1, 3, 5, 6, 8, 10},                     /* LOCRIAN */
+    {0, 2, 3, 5, 7, 8, 11},                     /* HARMONIC MINOR */
+    {0, 1, 4, 5, 7, 8, 11},                     /* DOUBLE HARMONIC MAJOR */
+    {0, 3, 5, 6, 7, 10},                        /* BLUES */
 };
-static const char *const ANM_SCALE_NAME[ANM_NSCALE] = {"MAJOR", "MINOR", "DORIAN", "PENTA-", "PENTA+", "CHROMA"};
+static const char *const ANM_SCALE_NAME[ANM_NSCALE] = {"MAJOR", "MINOR", "DORIAN", "PENTA-", "PENTA+", "CHROMA",
+                                                       "PHRYG", "LYDIAN", "MIXO", "LOCRIAN", "HARMMIN", "DBLHARM", "BLUES"};
 static const char *const ANM_SCALE_LONG[ANM_NSCALE] = {"MAJOR", "MINOR", "DORIAN", "MINOR PENTATONIC", "MAJOR PENTATONIC",
-                                                       "CHROMATIC"};
+                                                       "CHROMATIC", "PHRYGIAN", "LYDIAN", "MIXOLYDIAN", "LOCRIAN",
+                                                       "HARMONIC MINOR", "DOUBLE HARMONIC", "BLUES"};
+/* the order the knobs go through them: the major scale's modes, brightest first is not it: as they come from the major
+ * (IONIAN .. LOCRIAN), then the harmonic ones, the pentatonics, the blues, the chromatic */
+static const uint8_t ANM_SCALE_ORD[ANM_NSCALE] = {
+    ANM_SCALE_MAJOR, ANM_SCALE_DORIAN, ANM_SCALE_PHRYGIAN, ANM_SCALE_LYDIAN, ANM_SCALE_MIXOLYDIAN, ANM_SCALE_MINOR,
+    ANM_SCALE_LOCRIAN, ANM_SCALE_HARM_MIN, ANM_SCALE_DBL_HARM, ANM_SCALE_PENTA_MIN, ANM_SCALE_PENTA_MAJ, ANM_SCALE_BLUES,
+    ANM_SCALE_CHROMATIC};
+static uint32_t anm_scale_pos(uint32_t sc)      /* where scale sc is in that order */
+{
+    uint32_t i;
+    for (i = 0; i < ANM_NSCALE; i++) if (ANM_SCALE_ORD[i] == sc) return i;
+    return 0;
+}
 
 /* a track's own key and scale (SEL 3/3): its transpose from the song's root, its scale */
-static int32_t anm_tkey(uint32_t t) { int32_t v = anm.trk[t % ANM_TRACKS].tkm & 31u; return v > 15 ? v - 32 : v; }
+static uint32_t anm_tkpc(uint32_t t) { uint32_t v = anm.trk[t % ANM_TRACKS].tkm & 15u; return v < 12u ? v : 0u; }
+static int32_t anm_tkey(uint32_t t) { int32_t v = (int32_t)anm_tkpc(t); return v > 6 ? v - 12 : v; }   /* (the nearest:
+                                                 * up to 6 semitones up, 5 down) */
 static uint32_t anm_tsc(uint32_t t)
 {
-    uint32_t m = anm.trk[t % ANM_TRACKS].tkm >> 5;
+    uint32_t m = anm.trk[t % ANM_TRACKS].tkm >> 4;
     return m && m <= ANM_NSCALE ? m - 1u : anm.scale < ANM_NSCALE ? anm.scale : 0u;
 }
 static int32_t anm_troot(uint32_t t) { return (int32_t)(anm.root % 12u) + anm_tkey(t); }   /* (-11 .. 22: the octave kept) */

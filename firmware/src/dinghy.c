@@ -909,8 +909,8 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
         if (!anm_tkey(sel)) put(k[0].value, "SONG");
         else { char *w = put(k[0].value, NOTE_NAME[(uint32_t)(anm_troot(sel) + 12) % 12u]); w = put(w, anm_tkey(sel) > 0 ? " +" : " -");
                put_u(w, (uint32_t)(anm_tkey(sel) > 0 ? anm_tkey(sel) : -anm_tkey(sel))); }
-        k[0].bar = (uint8_t)((anm_tkey(sel) + 11) * 127 / 22);
-        k[1].label = "MODE"; put(k[1].value, anm.trk[sel].tkm >> 5 ? ANM_SCALE_NAME[anm_tsc(sel)] : "SONG");
+        k[0].bar = (uint8_t)(anm_tkpc(sel) * 127u / 11u);
+        k[1].label = "MODE"; put(k[1].value, anm.trk[sel].tkm >> 4 ? ANM_SCALE_NAME[anm_tsc(sel)] : "SONG");
         break;
     case PG_SCALE2:                             /* SEL 2/3: what the CHORD tracks' chords are */
         k[0].label = "CHRD"; put(k[0].value, ANM_CHRD_NAME[anm.chrd % ANM_NCHRD]);
@@ -1246,11 +1246,14 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
     case PG_TKEY:
         {
             anm_track_t *tk = &anm.trk[sel];
-            int32_t key = anm_tkey(sel);
-            uint32_t m = tk->tkm >> 5;
-            if (i == 0u) key = step_in(key + 11, e, 23) - 11;
-            if (i == 1u) m = (uint32_t)step_in((int32_t)(m <= ANM_NSCALE ? m : 0u), e, ANM_NSCALE + 1);
-            tk->tkm = (uint8_t)(((uint32_t)key & 31u) | m << 5);
+            uint32_t key = anm_tkpc(sel), m = tk->tkm >> 4, w;
+            if (i == 0u) key = (uint32_t)step_in((int32_t)key, e, 12);   /* (SONG, then the 11 others going up) */
+            if (i == 1u) {                      /* (SONG, then the scales in their order) */
+                w = m && m <= ANM_NSCALE ? anm_scale_pos(m - 1u) + 1u : 0u;
+                w = (uint32_t)step_in((int32_t)w, e, ANM_NSCALE + 1);
+                m = w ? ANM_SCALE_ORD[w - 1u] + 1u : 0u;
+            }
+            tk->tkm = (uint8_t)(key | m << 4);
         }
         break;
     case PG_SCALE2:
@@ -1263,12 +1266,12 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
     case PG_QUICK:
         if (i == 0u) { int32_t c = (int32_t)set.tempo + e; set.tempo = (uint8_t)(c < 40 ? 40 : c > 240 ? 240 : c); clk_tempo = set.tempo; }
         if (i == 1u) { set.root = (uint8_t)step_in(set.root, e, 12); anm.root = set.root; }
-        if (i == 2u) { set.scale = (uint8_t)step_in(set.scale, e, ANM_NSCALE); anm.scale = set.scale; }
+        if (i == 2u) { set.scale = ANM_SCALE_ORD[step_in((int32_t)anm_scale_pos(set.scale), e, ANM_NSCALE)]; anm.scale = set.scale; }
         if (i == 3u) { set.sync = (uint8_t)step_in(set.sync, e, 3); clock_set_sync(set.sync != 0u); }
         dirty = 1; t_change = fm1_ms;
         break;
     case PG_SCALE:
-        if (i == 0u) { set.scale = (uint8_t)step_in(set.scale, e, ANM_NSCALE); anm.scale = set.scale; }
+        if (i == 0u) { set.scale = ANM_SCALE_ORD[step_in((int32_t)anm_scale_pos(set.scale), e, ANM_NSCALE)]; anm.scale = set.scale; }
         if (i == 1u) { set.root = (uint8_t)step_in(set.root, e, 12); anm.root = set.root; }
         dirty = 1; t_change = fm1_ms;
         break;
@@ -1853,7 +1856,10 @@ static void vis_keys(uint32_t root, uint32_t sc, uint16_t col)
     for (i = 0; i < ANM_SCALE_N[sc] && i < 7u; i++) { q = put(q, NOTE_NAME[(root + ANM_SCALE_ST[sc][i]) % 12u]); q = put(q, " "); }
     text_c(120, 126, ANM_SCALE_N[sc] > 7u ? "ALL TWELVE NOTES" : s, C_TXT);
     q = s; *q = 0;                              /* their intervals */
-    for (i = 0; i < ANM_SCALE_N[sc] && i < 7u; i++) { q = put(q, IV[ANM_SCALE_ST[sc][i]]); q = put(q, " "); }
+    for (i = 0; i < ANM_SCALE_N[sc] && i < 7u; i++) {
+        uint32_t st = ANM_SCALE_ST[sc][i];      /* (the tritone: b5 where the 4th is there too, LOCRIAN, BLUES; else #4) */
+        q = put(q, st == 6u && inscale[(root + 5u) % 12u] ? "b5" : IV[st]); q = put(q, " ");
+    }
     if (col == C_ACC) text_c(120, 146, ANM_SCALE_N[sc] > 7u ? "" : s, C_OFF);
 }
 static void vis_scale(void)                     /* SEL 1/3: the scale all the tracks share (unless one has its own) */
@@ -1868,7 +1874,7 @@ static void vis_tkey(void)                      /* SEL 3/3: the selected track's
     char s[48], *q;
     uint32_t root = (uint32_t)(anm_troot(sel) + 12) % 12u, sc = anm_tsc(sel);
     int32_t key = anm_tkey(sel);
-    q = put(s, "T"); q = put_u(q, sel + 1u); q = put(q, "  "); q = put(q, NOTE_NAME[root]); q = put(q, " "); put(q, ANM_SCALE_NAME[sc]);
+    q = put(s, "T"); q = put_u(q, sel + 1u); q = put(q, "  "); q = put(q, NOTE_NAME[root]); q = put(q, " "); put(q, ANM_SCALE_LONG[sc]);
     vis_title(s, "3/3", TRACK_COL[sel]);
     if (anm.trk[sel].drum) { text_c(120, 70, "A DRUM TRACK: NO KEY", C_OFF); return; }
     vis_keys(root, sc, TRACK_COL[sel]);
