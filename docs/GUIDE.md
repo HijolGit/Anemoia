@@ -48,7 +48,7 @@ below). Nothing asks for confirmation, and every list stops at its ends.
 | --- | --- | --- |
 | PLAY | start / stop | |
 | HOME | the four tracks; again: a scene | SETUP (palette, text, scene, LIGHTS) |
-| SEL | the scale and root; 2/2: the chords | |
+| SEL | the scale and root; 2/3: the chords; 3/3: the track's own KEY and MODE | QUICK: tempo, key, scale, sync |
 | SEQ | the generator; 2/2: division, steps; 3/3: OVERLAP | |
 | EDIT | the sound: OSC, MIX/OPS, FILTER, VOICE | |
 | ENV | the amp envelope; 2/2: the filter's | |
@@ -57,7 +57,7 @@ below). Nothing asks for confirmation, and every list stops at its ends.
 | REC | REC on / off | clear the track (on LFO 2/2: the lane) |
 | LFO | the 4 LFOs; 2/2: AUTOMATION | |
 | SAVE | the 8 projects | |
-| GLO | MIDI, sync, METRONOME, CPU | + white keys 1-4 mute, 5-8 solo |
+| GLO | the MIXER; 2/2: MIDI, sync, METRONOME, CPU | + white keys 1-4 mute, 5-8 solo |
 | OCT- / OCT+ | the keys' octave, -2 to +2 | |
 
 The encoders: **SELECT** sets the tempo on the home page and moves between panels elsewhere; **ALGO** picks the
@@ -73,6 +73,21 @@ scale at the top and the bar and beat counting on the right while it plays. The 
 The knobs here are the selected track's **VOLUME**, **OCTAVE** (-2 to +2), **SWING** (0 %: straight, 100 %: every second 16th as late as it goes) and **PAN**.
 
 Hold **GLO** and press white keys 1-4 to **mute** tracks, or 5-8 to **solo** them.
+
+Tap **GLO** for the **MIXER**: a fader for each track on KNOBS 1-4, and the **MASTER** on PRESETS (the whole mix,
+before the FM-1's own volume knob; kept with the settings). Muted tracks are dim, soloed ones marked S.
+
+## Playing live: QUICK
+
+**Hold SEL**: the QUICK page shows what a set with other gear needs, on one screen. KNOB 1 the **TEMPO**, 2 the
+**KEY**, 3 the **SCALE**, 4 **SYNC**. Let go of SEL and you are back where you were.
+
+## A track's own key and mode (SEL 3/3)
+
+Tap **SEL** three times (or turn SELECT on the SEL pages): **KEY** moves the selected track up or down (-11 to +11
+semitones, SONG: as the song) and **MODE** gives it its own scale (SONG: the song's). Its generator plays the same
+degrees, in its own key and mode: T2 in F DORIAN over a song in D# MINOR, or a TURING line a fifth up. The keyboard
+lights and the notes you record follow the selected track's key. ALGO picks the track; drum tracks have no key.
 
 ## Generators (SEQ)
 
@@ -174,7 +189,9 @@ the loops repeat in time. The loops borrow the delay's memory, so the delay is s
   toward what you wrote.
 - **ARP 3/3, ANSWER**: turns the track into an answer. **LISTEN** sets what it answers (the keys, or another track),
   **VARY** how far it strays, and **FADE** how many times it repeats a phrase from the keys, each time softer. With
-  **HOLD** (SEQ 2/2) the answer's notes run long and joined: an answer bass under a lead.
+  **HOLD** (SEQ 2/2) the answer's notes run long and joined: an answer bass under a lead. An answer can listen to
+  another answer: T2 answers T1, T3 answers T2, T4 answers T3, each a bar later and each straying a little more, a
+  canon. Two answers listening to each other pass a phrase back and forth, changing it each time.
 
 ## LFOs and AUTOMATION
 
@@ -213,8 +230,9 @@ watches the sunset.
 SETUP 2/2 is **LIGHTS**: the keys show what's PLAYED, the SCALE, the TRACK, or nothing; the buttons are ON, DIM or
 OFF. To play in the dark, set **KEYS DARK** (every key glows, played notes brighter) and **BUTTONS GLOW**.
 
-**GLO** has the MIDI channel, SYNC (follow a MIDI clock or lead), the METRONOME, and the **CPU** (its average and its
-peaks).
+**GLO 2/2** has the MIDI channel, **SYNC**, the METRONOME, and the **CPU** (its average and its peaks). SYNC:
+**AUTO** follows a MIDI clock when one comes (USB or the TRS jack), **INT** ignores it, **MASTER** sends Anemoia's
+own clock out on USB MIDI (24 a quarter while it plays, START and STOP with PLAY) for the rest of your gear.
 
 ## Recipes
 

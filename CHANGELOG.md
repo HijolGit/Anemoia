@@ -5,6 +5,19 @@ Every Anemoia release. The packages and their build attestations are on the
 [download page](https://hijolgit.github.io/Anemoia/). Identity: FM-1_2636642 from 2.0.2 (before: FM-1_94Y for release X.Y).
 (Dinghy's own history, the platform underneath: [docs/DINGHY-CHANGELOG.md](docs/DINGHY-CHANGELOG.md).)
 
+## 2.2 – 2026-12-10
+
+For playing live with other gear, from the first feedback on the video:
+- **SYNC MASTER** (GLO 2/2): Anemoia sends its own MIDI clock on USB, 24 a quarter while it plays, START and STOP with
+  PLAY, so the rest of the setup follows it
+- **QUICK** (hold SEL): the tempo, the key, the scale and SYNC on one page; let go and you are back
+- **MIXER** (GLO, tapped once; GLOBAL is now GLO 2/2): a fader for each track, and a **MASTER** on PRESETS for the
+  whole mix, kept with the settings
+- **A track's own KEY and MODE** (SEL 3/3): transpose a track -11 to +11 semitones and give it its own scale; its
+  generator plays in its own key, the keys' lights and REC follow it. Saved in the project; old projects play as before
+- **ANSWER can answer an ANSWER**: a chain of answers (T2 answers T1, T3 answers T2...) plays as a canon, each a bar
+  later and straying a little more; before, an answer listening to another answer stayed silent
+
 ## 2.1.1 – 2026-12-09
 
 - The bar count on the home page goes round the **longest loop** of the four tracks (its steps times its division),

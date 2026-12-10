@@ -386,6 +386,18 @@ int main(int argc, char **argv)
     if (argc > 2) read_script(argv[2]);
     if (argc > 3) frame_fps = (uint32_t)atoi(argv[3]);
     perf_open();
+    {                                           /* ANM_BLOBS=file: the 8 projects to start with (a u32 length, then the
+                                                 * bytes, each; tools/blobs_from_backup.py) */
+        const char *bf = getenv("ANM_BLOBS");
+        FILE *f = bf ? fopen(bf, "rb") : 0;
+        uint32_t i, n;
+        for (i = 0; f && i < NBLOB; i++)
+            if (fread(&n, 4, 1, f) == 1 && n && n <= SECTOR_MAX) {
+                host_blob[i][0] = 1; host_blob[i][1] = (uint8_t)n; host_blob[i][2] = (uint8_t)(n >> 8); host_blob[i][3] = (uint8_t)(n >> 16);
+                if (fread(host_blob[i] + 4, 1, n, f) != n) break;
+            }
+        if (f) fclose(f);
+    }
     app_main();
     return 0;
 }

@@ -56,7 +56,7 @@ tap or a hold on a button, nothing to confirm, every list stopping at its ends.
 - **OVERLAP** (TURING, MARKOV, TREE, EUCLID): some notes held long under the next ones, for ambient pads; **MARKOV
   DROP**; **ANSWER HOLD** for long answer basses
 - **ARP** on every track (UP, DOWN, UP-DN, RANDOM, PLAYED; rate, octaves, latch), **EVOLVE** (every 1..16 bars, an
-  amount of the track changes; gravity brings it back), **ANSWER** (listens to the keys or to another track)
+  amount of the track changes; gravity brings it back), **ANSWER** (listens to the keys or to another track, even another answer: a canon)
 - **4 to 64 steps** a track, divisions from 2 bars to 1/32; step and live **recording**, chords on a step; a
   **metronome** and a bar count; the **swing**; mute and solo
 - **AUTOMATION**: REC on, the music playing, every knob that sweeps (sound, mixer, sends, effects) is recorded step
@@ -96,7 +96,7 @@ All of it, explained with pictures: the [guide](docs/GUIDE.md).
 | ALGO | the track (T1..T4) |
 | PRESETS | the sound bank for the selected track, heard at once (a DRUM track: its kit) |
 | HOME | home: the four tracks (KNOB 1 volume, 2 octave -2..+2, 3 swing, 4 pan), the battery; again: a scene. **Held: SETUP** (palette, text, scene; SELECT: LIGHTS, the keys' and the buttons', DARK and GLOW to play in the dark) |
-| SEL | 1: the scale and the root; 2: the chords' kind and voicing (CHORDS tracks) |
+| SEL | 1: the scale and the root; 2: the chords' kind and voicing (CHORDS tracks); 3: the track's own KEY and MODE. **Held: QUICK** (tempo, key, scale, sync) |
 | SEQ | 1: the track's MODE and its generator's knobs; 2: the division (2 bars to 1/32), the number of steps, the page (ATLAS: RANDOM, MARKOV: DROP, ANSWER: HOLD); the white keys are the steps; 3 (TURING, MARKOV, TREE, EUCLID): OVERLAP, HOLD |
 | EDIT | 1: OSC (engine; wave, kit or algorithm); 2: MIX (SUB) or OPS (FM); 3: FILTER; 4: VOICE (POLY, MONO, LEGATO; GLIDE, WIDTH, DRIFT) |
 | ENV | 1: the amp's ADSR; 2: the filter's |
@@ -105,7 +105,7 @@ All of it, explained with pictures: the [guide](docs/GUIDE.md).
 | REC | tapped: REC on (STEP or LIVE for the keys, chords too: the keys pressed together on one step; the knobs moved on any page are recorded while it plays, a red line shows it), again: off; held: clear the track (on LFO 2/2: the lane), after a warning |
 | LFO | 1: the LFOs (white keys 1-4 one; KNOB 1 TARGET, 2 SHAPE, 3 RATE, 4 DEPTH); 2: AUTOMATION, the lanes (KNOB 1 one, 2 its MUTE; white keys 1-8 mute them) |
 | SAVE | 8 projects: a white key tapped loads, held one second saves |
-| GLO | tapped: MIDI channel, sync, the METRONOME (OFF, REC, ON), the CPU (its mean and its peaks); held: white keys 1-4 mute, 5-8 solo |
+| GLO | tapped: the MIXER (the tracks' volumes, PRESETS the MASTER); again: MIDI channel, SYNC (AUTO, INT, MASTER: our clock out on USB), the METRONOME (OFF, REC, ON), the CPU (its mean and its peaks); held: white keys 1-4 mute, 5-8 solo |
 | keys | play the selected track; OCT- OCT+ their octave, -2..+2 |
 
 ## Build, test

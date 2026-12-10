@@ -138,7 +138,9 @@ typedef struct {
                                                  * next one comes */
     int8_t dshift;                              /* a drum track (EDIT, OSC): the sounds its generator plays, moved this many
                                                  * along the 16 (-15 .. +15, round): KICK, SNARE, HAT become toms, rides.. */
-    uint8_t rsv[1];                             /* (kept for what comes: the projects need not change) */
+    uint8_t tkm;                                /* SEL 3/3, the track's own KEY and MODE: bits 0..4 its transpose in semitones
+                                                 * (-11 .. +11, two's complement), bits 5..7 its scale (0: the song's,
+                                                 * else ANM_SCALE_... + 1); 0: as the song (old projects) */
     /* a STEP's chord: up to two more degrees on each step (ANM_SX_NONE: none), recorded from the keys held together */
     int8_t sx[ANM_STEPS][2];
 } anm_track_t;
@@ -270,6 +272,15 @@ static const char *const ANM_SCALE_NAME[ANM_NSCALE] = {"MAJOR", "MINOR", "DORIAN
 static const char *const ANM_SCALE_LONG[ANM_NSCALE] = {"MAJOR", "MINOR", "DORIAN", "MINOR PENTATONIC", "MAJOR PENTATONIC",
                                                        "CHROMATIC"};
 
+/* a track's own key and scale (SEL 3/3): its transpose from the song's root, its scale */
+static int32_t anm_tkey(uint32_t t) { int32_t v = anm.trk[t % ANM_TRACKS].tkm & 31u; return v > 15 ? v - 32 : v; }
+static uint32_t anm_tsc(uint32_t t)
+{
+    uint32_t m = anm.trk[t % ANM_TRACKS].tkm >> 5;
+    return m && m <= ANM_NSCALE ? m - 1u : anm.scale < ANM_NSCALE ? anm.scale : 0u;
+}
+static int32_t anm_troot(uint32_t t) { return (int32_t)(anm.root % 12u) + anm_tkey(t); }   /* (-11 .. 22: the octave kept) */
+
 static uint32_t anm_note(uint32_t t, int32_t deg)
 {
     if (anm.trk[t % ANM_TRACKS].drum) {         /* (a drum track: its 16 sounds; a generator's moved by its SHIFT) */
@@ -277,11 +288,11 @@ static uint32_t anm_note(uint32_t t, int32_t deg)
         if (k->mode != ANM_MODE_STEP) deg += k->dshift;
         return ANM_DRUM_NOTE[(uint32_t)deg & 15u];
     }
-    uint32_t sc = anm.scale < ANM_NSCALE ? anm.scale : 0u, n = ANM_SCALE_N[sc];
+    uint32_t sc = anm_tsc(t), n = ANM_SCALE_N[sc];
     int32_t o = 0, note;
     while (deg < 0) { deg += (int32_t)n; o--; }  /* (no division of negatives: their rounding is a trap) */
     o += deg / (int32_t)n;
-    note = 60 + (int32_t)(anm.root % 12u) + 12 * (o + anm.trk[t % ANM_TRACKS].oct) + ANM_SCALE_ST[sc][deg % (int32_t)n];
+    note = 60 + anm_troot(t) + 12 * (o + anm.trk[t % ANM_TRACKS].oct) + ANM_SCALE_ST[sc][deg % (int32_t)n];
     return note < 0 ? 0u : note > 127 ? 127u : (uint32_t)note;
 }
 
@@ -290,8 +301,8 @@ static uint32_t anm_note(uint32_t t, int32_t deg)
 static int32_t anm_deg_of(uint32_t t, uint32_t note)
 {
     if (anm.trk[t % ANM_TRACKS].drum) return (int32_t)anm_drum_lane(note);
-    uint32_t sc = anm.scale < ANM_NSCALE ? anm.scale : 0u, n = ANM_SCALE_N[sc], i = 0;
-    int32_t d = (int32_t)note - (60 + (int32_t)(anm.root % 12u) + 12 * anm.trk[t % ANM_TRACKS].oct), o = 0;
+    uint32_t sc = anm_tsc(t), n = ANM_SCALE_N[sc], i = 0;
+    int32_t d = (int32_t)note - (60 + anm_troot(t) + 12 * anm.trk[t % ANM_TRACKS].oct), o = 0;
     while (d < 0) { d += 12; o--; }
     o += d / 12; d %= 12;
     while (i + 1u < n && ANM_SCALE_ST[sc][i + 1u] <= d) i++;
@@ -475,7 +486,7 @@ static int anm_turing(uint32_t t, uint32_t len, int32_t *deg, uint32_t *vel)
 static void anm_markov_walk(uint32_t t, uint32_t from)
 {
     anm_track_t *k = &anm.trk[t];
-    uint32_t len = anm_len(t), n = ANM_SCALE_N[anm.scale < ANM_NSCALE ? anm.scale : 0u], top, i;
+    uint32_t len = anm_len(t), n = ANM_SCALE_N[anm_tsc(t)], top, i;
     int32_t d = from ? anm_pl[t].gen_deg[from - 1u] : 0;
     top = n * (k->mspan ? (k->mspan > 3u ? 3u : k->mspan) : 1u);
     if (!from) anm_pl[t].rng = 0x51ED270Bu ^ (uint32_t)k->reg * 2654435761u ^ t;   /* (the same seed, the same walk) */
@@ -554,6 +565,7 @@ static void anm_answer_tick(uint32_t t, uint32_t tick)
         p->held[nh] = (uint8_t)anm_note(t, d);
         if (nh && p->held[nh] == p->held[nh - 1u]) continue;
         ANM_NOTE_ON(t, p->held[nh], vel);
+        anm_hear(t, tick, d, vel);              /* (heard in turn: an ANSWER can answer an ANSWER, a canon) */
         nh++;
         p->gen_on[p->pos] = 1; p->gen_deg[p->pos] = (int8_t)d;
     }
@@ -729,7 +741,7 @@ static int anm_cells_step(uint32_t t, uint32_t len, uint32_t pos, int32_t *deg, 
         for (j = 0; j < ANM_CELL_HIST; j++) p->c_hist[j][0] = p->c_hist[j][1] = 0;
     } else if (pos == 0u) anm_cells_live(t);
     if (!anm_cell(p->cl, pos)) return 0;
-    n = ANM_SCALE_N[anm.scale < ANM_NSCALE ? anm.scale : 0u];
+    n = ANM_SCALE_N[anm_tsc(t)];
     top = n * (k->cspan ? (k->cspan > 3u ? 3u : k->cspan) : 1u);
     for (j = 0; j < 5u; j++) c += anm_cell(p->cl, (pos + len + j - 2u) % len);   /* (its neighbourhood: how crowded) */
     *deg = (int32_t)((c - 1u) * top / 4u);
@@ -773,7 +785,7 @@ static void anm_tick(uint32_t tick)
             uint32_t pos = anm_pl[t].pos, vel, gate, on;
             int32_t deg;
             if (k->mode == ANM_MODE_MARKOV) {
-                uint32_t sig = (uint32_t)k->mleap | (uint32_t)k->mdens << 7 | (uint32_t)k->mspan << 14 | len << 16 | anm.scale << 24;
+                uint32_t sig = (uint32_t)k->mleap | (uint32_t)k->mdens << 7 | (uint32_t)k->mspan << 14 | len << 16 | anm_tsc(t) << 24;
                 if (anm_pl[t].mk_sig != sig) { anm_pl[t].mk_sig = sig; anm_markov_walk(t, 0); }
                 on = anm_pl[t].gen_on[pos]; deg = anm_pl[t].gen_deg[pos]; vel = 80u + (anm_pl[t].gen_deg[pos] & 3u) * 10u;
                 if (on && k->mdrop && (k->mdrop >= 127u || (anm_dice(t) & 127u) < k->mdrop)) on = 0;   /* DROP: left out this time round */
@@ -888,7 +900,7 @@ static void anm_init(void)
         k->vmode = ANM_VM_POLY; k->glide = 0; k->mdrop = 0; anm_pl[t].c_sig = 0;
         k->width = 0; k->drift = 0; k->ovl = 0; k->ohold = 4;
         k->ahold = 1;
-        k->dshift = 0; k->rsv[0] = 0;
+        k->dshift = 0; k->tkm = 0;
         for (i = 0; i < ANM_STEPS; i++) k->sx[i][0] = k->sx[i][1] = ANM_SX_NONE;
         anm_pl[t].evo_dirty = 1; anm_pl[t].ans_n = 0; anm_pl[t].ans_keys = 0; anm_pl[t].cap_n = 0; anm_pl[t].mk_sig = 0;
         for (i = 0; i < ANM_STEPS; i++) k->step[i].on = 0;
