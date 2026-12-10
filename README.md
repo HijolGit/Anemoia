@@ -98,7 +98,7 @@ All of it, explained with pictures: the [guide](docs/GUIDE.md).
 | HOME | home: the four tracks (KNOB 1 volume, 2 octave -2..+2, 3 swing, 4 pan), the battery; again: a scene. **Held: SETUP** (palette, text, scene; SELECT: LIGHTS, the keys' and the buttons', DARK and GLOW to play in the dark) |
 | SEL | 1: the scale and the root; 2: the selected track's chord kind and voicing (CHORDS; both automatable); 3: the track's own KEY and MODE. **Held: QUICK**, any four knobs of any pages, your choice (on QUICK, ALGO: put another knob there). Held + HOME: locked open (FX and GLO too) |
 | SEQ | 1: the track's MODE and its generator's knobs; 2: the division (2 bars to 1/32), the number of steps, the page (ATLAS: RANDOM, MARKOV: DROP, ANSWER: HOLD); the white keys are the steps; 3 (TURING, MARKOV, TREE, EUCLID): OVERLAP, HOLD |
-| EDIT | 1: OSC (engine; wave, kit or algorithm); 2: MIX (SUB) or OPS (FM); 3: FILTER; 4: VOICE (POLY, MONO, LEGATO; GLIDE, WIDTH, DRIFT) |
+| EDIT | 1: OSC (engine; wave, kit or algorithm); 2: MIX (SUB) or OPS (FM); 3: FILTER; 4: VOICE (POLY, MONO, LEGATO; GLIDE, WIDTH, DRIFT); 5: TUNE (PITCH, +-1 semitone: an LFO on it for wow and vibrato) |
 | ENV | 1: the amp's ADSR; 2: the filter's |
 | FX | 1: the track's sends; 2: the REVERB (TYPE, DECAY, TONE, MOD); 3: the DELAY (TIME, FEEDBACK, TONE, WIDE); 4: COLOR (DRIVE, the chorus's rate, TAPE, AGE); 5: DUCKING (DUCK, SOURCE beat or kick, RELEASE). **Held + a white key: PUNCH-IN** |
 | ARP | 1: the arpeggiator; 2: EVOLVE; 3: ANSWER (whom it LISTENs to, VARY, FADE) |

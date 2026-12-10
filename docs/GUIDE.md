@@ -52,7 +52,7 @@ below). Nothing asks for confirmation, and every list stops at its ends.
 | HOME | the four tracks; again: a scene | SETUP (palette, text, scene, LIGHTS) |
 | SEL | the scale and root; 2/3: the track's chords; 3/3: the track's own KEY and MODE | QUICK: your four knobs |
 | SEQ | the generator; 2/2: division, steps; 3/3: OVERLAP | |
-| EDIT | the sound: OSC, MIX/OPS, FILTER, VOICE | |
+| EDIT | the sound: OSC, MIX/OPS, FILTER, VOICE, TUNE | |
 | ENV | the amp envelope; 2/2: the filter's | |
 | FX | sends, REVERB, DELAY, COLOR, DUCKING | + a white key: PUNCH-IN |
 | ARP | the arpeggiator; EVOLVE; ANSWER | |
@@ -172,6 +172,9 @@ track it picks between the five kits (808, 909, LOFI, GAMEBOY, ACOUSTIC), each w
 3. **FILTER**: TYPE, CUTOFF, RESO, how much the filter envelope moves it.
 4. **VOICE**: POLY, MONO or LEGATO; **GLIDE** between notes; **WIDTH** (a second, slightly detuned oscillator, the
    notes spread left and right); **DRIFT** (the pitch and tone wander slowly, like an old analogue synth).
+5. **TUNE**: the track's **PITCH**, up to a semitone down or up (in cents). Put an **LFO** on PITCH for the analogue
+   wobbles: a slow SINE or SMOOTH at a small depth is tape wow, a fast SINE a vibrato, S&H a broken old synth. It can be
+   automated too.
 
 **ENV** has the amp's ADSR, then the filter's.
 

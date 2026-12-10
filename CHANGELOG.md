@@ -7,6 +7,8 @@ Every Anemoia release. The packages and their build attestations are on the
 
 ## 2.3 – 2026-12-10
 
+- **PITCH** (EDIT 5/5, TUNE): each track up to a semitone down or up, in cents; an LFO and AUTOMATION target, for
+  tape wow, vibrato, an old synth's wobble
 - **PUNCH-IN loops keep their length at any tempo**: below 110 BPM a LOOP 1/4 did not fit the delay's line and was
   halved, so it sounded as LOOP 1/8 (and under 55 BPM, 1/8 as 1/16). A long slice is now kept at a lower rate (two to
   four frames into one, read back smoothly): every loop is its own length

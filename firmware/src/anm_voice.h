@@ -81,6 +81,8 @@ static dsv_t vp_ds[ANM_NV];                     /* the drum hits' state, voice b
 static uint32_t vp_ages;
 static uint8_t vp_poly[ANM_TRACKS];             /* the sequencer: 1 the track plays chords (CHORD), 0 mono; the keyboard
                                                  * always plays chords */
+static uint8_t vp_pitch[ANM_TRACKS] = {64, 64, 64, 64};   /* EDIT 5/5, TUNE: each track's PITCH (64: in tune; 0..127: one
+                                                 * semitone down .. up, 100 cents each way) */
 static uint8_t vp_level[ANM_TRACKS] = {127, 127, 127, 127};   /* the MIXER: each track's level (127 = x 1, the most) */
 static uint8_t vp_pan[ANM_TRACKS] = {64, 64, 64, 64};   /* each track's pan: 0 left, 64 centre, 127 right */
 static volatile uint32_t vp_meter[ANM_TRACKS];  /* the loudest sample of each track since the screen last looked */
@@ -366,6 +368,13 @@ static void vp_voice(anm_voice_t *x, const anm_patch_t *p, int32_t *out, int32_t
     uint32_t g, k, den, h, a2, a3;
 
     if (x->dp) inc += (uint32_t)((int32_t)(inc >> 16) * (x->dp >> 8));   /* DRIFT: the pitch off a little */
+    {                                           /* PITCH (TUNE): +-100 cents; a semitone up is x 1.0595 (3897 / 65536 a
+                                                 * 100th), down x 0.9439 (3677) */
+        int32_t c = ((int32_t)vp_pitch[x->track % ANM_TRACKS] - 64) * 100 / 63;
+        if (c > 100) c = 100;
+        if (c < -100) c = -100;
+        if (c) inc += (uint32_t)((int32_t)(inc >> 16) * (c > 0 ? c * 3897 : c * 3677) / 100);
+    }
     if (tk->width && eng != ENG_FM) incb = inc + (inc >> 16) * (uint32_t)tk->width * 6u;   /* WIDTH: up to ~20 cents above */
     /* the cutoff now: the knob, the filter envelope, half the keyboard (2.1 index steps a semitone: 1 a semitone) */
     idx = p->cutoff * 2 + (int32_t)(((int64_t)x->fenv * p->envamt) >> 14) + ((int32_t)x->note - 60) + (x->dc >> 8);
