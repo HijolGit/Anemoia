@@ -431,12 +431,14 @@ static void scene_pine_at(int32_t bx, int32_t by, int32_t h, int32_t sway)
  * let go. Each point turns a little more than the one before, so it curls as a tail does. Drawn over the background
  * each frame: the dark points' brown, edged with a dim line */
 static uint32_t ct_beat_seen, ct_beats, ct_gap = 3u, ct_pull_t0, ct_pull_ms, ct_sw_n, ct_last_ms;
-static int64_t ct_x, ct_v;                      /* the swing: where (Q24, 1 = at its widest), how fast (Q24 a ms) */
+static int64_t ct_x, ct_v;
+static int ct_past;                             /* the overshoot passed: settling */                      /* the swing: where (Q24, 1 = at its widest), how fast (Q24 a ms) */
 static void ct_tail_frame(uint32_t running, uint32_t beat, uint32_t bpm)
 {
     static const int32_t AMAX = 0x20000000;     /* the swing at its widest: 45 degrees at the tip (2^32 a turn) */
-    static const int64_t K = 116000, C = 17900000;   /* (Q32 a ms: about 1.2 s a sway, damped so the swing back
-                                                 * overshoots by about a quarter) */
+    static const int64_t K = 116000, C = 17900000, C_END = 46000000;   /* (Q32 a ms: about 1.2 s a sway, damped so the
+                                                 * swing back overshoots by about a quarter; past that, damped fully: it
+                                                 * comes to rest without a wobble) */
     int32_t a, i, x, y, x0 = 999, x1 = -999, y0 = 999, y1 = -999;
     uint32_t dt = fm1_ms - ct_last_ms;
     ct_last_ms = fm1_ms;
@@ -452,17 +454,22 @@ static void ct_tail_frame(uint32_t running, uint32_t beat, uint32_t bpm)
     }
     if (!running) ct_beats = 0;
     while (dt--) {                              /* the spring, a ms at a time */
-        int64_t tgt = fm1_ms - dt - ct_pull_t0 < ct_pull_ms ? ((int64_t)1 << 24) : 0, acc;
-        acc = ((K * (tgt - ct_x)) >> 32) - ((C * ct_v) >> 32);
+        int pulled = fm1_ms - dt - ct_pull_t0 < ct_pull_ms;
+        int64_t tgt = pulled ? ((int64_t)1 << 24) : 0, acc;
+        if (pulled) ct_past = 0;
+        else if (ct_x < 0 && ct_v >= 0) ct_past = 1;   /* (the overshoot's turn: from here, no more swinging) */
+        acc = ((K * (tgt - ct_x)) >> 32) - (((ct_past ? C_END : C) * ct_v) >> 32);
         ct_v += acc; ct_x += ct_v;
     }
+    if (ct_past && ct_x > -(1 << 14) && ct_x < (1 << 14) && ct_v > -(1 << 6) && ct_v < (1 << 6)) ct_x = ct_v = 0;   /* (at rest) */
     a = (int32_t)(((int64_t)AMAX * ct_x) >> 24);
     for (i = 0; i < CT_NTP; i++) {              /* each point turned round the root, the further the more */
         int32_t dx = CT_TP0[i][0] - CT_TP0[0][0], dy = CT_TP0[i][1] - CT_TP0[0][1];
         uint32_t ph = (uint32_t)(-(int32_t)((int64_t)a * i / (CT_NTP - 1)));   /* (minus: out to the right, and up) */
         int32_t sn = sc_sin(ph), cs = sc_sin(ph + 0x40000000u);
-        CT_TP[i][0] = (int8_t)(CT_TP0[0][0] + ((dx * cs - dy * sn) >> 15));
-        CT_TP[i][1] = (int8_t)(CT_TP0[0][1] + ((dx * sn + dy * cs) >> 15));
+        CT_TP[i][0] = (int8_t)(CT_TP0[0][0] + ((dx * cs - dy * sn + 16384) >> 15));   /* (rounded: at rest it is the
+                                                 * rest shape exactly, not a pixel off, so it does not twitch there) */
+        CT_TP[i][1] = (int8_t)(CT_TP0[0][1] + ((dx * sn + dy * cs + 16384) >> 15));
         CT_TP[i][2] = CT_TP0[i][2];
         if (CT_TP[i][0] - 10 < x0) x0 = CT_TP[i][0] - 10;
         if (CT_TP[i][0] + 10 > x1) x1 = CT_TP[i][0] + 10;
