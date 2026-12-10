@@ -2866,8 +2866,9 @@ static void tpl_sound(uint32_t t, const char *name, int32_t oct)   /* a preset b
     uint32_t i;
     anm_track_t *k = &proj_io.song.trk[t];
     k->oct = (int8_t)oct;
-    for (i = 0; i < ANM_NPRESET; i++) {          /* (by name: no libc here, compared by hand) */
-        const char *x = ANM_PRESETS[i].name, *y = name;
+    for (i = 0; i < ANM_NPRESET; i++) {          /* (by name, compared by hand: no libc here; the reads volatile, or
+                                                 * the compiler makes it a strcmp call again) */
+        const volatile char *x = ANM_PRESETS[i].name, *y = name;
         while (*x && *x == *y) { x++; y++; }
         if (!*x && !*y) break;
     }
