@@ -7,6 +7,9 @@ Every Anemoia release. The packages and their build attestations are on the
 
 ## 2.3 – 2026-12-10
 
+- **PUNCH-IN loops keep their length at any tempo**: below 110 BPM a LOOP 1/4 did not fit the delay's line and was
+  halved, so it sounded as LOOP 1/8 (and under 55 BPM, 1/8 as 1/16). A long slice is now kept at a lower rate (two to
+  four frames into one, read back smoothly): every loop is its own length
 - **LFOs on time**: their phase is read from where the music is (exact to the audio block, a MIDI clock's too), and
   they move every millisecond: fast ones (1/8, 1/16) no longer step, drift or come in late
 - **CHORDS per track**: each CHORDS track has its own chord kind and voicing (SEL 2/3, for the selected track). Both
