@@ -15,6 +15,12 @@ Every Anemoia release. The packages and their build attestations are on the
   through the scale's kinds first, then the fixed ones
 - The **CAT** scene: a longer tail, lower on its back and hanging straight down, that swings with the music every 3 or 4 bars (in turn): out for
   a beat, back, a little past the other way with its momentum, then still; the stray lit pixels by the cat cleaned
+- **NEW PROJECT** (SAVE, then OCT+): start from a template. NONE (empty, the sounds kept), ALL MELODIC (pluck, pad,
+  keys, bass), COMBO (a lead, chords and drums already playing, a bass) or ALL ANSWERS (T1 answers the keys, T2 answers
+  T1, T3 T2, T4 T3)
+- **Hold REC clears all of the track**: its steps, and it goes back to STEP, with ANSWER, EVOLVE and the ARP off
+- **The opening**: at power-on the sun rises over the water, and ANEMOIA, by qb, comes up out of the light
+- The red line under the knobs while REC is on is gone (the REC button's light shows it)
 - A track's **KEY** (SEL 3/3) is now any of the twelve keys, played at the nearest octave (a key set in 2.2 may need
   setting again)
 

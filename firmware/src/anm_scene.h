@@ -494,6 +494,103 @@ static void ct_tail_frame(uint32_t running, uint32_t beat, uint32_t bpm)
         }
 }
 
+/* ---- the opening: the sun rises over the water, the sky warming with it; ANEMOIA, and by qb, come up out of the light.
+ * t: ms since power-on. Drawn whole each frame (nothing kept), in about 3.4 s */
+#define BT_HOR 150                              /* the horizon */
+static uint16_t bt_mix(const uint8_t *a, const uint8_t *b, int32_t k)   /* a towards b, k / 256 */
+{
+    k = k < 0 ? 0 : k > 256 ? 256 : k;
+    return RGB((a[0] * (256 - k) + b[0] * k) >> 8, (a[1] * (256 - k) + b[1] * k) >> 8, (a[2] * (256 - k) + b[2] * k) >> 8);
+}
+static void bt_unpack(uint16_t c, uint32_t *r, uint32_t *g, uint32_t *b) { *r = (c >> 11) << 3; *g = ((c >> 5) & 63u) << 2; *b = (c & 31u) << 3; }
+/* text over the picture, its edges blended into what is under it; a: 0..256, how much of it shows */
+static void bt_text(int32_t x, int32_t y, const felucca_font_t *f, const char *s, uint16_t c, int32_t a)
+{
+    uint32_t cr, cg, cb;
+    if (a <= 0) return;
+    if (a > 256) a = 256;
+    bt_unpack(c, &cr, &cg, &cb);
+    for (; *s; s++) {
+        uint32_t gi = glyph(f, (uint8_t)*s), gx, gy, w = f->bw[gi], bpr = (w + 1u) / 2u;
+        const uint8_t *gd = f->data + f->off[gi];
+        for (gy = 0; gy < f->h; gy++)
+            for (gx = 0; gx < w; gx++) {
+                uint32_t v = gd[gy * bpr + gx / 2u], r, g, b, k;
+                int32_t px = x - f->pad + (int32_t)gx, py = y + (int32_t)gy;
+                uint16_t *d;
+                v = (gx & 1u) ? (v & 15u) : (v >> 4);
+                if (!v || (uint32_t)px >= cv_w || (uint32_t)py >= cv_h) continue;
+                d = &cv_px[(uint32_t)py * cv_w + (uint32_t)px];
+                bt_unpack(swap16(*d), &r, &g, &b);
+                k = v * (uint32_t)a / 15u;      /* (0..256) */
+                *d = swap16(RGB((r * (256u - k) + cr * k) >> 8, (g * (256u - k) + cg * k) >> 8, (b * (256u - k) + cb * k) >> 8));
+            }
+        x += f->adv[gi];
+    }
+}
+static void scene_boot(uint32_t t, const char *name, const char *by)
+{
+    static const uint8_t TOP0[3] = {18, 12, 32}, TOP1[3] = {96, 76, 126}, HOR0[3] = {70, 34, 64}, HOR1[3] = {252, 206, 178};
+    static const uint8_t SEA0[3] = {14, 10, 24}, SEA1[3] = {60, 40, 70}, SUN0[3] = {255, 238, 204}, SUN1[3] = {255, 170, 140};
+    static const uint8_t GLOW[3] = {255, 214, 176}, CREAM[3] = {255, 242, 228};
+    int32_t up, warm, y, cy, r = 34, i;
+    {                                           /* the rise: eased, over 2.2 s (sin from 0 to a quarter turn) */
+        uint32_t p = t >= 2200u ? 0x40000000u : (uint32_t)((uint64_t)t * 0x40000000u / 2200u);
+        up = sc_sin(p) >> 7;                    /* (0..256) */
+    }
+    warm = up;
+    cy = BT_HOR + r + 4 - (up * (r + 30) >> 8);   /* (from under the water to two thirds over it) */
+    lcd_sync();
+    cv_w = SC_W; cv_h = SC_H;
+    for (y = 0; y < SC_H; y++) {                /* the sky, warming from the horizon up; the sea, darker, under it */
+        uint16_t c;
+        if (y < BT_HOR) {
+            uint8_t a[3], b[3];
+            int32_t k;
+            for (i = 0; i < 3; i++) { a[i] = (uint8_t)(TOP0[i] + ((TOP1[i] - TOP0[i]) * warm >> 8)); b[i] = (uint8_t)(HOR0[i] + ((HOR1[i] - HOR0[i]) * warm >> 8)); }
+            k = y * 256 / BT_HOR; k = k * k >> 8;   /* (the warm low down) */
+            c = bt_mix(a, b, k);
+        } else {                                /* (the sea: the sky's light in it near, dark further down) */
+            uint8_t a2[3];
+            for (i = 0; i < 3; i++) a2[i] = (uint8_t)(SEA0[i] + ((SEA1[i] - SEA0[i]) * warm >> 8));
+            c = bt_mix(a2, SEA0, (y - BT_HOR) * 200 / (SC_H - BT_HOR));
+        }
+        cv_rect(0, y, SC_W, 1, c);
+    }
+    for (y = cy - r - 26; y < BT_HOR; y++) {    /* the glow round the sun: a wide disc, dithered thinner outward */
+        int32_t dy = y - cy, x;
+        if (y < 0) continue;
+        for (x = 120 - r - 40; x <= 120 + r + 40; x++) {
+            int32_t dx = x - 120, d2 = dx * dx + dy * dy, r0 = r * r, r1 = (r + 26) * (r + 26);
+            if (d2 <= r0 || d2 >= r1) continue;
+            if ((r1 - d2) * up / (r1 - r0) > (int32_t)BAYER4[y & 3][x & 3] * 16 + 24) cv_pset(x, y, bt_mix(HOR1, GLOW, 128));
+        }
+    }
+    for (y = cy - r; y <= cy + r && y < BT_HOR; y++) {   /* the sun, a span a row; bands cut into its foot */
+        int32_t dy = y - cy, w, band = dy > 4 && (dy % 7) < (dy + 8) / 8;
+        if (y < 0 || band) continue;
+        w = 0; while ((w + 1) * (w + 1) + dy * dy <= r * r) w++;
+        cv_rect(120 - w, y, 2 * w + 1, 1, bt_mix(SUN0, SUN1, (dy + r) * 256 / (2 * r)));
+    }
+    if (up > 30)                                /* its road on the water: strokes, narrower and broken further down */
+        for (i = 0; i < 22; i++) {
+            int32_t yy = BT_HOR + 2 + i * 2 + i * i / 10, w = (r * 2 - i * 3) * (int32_t)(45 + sc_hash((uint32_t)i + 77u + t / 180u) % 45u) / 100;
+            int32_t off = (int32_t)(sc_hash((uint32_t)i * 3u + t / 240u) % 7u) - 3;
+            if (yy >= SC_H || w < 3) break;
+            cv_rect(120 + off - w / 2, yy, w, 1, bt_mix(SEA1, i < 6 ? SUN0 : SUN1, up - 20));
+        }
+    cv_rect(0, BT_HOR, SC_W, 1, bt_mix(SEA0, HOR1, warm / 2));   /* (the horizon, a thin line of light) */
+    {                                           /* the name, then who made it: coming up out of the light */
+        int32_t a1 = ((int32_t)t - 900) * 256 / 900, a2 = ((int32_t)t - 1500) * 256 / 800;
+        int32_t w1 = text_w(&FONT_L, name), w2 = text_w(&FONT_S, by), lift = a1 < 256 ? (256 - (a1 < 0 ? 0 : a1)) * 8 >> 8 : 0;
+        bt_text(120 - w1 / 2 + 2, 44 + lift + 2, &FONT_L, name, RGB(30, 18, 40), a1 / 2);
+        bt_text(120 - w1 / 2, 44 + lift, &FONT_L, name, RGB(CREAM[0], CREAM[1], CREAM[2]), a1);
+        bt_text(120 - w2 / 2 + 1, 213, &FONT_S, by, RGB(8, 5, 14), a2);   /* (low on the dark water) */
+        bt_text(120 - w2 / 2, 212, &FONT_S, by, RGB(255, 214, 180), a2);
+    }
+    cv_blit(0, 0);
+}
+
 static void scene_frame(uint32_t kind, uint32_t bpm, uint32_t running, uint32_t beat, const char *title,
                         const char *label)
 {

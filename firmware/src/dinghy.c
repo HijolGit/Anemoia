@@ -68,6 +68,7 @@
  *   (always)   the music as it is is kept by itself (stopped, silent, 2 s after a change) and comes back at power-on
  *   SAVE       the 8 PROJECTS, as SLOOP's: a white key 1..8 tapped loads that project (in time, the music goes on),
  *              held a second saves into it (the sound drops out ~50 ms: a flash sector erased); SAVE again: back
+ *              OCT+: NEW PROJECT, from a template (NONE, ALL MELODIC, COMBO, ALL ANSWERS: proj_new)
  *              (a project: the four tracks, their sounds and presets, the mixer, the sends and the effects, the tempo,
  *              the scale and the root)
  *   keys       play the selected track (chords too), and go out over USB-MIDI; OCT- OCT+ their octave (-2..+2)
@@ -565,8 +566,12 @@ static void put_hz(char *p, uint32_t hz)        /* 440Hz, 2.4k, 12k */
     else { p = put_u(p, hz / 1000u); put(p, "k"); }
 }
 
-enum { PG_STEPS, PG_OSC, PG_MIX, PG_FILTER, PG_VOICE, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SCALE2, PG_TKEY, PG_SEQ, PG_SEQ2, PG_SEQ3, PG_FX, PG_FX2, PG_FXR, PG_FXD, PG_FXK, PG_PRESET, PG_SAVE, PG_REC, PG_ARP, PG_EVO, PG_ANS, PG_LFO, PG_AUTO, PG_SETUP, PG_SETUP2, PG_SCENE, PG_MIXER, PG_QUICK, PG_N };
-static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "MIX", "FILTER", "VOICE", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "CHORD", "TRACK KEY", "SEQ", "STEPS", "OVERLAP", "SENDS", "COLOR", "REVERB", "DELAY", "DUCKING", "PRESETS", "PROJECTS", "REC", "ARP", "EVOLVE", "ANSWER", "LFO", "AUTOMATION", "SETUP", "LIGHTS", "", "MIXER", "QUICK"};
+enum { PG_STEPS, PG_OSC, PG_MIX, PG_FILTER, PG_VOICE, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SCALE2, PG_TKEY, PG_SEQ, PG_SEQ2, PG_SEQ3, PG_FX, PG_FX2, PG_FXR, PG_FXD, PG_FXK, PG_PRESET, PG_SAVE, PG_REC, PG_ARP, PG_EVO, PG_ANS, PG_LFO, PG_AUTO, PG_SETUP, PG_SETUP2, PG_SCENE, PG_MIXER, PG_QUICK, PG_NEW, PG_N };
+static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "MIX", "FILTER", "VOICE", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "CHORD", "TRACK KEY", "SEQ", "STEPS", "OVERLAP", "SENDS", "COLOR", "REVERB", "DELAY", "DUCKING", "PRESETS", "PROJECTS", "REC", "ARP", "EVOLVE", "ANSWER", "LFO", "AUTOMATION", "SETUP", "LIGHTS", "", "MIXER", "QUICK", "NEW PROJECT"};
+/* SAVE, OCT+: the NEW PROJECT page's templates (proj_new) */
+enum { TPL_NONE, TPL_MELODIC, TPL_COMBO, TPL_ANSWERS, TPL_N };
+static const char *const TPL_NAME[TPL_N] = {"NONE", "ALL MELODIC", "COMBO", "ALL ANSWERS"};
+static uint32_t tpl_sel;
 static const char *const SUBW_NAME[SUBW_N] = {"SINE", "TRI", "SQUARE", "SAW", "PULSE"};
 static const char *const CHIPW_NAME[CHIPW_N] = {"1-BIT", "2-BIT", "4-BIT", "8-BIT"};
 static const char *const FLT_NAME[FLT_N] = {"LP", "BP", "HP"};
@@ -1019,6 +1024,9 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
         }
         break;
     }
+    case PG_NEW:                                /* the templates: KNOB 1 picks */
+        k[0].label = "TEMPLATE"; put(k[0].value, TPL_NAME[tpl_sel % TPL_N]);
+        break;
     case PG_SAVE:                               /* (the projects: no knobs) */
         break;
     case PG_LFO: {                              /* LFO 1/2: the LFO picked (white keys 1-4) */
@@ -1263,6 +1271,9 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
             anm.chrd = ANM_CHRD_ORD[step_in((int32_t)w, e, ANM_NCHRD)];
         }
         if (i == 1u) anm.voic = (uint8_t)step_in(anm.voic, e, ANM_NVOIC);
+        break;
+    case PG_NEW:
+        if (i == 0u) tpl_sel = (uint32_t)step_in((int32_t)tpl_sel, e, TPL_N);
         break;
     case PG_MIXER:
         vp_level[i & 3u] = (uint8_t)clamp127(vp_level[i & 3u] + 2 * e);
@@ -2386,6 +2397,7 @@ static void vis_presets(void)                   /* PRESETS: the bank as a list, 
     vis_tracks();
 }
 static void vis_projects(void);
+static void vis_new(void);
 static void vis_setup(void)                     /* SETUP: the palettes, a swatch row each (the chosen one framed), and the
                                                  * text as it will look */
 {
@@ -2661,6 +2673,7 @@ static void draw_visual(void)
         if (page == PG_FXR) { vis_reverb(); goto out; }
         if (page == PG_PRESET) { vis_presets(); goto out; }
         if (page == PG_SAVE) { vis_projects(); goto out; }
+        if (page == PG_NEW) { vis_new(); goto out; }
         if (page == PG_SETUP) { vis_setup(); goto out; }
         if (page == PG_SETUP2) { vis_lights(); goto out; }
         if (page == PG_REC) { vis_rec(); goto out; }
@@ -2701,7 +2714,6 @@ out:
         cv_rect(120 - w / 2, 148, w, 20, C_BG);
         text_c(120, 152, toast, C_ACC);
     }
-    if (arec && page != PG_REC) cv_rect(0, 0, 240, 2, RGB(255, 90, 90));   /* (REC on: a red line over every page) */
     cv_blit(0, VIS_Y);
 }
 
@@ -2837,7 +2849,83 @@ static void proj_load(uint32_t i)
     proj_req = 1;                               /* the interrupt takes it at its next block */
     proj_cur = i; proj_msg = "LOADED"; proj_msg_t = fm1_ms;
 }
-static const char *const SCALE_SHORT[ANM_NSCALE] = {"MAJ", "MIN", "DOR", "PN-", "PN+", "CHR"};
+static const char *const SCALE_SHORT[ANM_NSCALE] = {"MAJ", "MIN", "DOR", "PN-", "PN+", "CHR", "PHR", "LYD", "MIX", "LOC",
+                                                    "HMI", "DHM", "BLU"};
+/* SAVE, OCT+: a new project, from a template (the NEW PROJECT page asks which). The music goes in all of them: every
+ * track's steps, its generator back to STEP, EVOLVE, ARP, the LFOs, the AUTOMATION, the mutes; the effects, the tempo
+ * and the scale stay. NONE keeps the sounds too; the others set them:
+ *   MELODIC  four melodic sounds, a register each (pluck, pad, keys, bass), all STEP, empty
+ *   COMBO    a lead (STEP), the chords (CHORDS, playing), a bass (STEP), the drums (ATLAS, playing)
+ *   ANSWERS  a chain: T1 answers the keys, T2 answers T1, T3 T2, T4 T3 (a held bass), each a bar later
+ * Not saved till you hold a key */
+static const char *const TPL_ABOUT[TPL_N] = {"EMPTY, THE SOUNDS KEPT", "PLUCK, PAD, KEYS, BASS", "LEAD, CHORDS, BASS, DRUMS",
+                                             "KEYS > T1 > T2 > T3 > T4"};
+static const anm_patch_t TPL_DRUMS = {ENG_DRUM, SUBW_SAW, CHIPW_1B, 40, 0, 0, FLT_HP, 90, 20, 0, 0, 30, 0, 20, 0, 30, 0, 20, 0};
+static void tpl_sound(uint32_t t, const char *name, int32_t oct)   /* a preset by its name on track t of proj_io */
+{
+    uint32_t i;
+    anm_track_t *k = &proj_io.song.trk[t];
+    k->oct = (int8_t)oct;
+    for (i = 0; i < ANM_NPRESET; i++) if (!strcmp(ANM_PRESETS[i].name, name)) break;
+    if (i >= ANM_NPRESET) return;
+    proj_io.patch[t] = ANM_PRESETS[i].p; proj_io.pre_idx[t] = (uint8_t)i; proj_io.pre_mod[t] = 0;
+    k->width = 0; k->drift = 0; k->vmode = ANM_VM_POLY; k->glide = 0;
+    if (i >= ANM_PRESET_AMB) {
+        const uint8_t *w = ANM_PRESET_TRK[i - ANM_PRESET_AMB];
+        k->width = w[0]; k->drift = w[1];
+        if (w[2] != 0xFFu) { k->vmode = w[2]; k->glide = w[3]; }
+    }
+}
+static void proj_new(uint32_t tpl)
+{
+    uint32_t t, i;
+    if (proj_req) return;
+    proj_fill(&proj_io);
+    for (t = 0; t < ANM_TRACKS; t++) {
+        anm_track_t *k = &proj_io.song.trk[t];
+        for (i = 0; i < ANM_STEPS; i++) { k->step[i].on = 0; k->sx[i][0] = k->sx[i][1] = ANM_SX_NONE; }
+        k->mode = ANM_MODE_STEP; k->prevmode = ANM_MODE_STEP; k->eevery = 0; k->arp = 0; k->arplatch = 0;
+        k->mute = 0; k->tkm = 0; k->ovl = 0;
+    }
+    proj_io.song.solo = 0;
+    for (i = 0; i < NLANE; i++) proj_io.lane[i].used = 0;
+    for (i = 0; i < NLFO; i++) proj_io.lfo[i].tgt = 0xFF;
+    if (tpl == TPL_MELODIC) {
+        tpl_sound(0, "FM PLUCK", 0); tpl_sound(1, "GLASS PAD", 0); tpl_sound(2, "RHODES", -1); tpl_sound(3, "DEEP SUB", -1);
+    } else if (tpl == TPL_COMBO) {
+        anm_track_t *c = &proj_io.song.trk[1], *d = &proj_io.song.trk[3];
+        tpl_sound(0, "SOLO LEAD", 0); tpl_sound(1, "SOFT PAD", 0); tpl_sound(2, "SYNTH BASS", -1);
+        c->mode = ANM_MODE_CHORD; c->prog = ANM_PROG_POP; c->bars = 1; c->hit = ANM_HIT_HOLD;
+        proj_io.patch[3] = TPL_DRUMS; proj_io.pre_idx[3] = 0xFF; proj_io.pre_mod[3] = 0; d->oct = 0;
+        d->mode = ANM_MODE_ATLAS; d->ax = 64; d->ay = 64; d->adens = 70; d->arand = 0;
+    } else if (tpl == TPL_ANSWERS) {
+        static const char *const S[4] = {"KALIMBA", "FM PLUCK", "RHODES", "DEEP SUB"};
+        static const int8_t O[4] = {0, 1, 0, -1};
+        for (t = 0; t < ANM_TRACKS; t++) {
+            anm_track_t *k = &proj_io.song.trk[t];
+            tpl_sound(t, S[t], O[t]);
+            k->mode = ANM_MODE_ANSWER; k->alisten = (uint8_t)t;   /* (0: the keys; 1..3: the track before) */
+            k->avary = 30; k->afade = 4; k->ahold = t == 3u ? 8u : 1u;
+        }
+    }
+    proj_req = 1;
+    proj_cur = 0xFFu; proj_msg = "NEW PROJECT"; proj_msg_t = fm1_ms;
+}
+static void vis_new(void)                       /* SAVE, OCT+: which template (KNOB 1 or SELECT; OCT+ or keys 1-4: go) */
+{
+    uint32_t i;
+    vis_title("NEW PROJECT", 0, C_ACC);
+    for (i = 0; i < TPL_N; i++) {
+        int32_t y = 24 + (int32_t)i * 30;
+        char s[4];
+        if (i == tpl_sel) cv_rect(8, y - 3, 224, 28, C_SEL);
+        s[0] = (char)('1' + i); s[1] = 0;
+        tx(14, y, s, i == tpl_sel ? C_ACC : C_OFF);
+        tx(30, y, TPL_NAME[i], i == tpl_sel ? C_TXT : C_OFF);
+        tx(30, y + 12, TPL_ABOUT[i], C_OFF);
+    }
+    text_c(120, 148, "OCT+ OR A KEY 1-4: NEW   OCT-: BACK", C_OFF);
+}
 static void vis_projects(void)                  /* SAVE: the 8 projects as the white keys 1..8, two rows of four */
 {
     uint32_t i;
@@ -3004,6 +3092,10 @@ static void app_step(void)
                 else if (w < 8u) anm.solo ^= (uint8_t)(1u << (w - 4u));
                 glo_used = 1;
                 held[k] = 0;
+            } else if (page == PG_NEW) {        /* the templates: a white key 1..4, that one at once */
+                uint32_t w = white_index(k);
+                if (w < TPL_N) { tpl_sel = w; proj_new(w); page = PG_SAVE; }
+                held[k] = 0;
             } else if (page == PG_SAVE) {       /* the projects: a white key 1..8 (tap: load, held: save) */
                 uint32_t w = white_index(k);
                 if (w < NPROJ) { proj_key = w; proj_key_t = fm1_ms; proj_key_done = 0; }
@@ -3112,7 +3204,12 @@ static void app_step(void)
         if (page == PG_AUTO) lane_clear(lane_sel);
         else if (page == PG_LFO) lfo_clear(lfo_sel % NLFO);
         else {
-            for (i = 0; i < ANM_STEPS; i++) anm.trk[sel].step[i].on = 0;
+            anm_track_t *tk = &anm.trk[sel];    /* all of it: its steps (and their chords), back to STEP (no generator, no
+                                                 * ANSWER), EVOLVE and the ARP off */
+            for (i = 0; i < ANM_STEPS; i++) { tk->step[i].on = 0; tk->sx[i][0] = tk->sx[i][1] = ANM_SX_NONE; }
+            tk->mode = ANM_MODE_STEP; tk->prevmode = ANM_MODE_STEP;
+            tk->eevery = 0; tk->arp = 0; tk->arplatch = 0;
+            anm_pl[sel].ans_n = 0; anm_pl[sel].ans_keys = 0; anm_pl[sel].cap_n = 0;
             anm_pl[sel].evo_dirty = 1;
             rec_cur = 0;
         }
@@ -3147,6 +3244,11 @@ static void app_step(void)
         if (rec_cur >= len) rec_cur = 0;
         if (b & (1u << BTN_OCT_DOWN)) rec_cur = rec_cur ? rec_cur - 1u : 0u;
         if (b & (1u << BTN_OCT_UP)) { anm.trk[sel].step[rec_cur].on = 0; rec_cur = (rec_cur + 1u) % len; }
+    } else if (page == PG_SAVE) {               /* the projects: OCT+, a new project (its page asks which template) */
+        if (b & (1u << BTN_OCT_UP)) { page = PG_NEW; edit = 0; }
+    } else if (page == PG_NEW) {                /* OCT+: the template picked; OCT-: back to the projects */
+        if (b & (1u << BTN_OCT_UP)) { proj_new(tpl_sel); page = PG_SAVE; }
+        if (b & (1u << BTN_OCT_DOWN)) page = PG_SAVE;
     } else {
         if (b & (1u << BTN_OCT_DOWN) && oct > -2) { set.oct = (uint8_t)(oct - 1); dirty = 1; t_change = fm1_ms; }
         if (b & (1u << BTN_OCT_UP) && oct < 2) { set.oct = (uint8_t)(oct + 1); dirty = 1; t_change = fm1_ms; }
@@ -3175,6 +3277,7 @@ static void app_step(void)
             page = (uint32_t)(PG_SCALE + step_in((int32_t)(page - PG_SCALE), e, 3));   /* (SCALE, CHORD, TRACK KEY) */
         else if (page == PG_LFO || page == PG_AUTO) page = e > 0 ? PG_AUTO : PG_LFO;
         else if (page == PG_MIXER || page == PG_GLOBAL) page = e > 0 ? PG_GLOBAL : PG_MIXER;
+        else if (page == PG_NEW) tpl_sel = (uint32_t)step_in((int32_t)tpl_sel, e, TPL_N);
         else if (page == PG_SETUP || page == PG_SETUP2) page = e > 0 ? PG_SETUP2 : PG_SETUP;
         else if (page == PG_ARP || page == PG_EVO || page == PG_ANS)
             page = (uint32_t)(PG_ARP + step_in((int32_t)(page - PG_ARP), e, 3));   /* (ARP, EVOLVE, ANSWER: in a row) */
@@ -3238,7 +3341,7 @@ static void app_step(void)
     led_btn(BTN_ENV, page == PG_AMP || page == PG_FENV);
     led_btn(BTN_HOME, page == PG_STEPS || page == PG_SETUP || page == PG_SETUP2);
     led_btn(BTN_GLO, page == PG_GLOBAL || page == PG_MIXER || glo_down);
-    led_btn(BTN_SAVE, page == PG_SAVE);
+    led_btn(BTN_SAVE, page == PG_SAVE || page == PG_NEW);
     led_btn(BTN_LFO, page == PG_LFO || page == PG_AUTO);
     led_btn(BTN_ARP, page == PG_ARP || page == PG_EVO || page == PG_ANS || (anm.trk[sel].arp && arp_note[sel]));
     led_btn(BTN_REC, rec_down && fm1_ms - rec_t >= 400u ? fm1_ms / 100u & 1u   /* (the warning: fast) */
@@ -3291,14 +3394,15 @@ static void app_step(void)
         settings_save(&set, sizeof set);
         dirty = 0;
     }
-    if (boot_title && fm1_ms > 2500u) { boot_title = 0; if (page == PG_SCENE) page = PG_STEPS; }
+    if (boot_title && fm1_ms > 3600u) { boot_title = 0; if (page == PG_SCENE) page = PG_STEPS; }
     if (page == PG_SCENE) {                     /* the sunset: 15 frames a second, the whole screen */
         static uint32_t frame_t;
         idle_ok = 1;
-        if (fm1_ms - frame_t >= 66u) {
+        if (fm1_ms - frame_t >= (boot_title ? 33u : 66u)) {
             frame_t = fm1_ms;
-            scene_frame(boot_title ? SCENE_SUNSET : set.scene, clk_tempo, clk_run, clk_ui_beat, boot_title ? APP_NAME : 0,
-                        fm1_ms - scene_label_t < 1200u ? SCENE_NAME[set.scene % SCENE_N] : 0);
+            if (boot_title) scene_boot(fm1_ms, APP_NAME, "by qb");   /* (power-on: the sun rises, the name) */
+            else scene_frame(set.scene, clk_tempo, clk_run, clk_ui_beat, 0,
+                             fm1_ms - scene_label_t < 1200u ? SCENE_NAME[set.scene % SCENE_N] : 0);
         }
         idle_ok = 0;
         strip_drawn = vis_drawn = 1;            /* (back from it: everything drawn again) */
@@ -3338,6 +3442,7 @@ static void app_step(void)
     if (page == PG_SAVE)
         st = (st ^ proj_used ^ proj_cur << 8 ^ (proj_key < NPROJ && !proj_key_done ? (fm1_ms - proj_key_t) / 40u + 1u : 0u) << 12
               ^ (uint32_t)(fm1_ms - proj_msg_t < 1500u) << 24) * 16777619u;
+    if (page == PG_NEW) st = (st ^ tpl_sel ^ 0x5EEDu) * 16777619u;
     if (page == PG_MIXER || page == PG_QUICK) {
         st = sig_bytes(st, vp_level, sizeof vp_level);
         st = (st ^ set.rsv[0] ^ (uint32_t)set.tempo << 8 ^ (uint32_t)set.sync << 16 ^ anm.solo << 20 ^ (clk_ui_beat & 1u) << 28) * 16777619u;

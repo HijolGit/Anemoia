@@ -56,9 +56,9 @@ below). Nothing asks for confirmation, and every list stops at its ends.
 | ENV | the amp envelope; 2/2: the filter's | |
 | FX | sends, REVERB, DELAY, COLOR, DUCKING | + a white key: PUNCH-IN |
 | ARP | the arpeggiator; EVOLVE; ANSWER | |
-| REC | REC on / off | clear the track (on LFO 2/2: the lane) |
+| REC | REC on / off | clear the track, all of it (on LFO 2/2: the lane) |
 | LFO | the 4 LFOs; 2/2: AUTOMATION | |
-| SAVE | the 8 projects | |
+| SAVE | the 8 projects; OCT+: a NEW PROJECT | |
 | GLO | the MIXER; 2/2: MIDI, sync, METRONOME, CPU | + white keys 1-4 mute, 5-8 solo |
 | OCT- / OCT+ | the keys' octave, -2 to +2 | |
 
@@ -136,10 +136,11 @@ Tap **REC** to turn recording on. On the REC page:
   same step as a **chord** (up to three notes). KNOB 2 moves the cursor, KNOB 3 sets the gate.
 - **LIVE**: play along while it runs, and the notes land on the grid (KNOB 2 sets the track's division, the grid they land on).
 
-With REC on and the music playing, any knob you turn that sweeps is also recorded as **AUTOMATION** (see below). A
-red line shows it.
+With REC on and the music playing, any knob you turn that sweeps is also recorded as **AUTOMATION** (see below). The REC
+button stays lit while REC is on.
 
-**Hold REC** to clear the track; a warning comes first. The **METRONOME** (GLO, KNOB 3) clicks during REC, always,
+**Hold REC** to clear the track; a warning comes first. It clears all of it: the steps, and the track goes back to
+STEP, with its generator, ANSWER, EVOLVE and the ARP off. The **METRONOME** (GLO, KNOB 3) clicks during REC, always,
 or never.
 
 ## Sound (PRESETS, EDIT, ENV)
@@ -213,6 +214,18 @@ mutes it; white keys 1-8 also mute lanes. Hold REC on this page to clear the sel
 ## Projects
 
 Press **SAVE** to see the 8 projects. **Tap** a white key to load one; **hold** it for one second to save there.
+
+**OCT+** on the SAVE page opens **NEW PROJECT**: pick a template with KNOB 1 (or SELECT) and press OCT+, or press white
+key 1-4 for one directly (OCT- goes back). Every template empties the music (steps, generators, LFOs, automation);
+the effects, the tempo and the scale stay.
+- **NONE**: empty, and the sounds you had stay.
+- **ALL MELODIC**: four melodic sounds, each in its register (FM PLUCK, GLASS PAD, RHODES, DEEP SUB), all STEP.
+- **COMBO**: a lead (SOLO LEAD, STEP), chords already playing (SOFT PAD, CHORDS), a bass (SYNTH BASS, STEP) and drums
+  already playing (ATLAS).
+- **ALL ANSWERS**: a chain. T1 answers what you play on the keys, T2 answers T1, T3 answers T2, T4 (a held bass)
+  answers T3, each a bar later and a little different.
+
+The new project is not saved until you hold a key to save it.
 Anemoia also saves on its own: at power-on, the music is where you left it. Projects from earlier versions open as
 they were.
 
