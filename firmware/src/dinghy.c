@@ -2866,7 +2866,11 @@ static void tpl_sound(uint32_t t, const char *name, int32_t oct)   /* a preset b
     uint32_t i;
     anm_track_t *k = &proj_io.song.trk[t];
     k->oct = (int8_t)oct;
-    for (i = 0; i < ANM_NPRESET; i++) if (!strcmp(ANM_PRESETS[i].name, name)) break;
+    for (i = 0; i < ANM_NPRESET; i++) {          /* (by name: no libc here, compared by hand) */
+        const char *x = ANM_PRESETS[i].name, *y = name;
+        while (*x && *x == *y) { x++; y++; }
+        if (!*x && !*y) break;
+    }
     if (i >= ANM_NPRESET) return;
     proj_io.patch[t] = ANM_PRESETS[i].p; proj_io.pre_idx[t] = (uint8_t)i; proj_io.pre_mod[t] = 0;
     k->width = 0; k->drift = 0; k->vmode = ANM_VM_POLY; k->glide = 0;
