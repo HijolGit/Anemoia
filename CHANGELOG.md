@@ -7,6 +7,9 @@ Every Anemoia release. The packages and their build attestations are on the
 
 ## 2.3.1 – 2026-12-11
 
+- **ROOTS**, a new generator: the root under the music, a note every DIV held till the next. FOLLOW a CHORDS track
+  (the root of the chord it plays, in time with its changes) or STEP 1 (the note on the track's first step; empty:
+  the key's root). DIV 1 BAR makes a pedal bass
 - **ROOT** (SEQ 3/3, TURING, MARKOV, TREE): how often a note is pulled to the key's root, the nearest, so the key
   centre is heard. On the beats as often as ROOT says, between them half as often; OFF, as before. The generator's own
   line is kept: only the notes heard move. Saved in the project (older ones: OFF); a 2.3.1 project does not open in 2.3

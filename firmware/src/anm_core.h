@@ -32,7 +32,7 @@
 #define ANM_PPQN 24u
 
 enum { ANM_MODE_STEP, ANM_MODE_TURING, ANM_MODE_CHORD, ANM_MODE_ATLAS, ANM_MODE_MARKOV, ANM_MODE_ANSWER, ANM_MODE_BALLS,
-       ANM_MODE_EUCLID, ANM_MODE_TREE, ANM_NMODE };
+       ANM_MODE_EUCLID, ANM_MODE_TREE, ANM_MODE_ROOTS, ANM_NMODE };
 #define ANM_CELL_HIST 8u                        /* TREE: the generations kept (the screen draws them) */
 #define ANM_NRULE 9u
 static const uint8_t ANM_RULE[ANM_NRULE] = {30, 45, 54, 60, 90, 105, 110, 150, 184};   /* TREE' rules (Wolfram's numbers) */
@@ -213,7 +213,7 @@ typedef struct {
 static anm_song_t anm;
 static anm_play_t anm_pl[ANM_TRACKS];
 static const char *const ANM_MODE_NAME[ANM_NMODE] = {"STEP", "TURING", "CHORDS", "ATLAS", "MARKOV", "ANSWER", "BALLS",
-                                                     "EUCLID", "TREE"};
+                                                     "EUCLID", "TREE", "ROOTS"};
 /* ANSWER, a phrase from the keys: the main loop builds it (ms), the interrupt takes it at its next bar */
 static struct { volatile uint8_t ready; uint8_t t, n; uint16_t pos[ANM_ANS_MAX]; int8_t deg[ANM_ANS_MAX]; uint8_t vel[ANM_ANS_MAX]; uint32_t len; } anm_seed;
 static const char ANM_ATLAS_MAP[9][ANM_AT_NPART][17] = {   /* [y * 3 + x]: x from straight to broken, y from sparse to busy */
@@ -811,6 +811,22 @@ static int32_t anm_rootify(uint32_t t, uint32_t pos, int32_t deg)
     return o * (int32_t)n;
 }
 
+/* ROOTS: the root under the music, a note every DIV held till the next. FOLLOW (alisten): 0, the track's own STEP 1 (its
+ * note; none: the key's root); 1..4, a CHORDS track: the root of the chord it plays at that moment (not a CHORDS
+ * track, or itself: its STEP 1) */
+static int32_t anm_roots_deg(uint32_t t, uint32_t tick)
+{
+    const anm_track_t *k = &anm.trk[t];
+    uint32_t f = k->alisten % 5u;
+    if (f && f - 1u != t && anm.trk[f - 1u].mode == ANM_MODE_CHORD) {
+        const anm_track_t *c = &anm.trk[f - 1u];
+        uint32_t bt = ANM_BARS_TICKS[c->bars & 3u];
+        return anm_prog_deg(f - 1u, tick / bt % ANM_PROG_LEN[c->prog < ANM_NPROG ? c->prog : 0u]);   /* (as the CHORDS track
+                                                 * reckons it, this very tick: whichever of the two goes first) */
+    }
+    return k->step[0].on ? k->step[0].deg : 0;
+}
+
 static void anm_tick(uint32_t tick)
 {
     uint32_t t;
@@ -865,6 +881,9 @@ static void anm_tick(uint32_t tick)
                 if (on) deg = anm_rootify(t, pos, deg);   /* ROOT */
                 gate = anm_gen_gate(div);
                 anm_pl[t].gen_on[pos] = (uint8_t)on; anm_pl[t].gen_deg[pos] = (int8_t)(on ? deg : 0);
+            } else if (k->mode == ANM_MODE_ROOTS) {   /* ROOTS: every DIV, the root, held till the next */
+                on = 1; deg = anm_roots_deg(t, tick); vel = pos % 4u ? 88u : 100u; gate = div;
+                anm_pl[t].gen_on[pos] = 1; anm_pl[t].gen_deg[pos] = (int8_t)deg;
             } else if (k->mode == ANM_MODE_TURING) {
                 on = (uint32_t)anm_turing(t, len, &deg, &vel);
                 if (on) deg = anm_rootify(t, pos, deg);   /* ROOT */
