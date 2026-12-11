@@ -137,13 +137,17 @@ typedef struct {
     int8_t dshift;                                                                                                       \
     uint8_t tkm;                                                                                                         \
     int8_t sx[ANM_STEPS][2];
+/* 14: CHORDS (SEL 2/3), the track's own chord kind and voicing, kept as a knob's 0..127 (so AUTOMATION and the LFOs
+ * move them as any other): anm_chrd(), anm_voic() read the kind and the voicing from them */
+#define ANM_TRACK_V14_FIELDS ANM_TRACK_V13_FIELDS uint8_t chrdv, voicv;
 typedef struct {
-    ANM_TRACK_V13_FIELDS
-    /* 14: CHORDS (SEL 2/3), the track's own chord kind and voicing, kept as a knob's 0..127 (so AUTOMATION and the LFOs
-     * move them as any other): anm_chrd(), anm_voic() read the kind and the voicing from them */
-    uint8_t chrdv, voicv;
+    ANM_TRACK_V14_FIELDS
+    /* 15: ROOT (SEQ 3/3: TURING, MARKOV, TREE), how often a note is pulled to the key's root, the nearest (0: never, as
+     * before; 127: on every beat, and often between): anm_rootify() */
+    uint8_t rootp;
 } anm_track_t;
 typedef struct { ANM_TRACK_V13_FIELDS } anm_track_v13_t;
+typedef struct { ANM_TRACK_V14_FIELDS } anm_track_v14_t;
 #define ANM_SX_NONE (-128)
 #define ANM_TRACK_V12_FIELDS ANM_TRACK_V10_FIELDS uint8_t mdrop, width, drift, rsv[5];   /* (ovl, ohold came in the rsv) */
 #define ANM_OVL_MAX 3u                          /* OVERLAP: long notes a track holds at once (the oldest ends first) */
@@ -791,6 +795,22 @@ static int anm_cells_step(uint32_t t, uint32_t len, uint32_t pos, int32_t *deg, 
     return 1;
 }
 
+/* ROOT: a generator's note pulled to the nearest root (the key's, in the track's own key), by the track's ROOT: on a
+ * beat (every 4th step) as often as ROOT says, between beats half as often. The key centre heard, the line kept */
+static uint32_t anm_root_rng[ANM_TRACKS] = {0x9E3779B9u, 0x7F4A7C15u, 0x94D049BBu, 0xBF58476Du};   /* (its own dice: the
+                                                 * generators' draws, and so their lines, stay as they were) */
+static int32_t anm_rootify(uint32_t t, uint32_t pos, int32_t deg)
+{
+    uint32_t r = anm.trk[t].rootp, n = ANM_SCALE_N[anm_tsc(t)], *g = &anm_root_rng[t % ANM_TRACKS];
+    int32_t o;
+    if (!r || !n) return deg;
+    if (pos % 4u) r /= 2u;
+    *g = *g * 1664525u + 1013904223u;
+    if ((*g >> 24 & 127u) >= r) return deg;
+    o = deg >= 0 ? (deg + (int32_t)n / 2) / (int32_t)n : -((-deg + (int32_t)n / 2) / (int32_t)n);   /* (the nearest) */
+    return o * (int32_t)n;
+}
+
 static void anm_tick(uint32_t tick)
 {
     uint32_t t;
@@ -830,6 +850,7 @@ static void anm_tick(uint32_t tick)
                 uint32_t sig = (uint32_t)k->mleap | (uint32_t)k->mdens << 7 | (uint32_t)k->mspan << 14 | len << 16 | anm_tsc(t) << 24;
                 if (anm_pl[t].mk_sig != sig) { anm_pl[t].mk_sig = sig; anm_markov_walk(t, 0); }
                 on = anm_pl[t].gen_on[pos]; deg = anm_pl[t].gen_deg[pos]; vel = 80u + (anm_pl[t].gen_deg[pos] & 3u) * 10u;
+                if (on) deg = anm_rootify(t, pos, deg);   /* ROOT (the walk itself kept as it was) */
                 if (on && k->mdrop && (k->mdrop >= 127u || (anm_dice(t) & 127u) < k->mdrop)) on = 0;   /* DROP: left out this time round */
                 gate = anm_gen_gate(div);
             } else if (k->mode == ANM_MODE_EUCLID) {
@@ -841,10 +862,12 @@ static void anm_tick(uint32_t tick)
                 anm_pl[t].gen_on[pos] = (uint8_t)on; anm_pl[t].gen_deg[pos] = (int8_t)deg;
             } else if (k->mode == ANM_MODE_TREE) {
                 on = (uint32_t)anm_cells_step(t, len, pos, &deg, &vel);
+                if (on) deg = anm_rootify(t, pos, deg);   /* ROOT */
                 gate = anm_gen_gate(div);
                 anm_pl[t].gen_on[pos] = (uint8_t)on; anm_pl[t].gen_deg[pos] = (int8_t)(on ? deg : 0);
             } else if (k->mode == ANM_MODE_TURING) {
                 on = (uint32_t)anm_turing(t, len, &deg, &vel);
+                if (on) deg = anm_rootify(t, pos, deg);   /* ROOT */
                 gate = anm_gen_gate(div);
                 anm_pl[t].gen_on[pos] = (uint8_t)on; anm_pl[t].gen_deg[pos] = (int8_t)deg;
             } else {
@@ -942,7 +965,7 @@ static void anm_init(void)
         k->vmode = ANM_VM_POLY; k->glide = 0; k->mdrop = 0; anm_pl[t].c_sig = 0;
         k->width = 0; k->drift = 0; k->ovl = 0; k->ohold = 4;
         k->ahold = 1;
-        k->dshift = 0; k->tkm = 0; k->chrdv = anm_chrd_v(ANM_CHRD_DIA3); k->voicv = anm_voic_v(ANM_VOIC_CLOSE);
+        k->dshift = 0; k->tkm = 0; k->chrdv = anm_chrd_v(ANM_CHRD_DIA3); k->voicv = anm_voic_v(ANM_VOIC_CLOSE); k->rootp = 0;
         for (i = 0; i < ANM_STEPS; i++) k->sx[i][0] = k->sx[i][1] = ANM_SX_NONE;
         anm_pl[t].evo_dirty = 1; anm_pl[t].ans_n = 0; anm_pl[t].ans_keys = 0; anm_pl[t].cap_n = 0; anm_pl[t].mk_sig = 0;
         for (i = 0; i < ANM_STEPS; i++) k->step[i].on = 0;

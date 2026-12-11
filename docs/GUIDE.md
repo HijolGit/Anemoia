@@ -141,6 +141,11 @@ steps). On a STEP track, the white keys switch the steps on and off.
 under the next ones, and **HOLD** sets how long (2 to 8 steps). This is good for ambient pads. It uses more voices,
 so a warning appears when you turn it on.
 
+**ROOT** (SEQ 3/3, knob 3; TURING, MARKOV, TREE) pulls notes to the key's root, the nearest one, so the key centre is
+heard: on the beats as often as ROOT says, between them half as often. OFF is the generator as it is; 50 % anchors it;
+100 % lands on the root on most beats. The line itself is kept (MARKOV's walk, TURING's loop): only the notes heard
+move. It follows the track's own key (SEL 3/3).
+
 <p align="center"><img src="media/overlap.png" width="240" alt="OVERLAP: long notes under the walk"></p>
 
 ## Recording

@@ -170,7 +170,7 @@ static volatile uint32_t cpu_acc, cpu_n, cpu_pk;  /* the blocks' times added up,
 /* ---- the PROJECTS: 8, one 4 KB flash sector each (blob_*). A load is handed to the audio interrupt (proj_req): it
  * takes the new song between two blocks, so the sequencer never reads half of one and half of another */
 #define AT_COUNT 41u                            /* (the AUTOMATION targets, AT_N: proj_take checks against it) */
-#define PROJ_VER 14u                            /* (2: 64 steps; 3: CHORD; 4: DRUM, ATLAS; 5: RANDOM; 6: MARKOV, ARP, EVOLVE,
+#define PROJ_VER 15u                            /* (2: 64 steps; 3: CHORD; 4: DRUM, ATLAS; 5: RANDOM; 6: MARKOV, ARP, EVOLVE,
                                                  * ANSWER; 7: 1.0; 8: the reverb's kinds; 9: 1.1, AUTOMATION; 10: LFOs, EUCLID,
                                                  * TREE; 11: MARKOV's DROP, room in the tracks; 12: the delay's TONE and WIDE,
                                                  * TAPE, AGE: the same size as 11, those four bytes then kept empty; 13: the
@@ -198,6 +198,9 @@ typedef struct { uint8_t ver, tempo, fx[8]; anm_song_t song; PROJ_HEAD_FIELDS la
 typedef struct { uint8_t swing, solo, root, scale, chrd, voic; anm_track_v13_t trk[ANM_TRACKS]; } anm_song_v13_t;
 typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v13_t song; PROJ_HEAD_FIELDS lane_t lane[NLANE]; lfo_t lfo[NLFO];
                  uint8_t fxb[8], rsv[8]; } proj13_t;   /* (2.0 .. 2.2.1's) */
+typedef struct { uint8_t swing, solo, root, scale, chrd, voic; anm_track_v14_t trk[ANM_TRACKS]; } anm_song_v14_t;
+typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v14_t song; PROJ_HEAD_FIELDS lane_t lane[NLANE]; lfo_t lfo[NLFO];
+                 uint8_t fxb[8], rsv[8]; } proj14_t;   /* (2.3's) */
 typedef struct { uint8_t ver, tempo, fx[4]; anm_song_v9_t song; PROJ_HEAD_FIELDS } proj7_t;   /* (1.0's) */
 typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v9_t song; PROJ_HEAD_FIELDS } proj8_t;
 typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v9_t song; PROJ_HEAD_FIELDS lane_t lane[NLANE]; } proj9_t;   /* (1.1's) */
@@ -207,13 +210,14 @@ typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v12_t song; PROJ_HEAD_FIELD
                  uint8_t fxb[4], rsv[12]; } proj12_t;   /* (11's and 12's) */
 _Static_assert(sizeof(proj_t) <= 4000u, "a project fits its 4 KB block");
 static union {                                  /* an older project or autosave, read before it is brought up to date */
-    proj7_t a; proj8_t b; proj9_t c; proj10_t d; proj12_t e; proj13_t f;
+    proj7_t a; proj8_t b; proj9_t c; proj10_t d; proj12_t e; proj13_t f; proj14_t g;
     struct { proj7_t p; uint8_t cur, sel, rsv[2]; } sa;
     struct { proj8_t p; uint8_t cur, sel, rsv[2]; } sb;
     struct { proj9_t p; uint8_t cur, sel, rsv[2]; } sc;
     struct { proj10_t p; uint8_t cur, sel, rsv[2]; } sd;
     struct { proj12_t p; uint8_t cur, sel, rsv[2]; } se;
     struct { proj13_t p; uint8_t cur, sel, rsv[2]; } sf;
+    struct { proj14_t p; uint8_t cur, sel, rsv[2]; } sg;
 } legacy;
 static void proj_fxb_old(proj_t *o)             /* a project from before 12: the delay as it was (that tone, in the
                                                  * middle), no TAPE, no AGE: it sounds as it did */
@@ -235,7 +239,10 @@ static void song_up_n(const uint8_t *head, const uint8_t *trk, uint32_t tsz, anm
         k->dshift = 0; k->tkm = 0;
         for (j = 0; j < ANM_STEPS; j++) k->sx[j][0] = k->sx[j][1] = ANM_SX_NONE;
         memcpy(k, trk + t * tsz, tsz);
-        k->chrdv = anm_chrd_v(head[4] % ANM_NCHRD); k->voicv = anm_voic_v(head[5]);   /* (before 14: the song's, on each) */
+        if (tsz < sizeof(anm_track_v14_t)) {     /* (before 14: the song's chords, on each) */
+            k->chrdv = anm_chrd_v(head[4] % ANM_NCHRD); k->voicv = anm_voic_v(head[5]);
+        }
+        k->rootp = 0;                           /* (before 15: no ROOT) */
     }
 }
 #define song_up(i, o) song_up_n(&(i)->swing, (const uint8_t *)(i)->trk, sizeof (i)->trk[0], (o))
@@ -267,6 +274,12 @@ static void proj_up12(const proj12_t *i, proj_t *o)   /* 11's and 12's (11: its 
     uint32_t u;
     PROJ_COPY(o, i); memcpy(o->fx, i->fx, 8); memcpy(o->lane, i->lane, sizeof o->lane); memcpy(o->lfo, i->lfo, sizeof o->lfo);
     if (i->ver == 12u) memcpy(o->fxb, i->fxb, 4);
+}
+static void proj_up14(const proj14_t *i, proj_t *o)   /* 2.3's: the same but no ROOT */
+{
+    uint32_t u;
+    PROJ_COPY(o, i); memcpy(o->fx, i->fx, 8); memcpy(o->lane, i->lane, sizeof o->lane); memcpy(o->lfo, i->lfo, sizeof o->lfo);
+    memcpy(o->fxb, i->fxb, 8); memcpy(o->rsv, i->rsv, sizeof o->rsv);   /* (rsv: the PITCH) */
 }
 static void proj_up13(const proj13_t *i, proj_t *o)   /* 2.0 .. 2.2.1's: the same but CHRD, VOIC the song's */
 {
@@ -1086,6 +1099,10 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
         k[0].label = "OVERLAP"; k[0].bar = tk->ovl;
         if (tk->ovl) put(put_u(k[0].value, tk->ovl * 100u / 127u), "%"); else put(k[0].value, "OFF");
         k[1].label = "HOLD"; put(put_u(k[1].value, tk->ohold ? tk->ohold : 4u), " STEPS");
+        if (tk->mode != ANM_MODE_EUCLID) {      /* ROOT: how often a note is pulled to the key's root (EUCLID: one note) */
+            k[2].label = "ROOT"; k[2].bar = tk->rootp;
+            if (tk->rootp) put(put_u(k[2].value, tk->rootp * 100u / 127u), "%"); else put(k[2].value, "OFF");
+        }
         break;
     }
     case PG_SEQ: {                              /* SEQ: what plays the track (STEP, or a generator, and its knobs) */
@@ -1439,6 +1456,7 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
             if (!was && tk->ovl) { toast = "OVERLAP: MAY CAUSE CPU SPIKES"; toast_t = fm1_ms; }   /* (more voices at once) */
         }
         if (i == 1u) tk->ohold = (uint8_t)(2 + step_in((tk->ohold ? tk->ohold : 4) - 2, e, 7));
+        if (i == 2u && tk->mode != ANM_MODE_EUCLID) tk->rootp = (uint8_t)clamp127(tk->rootp + 2 * e);
         break;
     }
     case PG_SEQ2: {
@@ -2904,6 +2922,7 @@ static void proj_note(uint32_t i)               /* the page's summary of project
 static int proj_read(uint32_t i)                /* project i into proj_io, whichever version it was saved by; 0: done */
 {
     if (!blob_load(i, &proj_io, sizeof proj_io) && proj_io.ver == PROJ_VER) return 0;
+    if (!blob_load(i, &legacy.g, sizeof legacy.g) && legacy.g.ver == 14u) { proj_up14(&legacy.g, &proj_io); return 0; }
     if (!blob_load(i, &legacy.f, sizeof legacy.f) && legacy.f.ver == 13u) { proj_up13(&legacy.f, &proj_io); return 0; }
     if (!blob_load(i, &legacy.e, sizeof legacy.e) && (legacy.e.ver == 11u || legacy.e.ver == 12u)) { proj_up12(&legacy.e, &proj_io); return 0; }
     if (!blob_load(i, &legacy.d, sizeof legacy.d) && legacy.d.ver == 10u) { proj_up10(&legacy.d, &proj_io); return 0; }
@@ -3189,6 +3208,9 @@ static void app_init(void)
     }
     {                                           /* where we were (saved by this version or an older one) */
         int ok = !slot_load(AUTO_SLOT, &auto_io, sizeof auto_io) && auto_io.p.ver == PROJ_VER;
+        if (!ok && !slot_load(AUTO_SLOT, &legacy.sg, sizeof legacy.sg) && legacy.sg.p.ver == 14u) {
+            proj_up14(&legacy.sg.p, &auto_io.p); auto_io.cur = legacy.sg.cur; auto_io.sel = legacy.sg.sel; ok = 1;
+        }
         if (!ok && !slot_load(AUTO_SLOT, &legacy.sf, sizeof legacy.sf) && legacy.sf.p.ver == 13u) {
             proj_up13(&legacy.sf.p, &auto_io.p); auto_io.cur = legacy.sf.cur; auto_io.sel = legacy.sf.sel; ok = 1;
         }
@@ -3669,7 +3691,7 @@ static void app_step(void)
         for (k = 0; k < ANM_TRACKS; k++) st = (st ^ anm_pl[k].pos) * 16777619u;
     }
     st = (st ^ arec << 30 ^ (toast && fm1_ms - toast_t < 2500u) << 29) * 16777619u;
-    if (page == PG_SEQ3) st = (st ^ anm.trk[sel].ovl ^ (uint32_t)anm.trk[sel].ohold << 8 ^ (uint32_t)anm_pl[sel].ov_n << 16) * 16777619u;
+    if (page == PG_SEQ3) st = (st ^ anm.trk[sel].ovl ^ (uint32_t)anm.trk[sel].ohold << 8 ^ (uint32_t)anm_pl[sel].ov_n << 16 ^ (uint32_t)anm.trk[sel].rootp << 24) * 16777619u;
     if (page == PG_SETUP2) st = (st ^ set.keyl ^ (uint32_t)set.btnl << 4 ^ (uint32_t)anm.scale << 8 ^ (uint32_t)anm.root << 12) * 16777619u;
     st = (st ^ fx_down ^ (fx_used || fm1_ms - fx_t >= 250u) << 1 ^ pk_cur << 2 ^ pk_want << 10 ^ (pk_prog >> 3) << 18) * 16777619u;
     if (page == PG_FX2 && (fxp.tape || fxp.age)) st = (st ^ fm1_ms / 64u) * 16777619u;   /* (the tape turning) */
