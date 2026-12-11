@@ -5,6 +5,14 @@ Every Anemoia release. The packages and their build attestations are on the
 [download page](https://hijolgit.github.io/Anemoia/). Identity: FM-1_2636642 from 2.0.2 (before: FM-1_94Y for release X.Y).
 (Dinghy's own history, the platform underneath: [docs/DINGHY-CHANGELOG.md](docs/DINGHY-CHANGELOG.md).)
 
+## 2.3.2 – 2026-12-11
+
+- **TESS**, a fifth reverb type, named after Tessera, whose reverb it is (Rastapopolix's, ported): eight delay lines
+  feeding one another, at an eighth of the rate. Deep, dark and smooth; DECAY sets its time, 0.3 to 6 s. It costs less
+  than the other four
+- **HALL no longer crackles**: its tank was 1,808 samples longer than the memory the reverbs share, and its end was
+  written over another effect's memory (and that effect over it)
+
 ## 2.3.1 – 2026-12-11
 
 - **ANSWER: DROP, OFFSET, DELAY** (ARP 4/4, and SEQ 3/3 of an ANSWER track): leave out some of its notes each round;

@@ -2489,9 +2489,10 @@ static void vis_evo(void)                       /* ARP 2/3: EVOLVE: the track as
 }
 static void vis_reverb(void)                    /* FX 2/3: the reverb: its tail drawn (how long, how bright), its room */
 {
-    static const char *const ABOUT[RV_NTYPE] = {"SMALL AND CLOSE", "LARGE, A PRE-DELAY, A SWIRL", "DENSE AND BRIGHT", "A CHIRPING SPRING"};
+    static const char *const ABOUT[RV_NTYPE] = {"SMALL AND CLOSE", "LARGE, A PRE-DELAY, A SWIRL", "DENSE AND BRIGHT", "A CHIRPING SPRING",
+                                                          "DEEP AND DARK, AFTER TESSERA"};
     uint32_t ty = fxp.rtype % RV_NTYPE, i;
-    int32_t len = (ty == RV_HALL ? 130 : ty == RV_PLATE ? 100 : ty == RV_ROOM ? 40 : 50) * (40 + fxp.size) / 167;
+    int32_t len = (ty == RV_TESS ? 200 : ty == RV_HALL ? 130 : ty == RV_PLATE ? 100 : ty == RV_ROOM ? 40 : 50) * (40 + fxp.size) / 167;
     int32_t pre = ty == RV_HALL ? 10 : ty == RV_PLATE ? 3 : ty == RV_ROOM ? 1 : 0, x0 = 16, y0 = 120;
     vis_title("REVERB", "2/5", C_ACC);
     text_c(120, 24, RV_NAME[ty], TRACK_COL[1]);

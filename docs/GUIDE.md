@@ -197,7 +197,10 @@ track it picks between the five kits (808, 909, LOFI, GAMEBOY, ACOUSTIC), each w
 Tap **FX** to cycle through its five pages:
 
 1. **SENDS**: how much of the selected track goes to DIST, CHORUS, REVERB and DELAY.
-2. **REVERB**: TYPE (ROOM, HALL, PLATE, SPRING), DECAY, TONE, MOD.
+2. **REVERB**: TYPE (ROOM, HALL, PLATE, SPRING, TESS), DECAY, TONE, MOD. **TESS** is named
+   after [Tessera](https://github.com/Rastapopolix/tessera), whose reverb it is: deep, dark and smooth, a cloud
+   more than a room. Its DECAY is a time, 0.3 s to 6 s; TONE how much of its highs it keeps; MOD a slow drift of its
+   lines.
 3. **DELAY**: TIME (on the tempo), FEEDBACK, TONE (darker repeats), WIDE (a later right side, for stereo).
 4. **COLOR**: DRIVE, the chorus's rate, **TAPE** (saturation, wow and flutter on the whole mix), **AGE** (dull highs,
    a little hiss).

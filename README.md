@@ -69,7 +69,7 @@ tap or a hold on a button, nothing to confirm, every list stopping at its ends.
   **DRUM**: five kits of 16 sounds on the white keys, SLOOP's layout: 808, 909, LOFI, GAMEBOY (synthesised) and
   ACOUSTIC (sampled)
 - **44 sound presets** (SUB, CHIP, FM; seven AMBIENT ones: slow, wide, wandering; ten more, eighties and dusk, with MONO, LEGATO and GLIDE), **4 send effects** (DIST, CHORUS, a
-  stereo DELAY on the tempo, and a REVERB of four kinds: ROOM, HALL, PLATE, SPRING); **TAPE** and **AGE** on the
+  stereo DELAY on the tempo, and a REVERB of five kinds: ROOM, HALL, PLATE, SPRING, TESS); **TAPE** and **AGE** on the
   whole mix, a cassette's colour; **DUCKING**, the pump of the tracks on the beat or the kick
 - Each track's notes **wide** (a second oscillator a little out of tune, the notes spread left and right) and
   **drifting** like an old analogue synth
@@ -121,7 +121,7 @@ the platform: [docs/DINGHY.md](docs/DINGHY.md), [docs/RULES.md](docs/RULES.md).
 Anemoia is built on [Dinghy](https://github.com/zvenson/dinghy) (zvenson), itself on Felucca (Leo Kuroshita,
 Hügelton Instruments) and SLOOP (isod89): the platform (updates, USB, MIDI, screen, storage) is theirs. Its
 generators follow [Tessera](https://github.com/Rastapopolix/tessera)'s (Rastapopolix); ATLAS after Tessera's, itself
-after Mutable Instruments' Grids (Emilie Gillet), with Anemoia's own patterns. The FM engine is Felucca's DIGITAL;
+after Mutable Instruments' Grids (Emilie Gillet), with Anemoia's own patterns; the TESS reverb is Tessera's REVERB, ported. The FM engine is Felucca's DIGITAL;
 the DRUM engine and its synthesised kits are SLOOP's (`tools/sloop/`); the ACOUSTIC kit's samples are VCSL's
 (Versilian Studios, CC0), as SLOOP ships them ([assets/drums-cc0/ATTRIBUTION.txt](assets/drums-cc0/ATTRIBUTION.txt)).
 Made with Claude. GPL-3.0-only.
