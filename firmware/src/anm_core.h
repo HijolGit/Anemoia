@@ -544,13 +544,14 @@ static int anm_turing(uint32_t t, uint32_t len, int32_t *deg, uint32_t *vel)
 /* MARKOV: a random walk over the scale, walked once from the track's seed (its register) into gen_on / gen_deg: the
  * phrase loops until a knob moves (or EVOLVE changes it). LEAP 0: a step at most to a neighbour; 127: anywhere in
  * SPAN; DENS: how many steps play */
-static void anm_markov_walk(uint32_t t, uint32_t from)
+static void anm_markov_walk2(uint32_t t, uint32_t from, uint32_t reseed)   /* (reseed: from the seed again, the same
+                                                 * walk; else, EVOLVE: on from the dice as they are, a new stretch) */
 {
     anm_track_t *k = &anm.trk[t];
     uint32_t len = anm_len(t), n = ANM_SCALE_N[anm_tsc(t)], top, i;
     int32_t d = from ? anm_pl[t].gen_deg[from - 1u] : 0;
     top = n * (k->mspan ? (k->mspan > 3u ? 3u : k->mspan) : 1u);
-    if (!from) anm_pl[t].rng = 0x51ED270Bu ^ (uint32_t)k->reg * 2654435761u ^ t;   /* (the same seed, the same walk) */
+    if (!from && reseed) anm_pl[t].rng = 0x51ED270Bu ^ (uint32_t)k->reg * 2654435761u ^ t;   /* (the same seed, the same walk) */
     for (i = from; i < len; i++) {
         uint32_t r = anm_dice(t);
         if ((r & 127u) < k->mleap) d = (int32_t)(anm_dice(t) % (top + 1u));   /* a leap */
@@ -558,9 +559,10 @@ static void anm_markov_walk(uint32_t t, uint32_t from)
         if (d < 0) d = 1;
         if (d > (int32_t)top) d = (int32_t)top - 1;
         anm_pl[t].gen_deg[i] = (int8_t)d;
-        anm_pl[t].gen_on[i] = (uint8_t)((anm_dice(t) & 127u) < (uint32_t)k->mdens);
+        anm_pl[t].gen_on[i] = (uint8_t)((anm_dice(t) & 127u) < (uint32_t)k->mdens + (k->mdens >= 127u));   /* (127: every one) */
     }
 }
+static void anm_markov_walk(uint32_t t, uint32_t from) { anm_markov_walk2(t, from, 1u); }
 
 /* BLINE r takes a note (a degree) of the track it follows: down to its own lowest octave, held till its DIV ends;
  * WANDER: now and then its 3rd or its 5th instead (in the scale: the chord's, on a CHORDS track's root) */
@@ -713,7 +715,8 @@ static void anm_evolve(uint32_t t)
         break;
     case ANM_MODE_MARKOV:                       /* a stretch walked anew; or, falling back, the whole walk as it was */
         if ((anm_dice(t) & 127u) < grav) { anm_markov_walk(t, 0); break; }
-        for (i = 1; i < len; i++) if ((anm_dice(t) & 255u) < amt / 2u) { anm_markov_walk(t, i); break; }
+        for (i = 0; i < len; i++) if ((anm_dice(t) & 255u) < amt / 2u) { anm_markov_walk2(t, i, 0u); break; }   /* (from any
+                                                 * step, the first too: a new stretch, not the seed's) */
         break;
     case ANM_MODE_STEP:                         /* steps move a degree or two, a few come and go */
         for (i = 0; i < len; i++) {

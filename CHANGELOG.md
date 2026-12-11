@@ -14,6 +14,8 @@ Every Anemoia release. The packages and their build attestations are on the
   plays in that DIV (a CHORDS track: the root of its chord) and holds it till the next, in its own low octave. At 1 BAR,
   a pedal that moves with the tune; at 1/4, a walking bass. WANDER: now and then its 3rd or its 5th instead;
   each note placed nearest the last one, for a steady line
+- **MARKOV fixes**: DENS 100 % now plays every step (one step in 128 could stay silent for good, often the first);
+  EVOLVE can now walk anew from the first step too (it always started at the second, so a silent step 1 stayed so)
 - **ROOT** (SEQ 3/3, TURING, MARKOV, TREE): how often a note is pulled to the key's root, the nearest, so the key
   centre is heard. On the beats as often as ROOT says, between them half as often; OFF, as before. The generator's own
   line is kept: only the notes heard move. Saved in the project (older ones: OFF); a 2.3.1 project does not open in 2.3
