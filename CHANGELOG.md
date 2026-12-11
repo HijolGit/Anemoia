@@ -12,7 +12,8 @@ Every Anemoia release. The packages and their build attestations are on the
   the bar
 - **BLINE**, a new generator: a bass under another track. FOLLOW a track: each DIV, BLINE takes the first note it
   plays in that DIV (a CHORDS track: the root of its chord) and holds it till the next, in its own low octave. At 1 BAR,
-  a pedal that moves with the tune; at 1/4, a walking bass. WANDER: now and then its 3rd or its 5th instead
+  a pedal that moves with the tune; at 1/4, a walking bass. WANDER: now and then its 3rd or its 5th instead;
+  each note placed nearest the last one, for a steady line
 - **ROOT** (SEQ 3/3, TURING, MARKOV, TREE): how often a note is pulled to the key's root, the nearest, so the key
   centre is heard. On the beats as often as ROOT says, between them half as often; OFF, as before. The generator's own
   line is kept: only the notes heard move. Saved in the project (older ones: OFF); a 2.3.1 project does not open in 2.3

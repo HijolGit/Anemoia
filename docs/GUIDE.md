@@ -147,7 +147,8 @@ track's note and holds it till the next DIV, in its own low octave. Following a 
 note the melody plays in each quarter; at 1 BAR, the first note of each bar: a pedal that moves with the tune.
 Following a CHORDS track, it plays the root of the chord, in time with its changes. **WANDER** (knob 3) moves the
 bass now and then to the 3rd or the 5th of that note (in the scale: of the chord, under a CHORDS track), so the line
-walks instead of sitting on the roots.
+walks instead of sitting on the roots. Each note is placed where it is nearest the last one (in the bass's octave or
+the one below): a steady line, steps and small leaps, never a jump across the keyboard.
 
 **ROOT** (SEQ 3/3, knob 3; TURING, MARKOV, TREE) pulls notes to the key's root, the nearest one, so the key centre is
 heard: on the beats as often as ROOT says, between them half as often. OFF is the generator as it is; 50 % anchors it;

@@ -220,6 +220,7 @@ typedef struct {
     /* OVERLAP: the long notes sounding, ticks left each (the oldest first) */
     uint8_t ov_note[ANM_OVL_MAX], ov_n;
     uint16_t ov_left[ANM_OVL_MAX];
+    int8_t rt_last;                             /* BLINE: the degree it played last (the next one near it) */
     uint8_t rt_arm;                             /* BLINE: waiting for the first note of the track it follows (this DIV) */
     uint32_t rt_end;                            /* BLINE: where this DIV ends (the note held till there) */
 } anm_play_t;
@@ -576,7 +577,14 @@ static void anm_bline_take(uint32_t r, uint32_t tick, int32_t deg, uint32_t vel)
         *g = *g * 1664525u + 1013904223u;
         if ((*g >> 24 & 127u) < k->bwander) deg += (*g >> 16 & 255u) < 102u ? 2 : 4;   /* (the 3rd 2 times in 5, the 5th 3) */
     }
-    deg = ((deg % n) + n) % n;                  /* (its pitch, in the bass's own octave) */
+    {                                           /* a steady line: the note where it is nearest the last one, in the
+                                                 * octave below or its own (a 5th up from C is G, a 4th down if nearer) */
+        int32_t b = ((deg % n) + n) % n, best = b, c;
+        for (c = b - n; c <= b; c += n)
+            if ((c - p->rt_last < 0 ? p->rt_last - c : c - p->rt_last) < (best - p->rt_last < 0 ? p->rt_last - best : best - p->rt_last)) best = c;
+        p->rt_last = (int8_t)best;
+        deg = best;
+    }
     anm_release(r);
     p->held[0] = (uint8_t)anm_note(r, deg); p->nheld = 1;
     p->gate_left = p->rt_end > tick ? p->rt_end - tick : 1u;
