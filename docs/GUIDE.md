@@ -131,7 +131,7 @@ a turn recorded keeps only the kind where the knob stopped, not the ones it went
 | ANSWER | replays the keys, or another track, a bar later | LISTEN, VARY, FADE |
 | EUCLID | hits spread evenly over the steps | HITS, ROTATE, NOTE |
 | TREE | cells living by a rule, drawn as a growing tree | RULE, DENS, SPAN |
-| ROOTS | a bass under another track: its note each DIV, held till the next | FOLLOW |
+| BLINE | a bass line under another track: its note each DIV, held till the next | FOLLOW, WANDER |
 
 **SEQ 2/2** sets the **DIV** (2 BARS down to 1/32, triplets too) and the number of **STEPS** (4 to 64). On longer
 tracks, PAGE picks which 16 steps the white keys show. KNOB 4 depends on the mode: **RANDOM** (ATLAS), **DROP**
@@ -142,10 +142,12 @@ steps). On a STEP track, the white keys switch the steps on and off.
 under the next ones, and **HOLD** sets how long (2 to 8 steps). This is good for ambient pads. It uses more voices,
 so a warning appears when you turn it on.
 
-**ROOTS** is a bass under another track. **FOLLOW** (knob 2) says which one; each DIV (SEQ 2/2) ROOTS takes that
+**BLINE** is a bass under another track. **FOLLOW** (knob 2) says which one; each DIV (SEQ 2/2) BLINE takes that
 track's note and holds it till the next DIV, in its own low octave. Following a melody at 1/4, it takes the first
 note the melody plays in each quarter; at 1 BAR, the first note of each bar: a pedal that moves with the tune.
-Following a CHORDS track, it plays the root of the chord, in time with its changes.
+Following a CHORDS track, it plays the root of the chord, in time with its changes. **WANDER** (knob 3) moves the
+bass now and then to the 3rd or the 5th of that note (in the scale: of the chord, under a CHORDS track), so the line
+walks instead of sitting on the roots.
 
 **ROOT** (SEQ 3/3, knob 3; TURING, MARKOV, TREE) pulls notes to the key's root, the nearest one, so the key centre is
 heard: on the beats as often as ROOT says, between them half as often. OFF is the generator as it is; 50 % anchors it;

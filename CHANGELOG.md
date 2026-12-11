@@ -10,9 +10,9 @@ Every Anemoia release. The packages and their build attestations are on the
 - **ANSWER: DROP, OFFSET, DELAY** (ARP 4/4, and SEQ 3/3 of an ANSWER track): leave out some of its notes each round;
   move it by scale degrees, to answer in harmony (a third, a fifth, an octave, up or down); start it some steps after
   the bar
-- **ROOTS**, a new generator: a bass under another track. FOLLOW a track: each DIV, ROOTS takes the first note it
+- **BLINE**, a new generator: a bass under another track. FOLLOW a track: each DIV, BLINE takes the first note it
   plays in that DIV (a CHORDS track: the root of its chord) and holds it till the next, in its own low octave. At 1 BAR,
-  a pedal that moves with the tune; at 1/4, a walking bass
+  a pedal that moves with the tune; at 1/4, a walking bass. WANDER: now and then its 3rd or its 5th instead
 - **ROOT** (SEQ 3/3, TURING, MARKOV, TREE): how often a note is pulled to the key's root, the nearest, so the key
   centre is heard. On the beats as often as ROOT says, between them half as often; OFF, as before. The generator's own
   line is kept: only the notes heard move. Saved in the project (older ones: OFF); a 2.3.1 project does not open in 2.3

@@ -52,7 +52,7 @@ tap or a hold on a button, nothing to confirm, every list stopping at its ends.
   **CHORDS** (progressions from the scale: POP, 50S, 2-5-1, CIRCLE, TWO, DRONE, WALK; struck HOLD, BEAT, STEP or
   OFFBEAT); **ATLAS** (a map of nine drum patterns, X / Y / DENS, toms on the near misses, RANDOM); **MARKOV** (a walk
   over the scale); **BALLS** (balls in a box, a note where one hits a wall); **ANSWER** (a call and response);
-  **EUCLID** (hits spread evenly, turned); **TREE** (cells living by a rule, drawn as a tree growing a level of branches each time round); **ROOTS** (a bass under another track: its first note each DIV, or a CHORDS track's root, held till the next)
+  **EUCLID** (hits spread evenly, turned); **TREE** (cells living by a rule, drawn as a tree growing a level of branches each time round); **BLINE** (a bass line under another track: its first note each DIV, or a CHORDS track's root, held till the next; WANDER to the 3rd or 5th)
 - **ROOT** (TURING, MARKOV, TREE): how often a note lands on the key's root, so the key centre is heard
 - **OVERLAP** (TURING, MARKOV, TREE, EUCLID): some notes held long under the next ones, for ambient pads; **MARKOV
   DROP**; **ANSWER HOLD** for long answer basses

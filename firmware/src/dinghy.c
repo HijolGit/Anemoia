@@ -242,7 +242,7 @@ static void song_up_n(const uint8_t *head, const uint8_t *trk, uint32_t tsz, anm
         if (tsz < sizeof(anm_track_v14_t)) {     /* (before 14: the song's chords, on each) */
             k->chrdv = anm_chrd_v(head[4] % ANM_NCHRD); k->voicv = anm_voic_v(head[5]);
         }
-        k->rootp = 0; k->adrop = 0; k->aoff = 0; k->adel = 0;   /* (before 15: no ROOT, no ANSWER DROP..) */
+        k->rootp = 0; k->adrop = 0; k->aoff = 0; k->adel = 0; k->bwander = 0;   /* (before 15: no ROOT, no ANSWER DROP..) */
     }
 }
 #define song_up(i, o) song_up_n(&(i)->swing, (const uint8_t *)(i)->trk, sizeof (i)->trk[0], (o))
@@ -1163,8 +1163,10 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
             k[2].label = "DENS"; put(put_u(k[2].value, tk->cdens * 100u / 127u), "%"); k[2].bar = tk->cdens;
             k[3].label = "SPAN"; put(put_u(k[3].value, tk->cspan ? tk->cspan : 1u), " OCT");
         }
-        if (tk->mode == ANM_MODE_ROOTS) {       /* ROOTS: whose root; DIV (SEQ 2/2) how often */
+        if (tk->mode == ANM_MODE_BLINE) {       /* BLINE: whose root; DIV (SEQ 2/2) how often */
             k[1].label = "FOLLOW"; put(k[1].value, tk->alisten % 5u ? LISTEN_NAME[tk->alisten % 5u] : "NONE");
+            k[2].label = "WANDER"; k[2].bar = tk->bwander;
+            if (tk->bwander) put(put_u(k[2].value, tk->bwander * 100u / 127u), "%"); else put(k[2].value, "OFF");
         }
         if (tk->mode == ANM_MODE_CHORD) {
             k[1].label = "PROG"; put(k[1].value, ANM_PROG_NAME[tk->prog % ANM_NPROG]);
@@ -1542,7 +1544,8 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
             if (i == 2u) tk->cdens = (uint8_t)clamp127(tk->cdens + 2 * e);
             if (i == 3u) tk->cspan = (uint8_t)(1 + step_in(tk->cspan ? tk->cspan - 1 : 0, e, 3));
         }
-        if (tk->mode == ANM_MODE_ROOTS && i == 1u) tk->alisten = (uint8_t)(1 + step_in(tk->alisten % 5u ? (int32_t)(tk->alisten % 5u) - 1 : 0, e, 4));
+        if (tk->mode == ANM_MODE_BLINE && i == 2u) tk->bwander = (uint8_t)clamp127(tk->bwander + 2 * e);
+        if (tk->mode == ANM_MODE_BLINE && i == 1u) tk->alisten = (uint8_t)(1 + step_in(tk->alisten % 5u ? (int32_t)(tk->alisten % 5u) - 1 : 0, e, 4));
         if (tk->mode == ANM_MODE_CHORD) {
             if (i == 1u) tk->prog = (uint8_t)step_in(tk->prog, e, ANM_NPROG);
             if (i == 2u) tk->bars = (uint8_t)step_in(tk->bars, e, 4);
@@ -2318,7 +2321,7 @@ static void vis_voice(void)                     /* EDIT 4/4: three notes, as the
         if (wv) cv_rect(118 + wv, 139, 4, 9, TRACK_COL[sel]);
     }
 }
-static void vis_roots(const anm_track_t *k, uint32_t len, uint32_t pos)   /* ROOTS: whose note, the note now, the steps */
+static void vis_bline(const anm_track_t *k, uint32_t len, uint32_t pos)   /* BLINE: whose note, the note now, the steps */
 {
     uint32_t f = k->alisten % 5u, i;
     char s[40], *q;
@@ -2335,7 +2338,7 @@ static void vis_roots(const anm_track_t *k, uint32_t len, uint32_t pos)   /* ROO
         int32_t x = 10 + (int32_t)i * ROW_CW(len);
         cv_rect(x, 84, ROW_W(len), 10, clk_run && i == pos ? C_HOT : anm_pl[sel].gen_on[i] ? TRACK_COL[sel] : C_GRID);
     }
-    text_c(120, 104, "TAKEN EACH DIV, HELD TILL THE NEXT", C_OFF);
+    text_c(120, 104, k->bwander ? "WANDERS: ITS 3RD OR 5TH NOW AND THEN" : "TAKEN EACH DIV, HELD TILL THE NEXT", C_OFF);
     text_c(120, 120, "DIV: SEQ 2/2 (1 BAR: A PEDAL)", C_OFF);
 }
 static void vis_seq(void)                       /* SEQ: TURING's register and what it played; STEP: the steps */
@@ -2374,7 +2377,7 @@ static void vis_seq(void)                       /* SEQ: TURING's register and wh
     else if (k->mode == ANM_MODE_BALLS) vis_balls();
     else if (k->mode == ANM_MODE_EUCLID) vis_euclid(k, len, pos);
     else if (k->mode == ANM_MODE_TREE) vis_cells(len, pos);
-    else if (k->mode == ANM_MODE_ROOTS) vis_roots(k, len, pos);
+    else if (k->mode == ANM_MODE_BLINE) vis_bline(k, len, pos);
     else if (k->mode == ANM_MODE_TURING || k->mode == ANM_MODE_MARKOV) {
         if (k->mode == ANM_MODE_MARKOV) text_c(120, 26, "A WALK OVER THE SCALE", C_OFF);
         else

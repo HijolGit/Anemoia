@@ -32,7 +32,7 @@
 #define ANM_PPQN 24u
 
 enum { ANM_MODE_STEP, ANM_MODE_TURING, ANM_MODE_CHORD, ANM_MODE_ATLAS, ANM_MODE_MARKOV, ANM_MODE_ANSWER, ANM_MODE_BALLS,
-       ANM_MODE_EUCLID, ANM_MODE_TREE, ANM_MODE_ROOTS, ANM_NMODE };
+       ANM_MODE_EUCLID, ANM_MODE_TREE, ANM_MODE_BLINE, ANM_NMODE };
 #define ANM_CELL_HIST 8u                        /* TREE: the generations kept (the screen draws them) */
 #define ANM_NRULE 9u
 static const uint8_t ANM_RULE[ANM_NRULE] = {30, 45, 54, 60, 90, 105, 110, 150, 184};   /* TREE' rules (Wolfram's numbers) */
@@ -151,6 +151,8 @@ typedef struct {
     uint8_t adrop;
     int8_t aoff;
     uint8_t adel;
+    /* 15: BLINE (SEQ): WANDER, how often the bass leaves the note it took for its 3rd or its 5th (0..127) */
+    uint8_t bwander;
 } anm_track_t;
 typedef struct { ANM_TRACK_V13_FIELDS } anm_track_v13_t;
 typedef struct { ANM_TRACK_V14_FIELDS } anm_track_v14_t;
@@ -218,14 +220,14 @@ typedef struct {
     /* OVERLAP: the long notes sounding, ticks left each (the oldest first) */
     uint8_t ov_note[ANM_OVL_MAX], ov_n;
     uint16_t ov_left[ANM_OVL_MAX];
-    uint8_t rt_arm;                             /* ROOTS: waiting for the first note of the track it follows (this DIV) */
-    uint32_t rt_end;                            /* ROOTS: where this DIV ends (the note held till there) */
+    uint8_t rt_arm;                             /* BLINE: waiting for the first note of the track it follows (this DIV) */
+    uint32_t rt_end;                            /* BLINE: where this DIV ends (the note held till there) */
 } anm_play_t;
 
 static anm_song_t anm;
 static anm_play_t anm_pl[ANM_TRACKS];
 static const char *const ANM_MODE_NAME[ANM_NMODE] = {"STEP", "TURING", "CHORDS", "ATLAS", "MARKOV", "ANSWER", "BALLS",
-                                                     "EUCLID", "TREE", "ROOTS"};
+                                                     "EUCLID", "TREE", "BLINE"};
 /* ANSWER, a phrase from the keys: the main loop builds it (ms), the interrupt takes it at its next bar */
 static struct { volatile uint8_t ready; uint8_t t, n; uint16_t pos[ANM_ANS_MAX]; int8_t deg[ANM_ANS_MAX]; uint8_t vel[ANM_ANS_MAX]; uint32_t len; } anm_seed;
 static const char ANM_ATLAS_MAP[9][ANM_AT_NPART][17] = {   /* [y * 3 + x]: x from straight to broken, y from sparse to busy */
@@ -559,14 +561,21 @@ static void anm_markov_walk(uint32_t t, uint32_t from)
     }
 }
 
-/* ROOTS r takes a note (a degree) of the track it follows: down to its own lowest octave, held till its DIV ends */
-static void anm_roots_take(uint32_t r, uint32_t tick, int32_t deg, uint32_t vel)
+/* BLINE r takes a note (a degree) of the track it follows: down to its own lowest octave, held till its DIV ends;
+ * WANDER: now and then its 3rd or its 5th instead (in the scale: the chord's, on a CHORDS track's root) */
+static uint32_t anm_bl_rng[ANM_TRACKS] = {0x2F6B1D3Bu, 0x8A51C3E7u, 0x5D3E9A17u, 0xC2B2AE35u};   /* (its own dice) */
+static void anm_bline_take(uint32_t r, uint32_t tick, int32_t deg, uint32_t vel)
 {
     anm_play_t *p = &anm_pl[r];
     const anm_track_t *k = &anm.trk[r];
     int32_t n = (int32_t)ANM_SCALE_N[anm_tsc(r)];
     p->rt_arm = 0;
     if (k->mute || (anm.solo && !(anm.solo >> r & 1u)) || n <= 0) return;
+    if (k->bwander) {
+        uint32_t *g = &anm_bl_rng[r];
+        *g = *g * 1664525u + 1013904223u;
+        if ((*g >> 24 & 127u) < k->bwander) deg += (*g >> 16 & 255u) < 102u ? 2 : 4;   /* (the 3rd 2 times in 5, the 5th 3) */
+    }
     deg = ((deg % n) + n) % n;                  /* (its pitch, in the bass's own octave) */
     anm_release(r);
     p->held[0] = (uint8_t)anm_note(r, deg); p->nheld = 1;
@@ -574,7 +583,7 @@ static void anm_roots_take(uint32_t r, uint32_t tick, int32_t deg, uint32_t vel)
     p->gen_on[p->pos] = 1; p->gen_deg[p->pos] = (int8_t)deg;
     ANM_NOTE_ON(r, p->held[0], vel < 70u ? 70u : vel);
 }
-/* a note this track starts at tick: kept for the tracks that listen to it (ANSWER); a ROOTS following it and waiting
+/* a note this track starts at tick: kept for the tracks that listen to it (ANSWER); a BLINE following it and waiting
  * takes it */
 static void anm_hear(uint32_t t, uint32_t tick, int32_t deg, uint32_t vel)
 {
@@ -585,8 +594,8 @@ static void anm_hear(uint32_t t, uint32_t tick, int32_t deg, uint32_t vel)
         p->cap_n++;
     }
     for (r = 0; r < ANM_TRACKS; r++)
-        if (r != t && anm.trk[r].mode == ANM_MODE_ROOTS && anm.trk[r].alisten == t + 1u && anm_pl[r].rt_arm && tick < anm_pl[r].rt_end)
-            anm_roots_take(r, tick, deg, vel);
+        if (r != t && anm.trk[r].mode == ANM_MODE_BLINE && anm.trk[r].alisten == t + 1u && anm_pl[r].rt_arm && tick < anm_pl[r].rt_end)
+            anm_bline_take(r, tick, deg, vel);
 }
 
 /* ANSWER, at a bar line: a phrase of the keys waiting starts; else, listening to a track, the bar it just played */
@@ -898,7 +907,7 @@ static void anm_tick(uint32_t tick)
                 if (on) deg = anm_rootify(t, pos, deg);   /* ROOT */
                 gate = anm_gen_gate(div);
                 anm_pl[t].gen_on[pos] = (uint8_t)on; anm_pl[t].gen_deg[pos] = (int8_t)(on ? deg : 0);
-            } else if (k->mode == ANM_MODE_ROOTS) {   /* ROOTS: each DIV, the note of the track it FOLLOWs, held till the
+            } else if (k->mode == ANM_MODE_BLINE) {   /* BLINE: each DIV, the note of the track it FOLLOWs, held till the
                                                  * next DIV: a CHORDS track's chord root at once; another's, the first
                                                  * note it plays in this DIV (already played at this tick: that one) */
                 uint32_t f = k->alisten % 5u, j;
@@ -908,12 +917,12 @@ static void anm_tick(uint32_t tick)
                 if (anm.trk[f - 1u].mode == ANM_MODE_CHORD) {
                     const anm_track_t *c = &anm.trk[f - 1u];
                     uint32_t bt = ANM_BARS_TICKS[c->bars & 3u];
-                    anm_roots_take(t, tick, anm_prog_deg(f - 1u, tick / bt % ANM_PROG_LEN[c->prog < ANM_NPROG ? c->prog : 0u]), 95u);
+                    anm_bline_take(t, tick, anm_prog_deg(f - 1u, tick / bt % ANM_PROG_LEN[c->prog < ANM_NPROG ? c->prog : 0u]), 95u);
                     continue;
                 }
                 p->rt_arm = 1;
                 for (j = anm_pl[f - 1u].cap_n; j-- > 0u;)   /* (it played at this very tick, before: that note) */
-                    if (anm_pl[f - 1u].cap_pos[j] == tick % ANM_BAR) { anm_roots_take(t, tick, anm_pl[f - 1u].cap_deg[j], anm_pl[f - 1u].cap_vel[j]); break; }
+                    if (anm_pl[f - 1u].cap_pos[j] == tick % ANM_BAR) { anm_bline_take(t, tick, anm_pl[f - 1u].cap_deg[j], anm_pl[f - 1u].cap_vel[j]); break; }
                 continue;
             } else if (k->mode == ANM_MODE_TURING) {
                 on = (uint32_t)anm_turing(t, len, &deg, &vel);
@@ -1015,7 +1024,7 @@ static void anm_init(void)
         k->vmode = ANM_VM_POLY; k->glide = 0; k->mdrop = 0; anm_pl[t].c_sig = 0;
         k->width = 0; k->drift = 0; k->ovl = 0; k->ohold = 4;
         k->ahold = 1;
-        k->dshift = 0; k->tkm = 0; k->chrdv = anm_chrd_v(ANM_CHRD_DIA3); k->voicv = anm_voic_v(ANM_VOIC_CLOSE); k->rootp = 0; k->adrop = 0; k->aoff = 0; k->adel = 0;
+        k->dshift = 0; k->tkm = 0; k->chrdv = anm_chrd_v(ANM_CHRD_DIA3); k->voicv = anm_voic_v(ANM_VOIC_CLOSE); k->rootp = 0; k->adrop = 0; k->aoff = 0; k->adel = 0; k->bwander = 0;
         for (i = 0; i < ANM_STEPS; i++) k->sx[i][0] = k->sx[i][1] = ANM_SX_NONE;
         anm_pl[t].evo_dirty = 1; anm_pl[t].ans_n = 0; anm_pl[t].ans_keys = 0; anm_pl[t].cap_n = 0; anm_pl[t].mk_sig = 0;
         for (i = 0; i < ANM_STEPS; i++) k->step[i].on = 0;
