@@ -1164,7 +1164,7 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
             k[3].label = "SPAN"; put(put_u(k[3].value, tk->cspan ? tk->cspan : 1u), " OCT");
         }
         if (tk->mode == ANM_MODE_ROOTS) {       /* ROOTS: whose root; DIV (SEQ 2/2) how often */
-            k[1].label = "FOLLOW"; put(k[1].value, tk->alisten % 5u ? LISTEN_NAME[tk->alisten % 5u] : "STEP 1");
+            k[1].label = "FOLLOW"; put(k[1].value, tk->alisten % 5u ? LISTEN_NAME[tk->alisten % 5u] : "NONE");
         }
         if (tk->mode == ANM_MODE_CHORD) {
             k[1].label = "PROG"; put(k[1].value, ANM_PROG_NAME[tk->prog % ANM_NPROG]);
@@ -1542,7 +1542,7 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
             if (i == 2u) tk->cdens = (uint8_t)clamp127(tk->cdens + 2 * e);
             if (i == 3u) tk->cspan = (uint8_t)(1 + step_in(tk->cspan ? tk->cspan - 1 : 0, e, 3));
         }
-        if (tk->mode == ANM_MODE_ROOTS && i == 1u) tk->alisten = (uint8_t)step_in(tk->alisten % 5u, e, 5);
+        if (tk->mode == ANM_MODE_ROOTS && i == 1u) tk->alisten = (uint8_t)(1 + step_in(tk->alisten % 5u ? (int32_t)(tk->alisten % 5u) - 1 : 0, e, 4));
         if (tk->mode == ANM_MODE_CHORD) {
             if (i == 1u) tk->prog = (uint8_t)step_in(tk->prog, e, ANM_NPROG);
             if (i == 2u) tk->bars = (uint8_t)step_in(tk->bars, e, 4);
@@ -2318,15 +2318,14 @@ static void vis_voice(void)                     /* EDIT 4/4: three notes, as the
         if (wv) cv_rect(118 + wv, 139, 4, 9, TRACK_COL[sel]);
     }
 }
-static void vis_roots(const anm_track_t *k, uint32_t len, uint32_t pos)   /* ROOTS: whose root, the note now, the steps */
+static void vis_roots(const anm_track_t *k, uint32_t len, uint32_t pos)   /* ROOTS: whose note, the note now, the steps */
 {
     uint32_t f = k->alisten % 5u, i;
     char s[40], *q;
-    int chords = f && f - 1u != sel && anm.trk[f - 1u].mode == ANM_MODE_CHORD;
-    if (chords) { q = put(s, "THE ROOT OF T"); q = put_u(q, f); put(q, "'S CHORDS"); }
-    else if (f) { q = put(s, "T"); q = put_u(q, f); put(q, " PLAYS NO CHORDS: STEP 1"); }
-    else put(s, k->step[0].on ? "STEP 1'S NOTE" : "THE KEY'S ROOT (STEP 1 EMPTY)");
-    text_c(120, 30, s, chords ? C_TXT : C_OFF);
+    if (!f || f - 1u == sel) put(s, "FOLLOW ANOTHER TRACK (KNOB 2)");
+    else if (anm.trk[f - 1u].mode == ANM_MODE_CHORD) { q = put(s, "THE ROOT OF T"); q = put_u(q, f); put(q, "'S CHORDS"); }
+    else { q = put(s, "T"); q = put_u(q, f); put(q, "'S FIRST NOTE EACH DIV"); }
+    text_c(120, 30, s, f && f - 1u != sel ? C_TXT : C_OFF);
     if (anm_pl[sel].nheld) {                    /* (the note now, big) */
         uint32_t n = anm_pl[sel].held[0];
         q = put(s, NOTE_NAME[n % 12u]); put_u(q, n / 12u - 1u);
@@ -2334,9 +2333,9 @@ static void vis_roots(const anm_track_t *k, uint32_t len, uint32_t pos)   /* ROO
     }
     for (i = 0; i < len && i < 64u; i++) {      /* the steps: a note each DIV, held (lit: now) */
         int32_t x = 10 + (int32_t)i * ROW_CW(len);
-        cv_rect(x, 84, ROW_W(len), 10, clk_run && i == pos ? C_HOT : C_GRID);
+        cv_rect(x, 84, ROW_W(len), 10, clk_run && i == pos ? C_HOT : anm_pl[sel].gen_on[i] ? TRACK_COL[sel] : C_GRID);
     }
-    text_c(120, 104, "A NOTE EVERY DIV, HELD TILL THE NEXT", C_OFF);
+    text_c(120, 104, "TAKEN EACH DIV, HELD TILL THE NEXT", C_OFF);
     text_c(120, 120, "DIV: SEQ 2/2 (1 BAR: A PEDAL)", C_OFF);
 }
 static void vis_seq(void)                       /* SEQ: TURING's register and what it played; STEP: the steps */

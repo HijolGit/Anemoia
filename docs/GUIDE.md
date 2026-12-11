@@ -131,7 +131,7 @@ a turn recorded keeps only the kind where the knob stopped, not the ones it went
 | ANSWER | replays the keys, or another track, a bar later | LISTEN, VARY, FADE |
 | EUCLID | hits spread evenly over the steps | HITS, ROTATE, NOTE |
 | TREE | cells living by a rule, drawn as a growing tree | RULE, DENS, SPAN |
-| ROOTS | the root under the music: a note every DIV, held till the next | FOLLOW |
+| ROOTS | a bass under another track: its note each DIV, held till the next | FOLLOW |
 
 **SEQ 2/2** sets the **DIV** (2 BARS down to 1/32, triplets too) and the number of **STEPS** (4 to 64). On longer
 tracks, PAGE picks which 16 steps the white keys show. KNOB 4 depends on the mode: **RANDOM** (ATLAS), **DROP**
@@ -142,9 +142,10 @@ steps). On a STEP track, the white keys switch the steps on and off.
 under the next ones, and **HOLD** sets how long (2 to 8 steps). This is good for ambient pads. It uses more voices,
 so a warning appears when you turn it on.
 
-**ROOTS** is a bass pedal of its own: every DIV (SEQ 2/2: 1 BAR for a pedal, 1/4 for a pulse) it plays a root
-and holds it till the next. **FOLLOW** says whose: **STEP 1** plays the note on the track's own first step (none:
-the key's root); **T1-T4**, a CHORDS track, plays the root of the chord it is playing, in time with its changes.
+**ROOTS** is a bass under another track. **FOLLOW** (knob 2) says which one; each DIV (SEQ 2/2) ROOTS takes that
+track's note and holds it till the next DIV, in its own low octave. Following a melody at 1/4, it takes the first
+note the melody plays in each quarter; at 1 BAR, the first note of each bar: a pedal that moves with the tune.
+Following a CHORDS track, it plays the root of the chord, in time with its changes.
 
 **ROOT** (SEQ 3/3, knob 3; TURING, MARKOV, TREE) pulls notes to the key's root, the nearest one, so the key centre is
 heard: on the beats as often as ROOT says, between them half as often. OFF is the generator as it is; 50 % anchors it;

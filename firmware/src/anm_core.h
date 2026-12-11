@@ -218,6 +218,8 @@ typedef struct {
     /* OVERLAP: the long notes sounding, ticks left each (the oldest first) */
     uint8_t ov_note[ANM_OVL_MAX], ov_n;
     uint16_t ov_left[ANM_OVL_MAX];
+    uint8_t rt_arm;                             /* ROOTS: waiting for the first note of the track it follows (this DIV) */
+    uint32_t rt_end;                            /* ROOTS: where this DIV ends (the note held till there) */
 } anm_play_t;
 
 static anm_song_t anm;
@@ -557,14 +559,34 @@ static void anm_markov_walk(uint32_t t, uint32_t from)
     }
 }
 
-/* a note this track starts at tick: kept for the tracks that listen to it (ANSWER) */
+/* ROOTS r takes a note (a degree) of the track it follows: down to its own lowest octave, held till its DIV ends */
+static void anm_roots_take(uint32_t r, uint32_t tick, int32_t deg, uint32_t vel)
+{
+    anm_play_t *p = &anm_pl[r];
+    const anm_track_t *k = &anm.trk[r];
+    int32_t n = (int32_t)ANM_SCALE_N[anm_tsc(r)];
+    p->rt_arm = 0;
+    if (k->mute || (anm.solo && !(anm.solo >> r & 1u)) || n <= 0) return;
+    deg = ((deg % n) + n) % n;                  /* (its pitch, in the bass's own octave) */
+    anm_release(r);
+    p->held[0] = (uint8_t)anm_note(r, deg); p->nheld = 1;
+    p->gate_left = p->rt_end > tick ? p->rt_end - tick : 1u;
+    p->gen_on[p->pos] = 1; p->gen_deg[p->pos] = (int8_t)deg;
+    ANM_NOTE_ON(r, p->held[0], vel < 70u ? 70u : vel);
+}
+/* a note this track starts at tick: kept for the tracks that listen to it (ANSWER); a ROOTS following it and waiting
+ * takes it */
 static void anm_hear(uint32_t t, uint32_t tick, int32_t deg, uint32_t vel)
 {
     anm_play_t *p = &anm_pl[t];
+    uint32_t r;
     if (p->cap_n < ANM_ANS_MAX) {
         p->cap_pos[p->cap_n] = (uint8_t)(tick % ANM_BAR); p->cap_deg[p->cap_n] = (int8_t)deg; p->cap_vel[p->cap_n] = (uint8_t)vel;
         p->cap_n++;
     }
+    for (r = 0; r < ANM_TRACKS; r++)
+        if (r != t && anm.trk[r].mode == ANM_MODE_ROOTS && anm.trk[r].alisten == t + 1u && anm_pl[r].rt_arm && tick < anm_pl[r].rt_end)
+            anm_roots_take(r, tick, deg, vel);
 }
 
 /* ANSWER, at a bar line: a phrase of the keys waiting starts; else, listening to a track, the bar it just played */
@@ -822,22 +844,6 @@ static int32_t anm_rootify(uint32_t t, uint32_t pos, int32_t deg)
     return o * (int32_t)n;
 }
 
-/* ROOTS: the root under the music, a note every DIV held till the next. FOLLOW (alisten): 0, the track's own STEP 1 (its
- * note; none: the key's root); 1..4, a CHORDS track: the root of the chord it plays at that moment (not a CHORDS
- * track, or itself: its STEP 1) */
-static int32_t anm_roots_deg(uint32_t t, uint32_t tick)
-{
-    const anm_track_t *k = &anm.trk[t];
-    uint32_t f = k->alisten % 5u;
-    if (f && f - 1u != t && anm.trk[f - 1u].mode == ANM_MODE_CHORD) {
-        const anm_track_t *c = &anm.trk[f - 1u];
-        uint32_t bt = ANM_BARS_TICKS[c->bars & 3u];
-        return anm_prog_deg(f - 1u, tick / bt % ANM_PROG_LEN[c->prog < ANM_NPROG ? c->prog : 0u]);   /* (as the CHORDS track
-                                                 * reckons it, this very tick: whichever of the two goes first) */
-    }
-    return k->step[0].on ? k->step[0].deg : 0;
-}
-
 static void anm_tick(uint32_t tick)
 {
     uint32_t t;
@@ -892,9 +898,23 @@ static void anm_tick(uint32_t tick)
                 if (on) deg = anm_rootify(t, pos, deg);   /* ROOT */
                 gate = anm_gen_gate(div);
                 anm_pl[t].gen_on[pos] = (uint8_t)on; anm_pl[t].gen_deg[pos] = (int8_t)(on ? deg : 0);
-            } else if (k->mode == ANM_MODE_ROOTS) {   /* ROOTS: every DIV, the root, held till the next */
-                on = 1; deg = anm_roots_deg(t, tick); vel = pos % 4u ? 88u : 100u; gate = div;
-                anm_pl[t].gen_on[pos] = 1; anm_pl[t].gen_deg[pos] = (int8_t)deg;
+            } else if (k->mode == ANM_MODE_ROOTS) {   /* ROOTS: each DIV, the note of the track it FOLLOWs, held till the
+                                                 * next DIV: a CHORDS track's chord root at once; another's, the first
+                                                 * note it plays in this DIV (already played at this tick: that one) */
+                uint32_t f = k->alisten % 5u, j;
+                anm_play_t *p = &anm_pl[t];
+                anm_release(t); p->rt_arm = 0; p->rt_end = tick + div; p->gen_on[pos] = 0;
+                if (!f || f - 1u == t) continue;
+                if (anm.trk[f - 1u].mode == ANM_MODE_CHORD) {
+                    const anm_track_t *c = &anm.trk[f - 1u];
+                    uint32_t bt = ANM_BARS_TICKS[c->bars & 3u];
+                    anm_roots_take(t, tick, anm_prog_deg(f - 1u, tick / bt % ANM_PROG_LEN[c->prog < ANM_NPROG ? c->prog : 0u]), 95u);
+                    continue;
+                }
+                p->rt_arm = 1;
+                for (j = anm_pl[f - 1u].cap_n; j-- > 0u;)   /* (it played at this very tick, before: that note) */
+                    if (anm_pl[f - 1u].cap_pos[j] == tick % ANM_BAR) { anm_roots_take(t, tick, anm_pl[f - 1u].cap_deg[j], anm_pl[f - 1u].cap_vel[j]); break; }
+                continue;
             } else if (k->mode == ANM_MODE_TURING) {
                 on = (uint32_t)anm_turing(t, len, &deg, &vel);
                 if (on) deg = anm_rootify(t, pos, deg);   /* ROOT */
