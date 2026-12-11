@@ -102,7 +102,7 @@ All of it, explained with pictures: the [guide](docs/GUIDE.md).
 | EDIT | 1: OSC (engine; wave, kit or algorithm); 2: MIX (SUB) or OPS (FM); 3: FILTER; 4: VOICE (POLY, MONO, LEGATO; GLIDE, WIDTH, DRIFT); 5: TUNE (PITCH, +-1 semitone: an LFO on it for wow and vibrato) |
 | ENV | 1: the amp's ADSR; 2: the filter's |
 | FX | 1: the track's sends; 2: the REVERB (TYPE, DECAY, TONE, MOD); 3: the DELAY (TIME, FEEDBACK, TONE, WIDE); 4: COLOR (DRIVE, the chorus's rate, TAPE, AGE); 5: DUCKING (DUCK, SOURCE beat or kick, RELEASE). **Held + a white key: PUNCH-IN** |
-| ARP | 1: the arpeggiator; 2: EVOLVE; 3: ANSWER (whom it LISTENs to, VARY, FADE) |
+| ARP | 1: the arpeggiator; 2: EVOLVE; 3: ANSWER (whom it LISTENs to, VARY, FADE); 4: ANSWER's DROP, OFFSET (degrees: in harmony), DELAY (steps) |
 | REC | tapped: REC on (STEP or LIVE for the keys, chords too: the keys pressed together on one step; the knobs moved on any page are recorded while it plays, the REC light shows it), again: off; held: clear the track, all of it (its steps, back to STEP: no generator, ANSWER, EVOLVE or ARP; on LFO 2/2: the lane), after a warning |
 | LFO | 1: the LFOs (white keys 1-4 one; KNOB 1 TARGET, 2 SHAPE, 3 RATE, 4 DEPTH); 2: AUTOMATION, the lanes (KNOB 1 one, 2 its MUTE; white keys 1-8 mute them) |
 | SAVE | 8 projects: a white key tapped loads, held one second saves; OCT+: a NEW PROJECT from a template (NONE, ALL MELODIC, COMBO, ALL ANSWERS) |

@@ -242,7 +242,7 @@ static void song_up_n(const uint8_t *head, const uint8_t *trk, uint32_t tsz, anm
         if (tsz < sizeof(anm_track_v14_t)) {     /* (before 14: the song's chords, on each) */
             k->chrdv = anm_chrd_v(head[4] % ANM_NCHRD); k->voicv = anm_voic_v(head[5]);
         }
-        k->rootp = 0;                           /* (before 15: no ROOT) */
+        k->rootp = 0; k->adrop = 0; k->aoff = 0; k->adel = 0;   /* (before 15: no ROOT, no ANSWER DROP..) */
     }
 }
 #define song_up(i, o) song_up_n(&(i)->swing, (const uint8_t *)(i)->trk, sizeof (i)->trk[0], (o))
@@ -600,8 +600,8 @@ static void put_hz(char *p, uint32_t hz)        /* 440Hz, 2.4k, 12k */
     else { p = put_u(p, hz / 1000u); put(p, "k"); }
 }
 
-enum { PG_STEPS, PG_OSC, PG_MIX, PG_FILTER, PG_VOICE, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SCALE2, PG_TKEY, PG_SEQ, PG_SEQ2, PG_SEQ3, PG_FX, PG_FX2, PG_FXR, PG_FXD, PG_FXK, PG_PRESET, PG_SAVE, PG_REC, PG_ARP, PG_EVO, PG_ANS, PG_LFO, PG_AUTO, PG_SETUP, PG_SETUP2, PG_SCENE, PG_MIXER, PG_QUICK, PG_NEW, PG_TUNE, PG_N };
-static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "MIX", "FILTER", "VOICE", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "CHORD", "TRACK KEY", "SEQ", "STEPS", "OVERLAP", "SENDS", "COLOR", "REVERB", "DELAY", "DUCKING", "PRESETS", "PROJECTS", "REC", "ARP", "EVOLVE", "ANSWER", "LFO", "AUTOMATION", "SETUP", "LIGHTS", "", "MIXER", "QUICK", "NEW PROJECT", "TUNE"};
+enum { PG_STEPS, PG_OSC, PG_MIX, PG_FILTER, PG_VOICE, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SCALE2, PG_TKEY, PG_SEQ, PG_SEQ2, PG_SEQ3, PG_FX, PG_FX2, PG_FXR, PG_FXD, PG_FXK, PG_PRESET, PG_SAVE, PG_REC, PG_ARP, PG_EVO, PG_ANS, PG_LFO, PG_AUTO, PG_SETUP, PG_SETUP2, PG_SCENE, PG_MIXER, PG_QUICK, PG_NEW, PG_TUNE, PG_ANS2, PG_N };
+static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "MIX", "FILTER", "VOICE", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "CHORD", "TRACK KEY", "SEQ", "STEPS", "OVERLAP", "SENDS", "COLOR", "REVERB", "DELAY", "DUCKING", "PRESETS", "PROJECTS", "REC", "ARP", "EVOLVE", "ANSWER", "LFO", "AUTOMATION", "SETUP", "LIGHTS", "", "MIXER", "QUICK", "NEW PROJECT", "TUNE", "ANSWER 2"};
 /* SAVE, OCT+: the NEW PROJECT page's templates (proj_new) */
 enum { TPL_NONE, TPL_MELODIC, TPL_COMBO, TPL_ANSWERS, TPL_N };
 static const char *const TPL_NAME[TPL_N] = {"NONE", "ALL MELODIC", "COMBO", "ALL ANSWERS"};
@@ -1014,6 +1014,16 @@ static void quick_put(uint32_t knob)            /* PICK: the knob just turned (4
     put(w, name);
     toast = msg; toast_t = fm1_ms;
 }
+static void ans2_knobs(knob_t k[4])            /* ANSWER's DROP, OFFSET, DELAY (ARP 4/4; SEQ 3/3 of an ANSWER) */
+{
+    const anm_track_t *tk = &anm.trk[sel];
+    k[0].label = "DROP"; k[0].bar = tk->adrop;
+    if (tk->adrop) put(put_u(k[0].value, tk->adrop * 100u / 127u), "%"); else put(k[0].value, "OFF");
+    k[1].label = "OFFSET"; k[1].bar = (tk->aoff + 14) * 127 / 28;
+    if (tk->aoff) put_u(put(k[1].value, tk->aoff > 0 ? "DEG +" : "DEG -"), (uint32_t)(tk->aoff > 0 ? tk->aoff : -tk->aoff));
+    else put(k[1].value, "0");
+    k[2].label = "DELAY"; put(put_u(k[2].value, tk->adel), tk->adel == 1u ? " STEP" : " STEPS");
+}
 static void page_knobs(knob_t k[4])             /* what the four knobs are on this page, and their values now */
 {
     const anm_patch_t *p = &anm_patch[sel];
@@ -1093,8 +1103,13 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
             k[2].label = "PAGE"; put_u(put(put_u(k[2].value, seq_page + 1u), "/"), seq_pages());
         }
         break;
-    case PG_SEQ3: {                             /* SEQ 3/3 (TURING, MARKOV, TREE, EUCLID): OVERLAP, HOLD */
+    case PG_ANS2:                               /* ARP 4/4 (and SEQ 3/3 of an ANSWER): ANSWER's DROP, OFFSET, DELAY */
+        ans2_knobs(k);
+        break;
+    case PG_SEQ3: {                             /* SEQ 3/3 (TURING, MARKOV, TREE, EUCLID): OVERLAP, HOLD, ROOT; ANSWER:
+                                                 * as ARP 4/4 */
         const anm_track_t *tk = &anm.trk[sel];
+        if (tk->mode == ANM_MODE_ANSWER) { ans2_knobs(k); break; }
         if (!anm_ovl_mode(tk->mode)) break;
         k[0].label = "OVERLAP"; k[0].bar = tk->ovl;
         if (tk->ovl) put(put_u(k[0].value, tk->ovl * 100u / 127u), "%"); else put(k[0].value, "OFF");
@@ -1202,7 +1217,7 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
         k[2].label = "GRAVITY"; put(put_u(k[2].value, tk->egrav * 100u / 127u), "%"); k[2].bar = tk->egrav;
         break;
     }
-    case PG_ANS: {                              /* ARP 3/3: ANSWER */
+    case PG_ANS: {                              /* ARP 3/4: ANSWER */
         const anm_track_t *tk = &anm.trk[sel];
         k[0].label = "ANSWER"; put(k[0].value, tk->mode == ANM_MODE_ANSWER ? "ON" : "OFF");
         k[1].label = "LISTEN"; put(k[1].value, LISTEN_NAME[tk->alisten % 5u]);
@@ -1450,8 +1465,21 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
         if (i == 2u) fxp.tape = (uint8_t)clamp127(fxp.tape + 2 * e);
         if (i == 3u) fxp.age = (uint8_t)clamp127(fxp.age + 2 * e);
         break;
+    case PG_ANS2: {
+        anm_track_t *tk = &anm.trk[sel];
+        if (i == 0u) tk->adrop = (uint8_t)clamp127(tk->adrop + 2 * e);
+        if (i == 1u) tk->aoff = (int8_t)(step_in(tk->aoff + 14, e, 29) - 14);
+        if (i == 2u) tk->adel = (uint8_t)step_in(tk->adel, e, 16);
+        break;
+    }
     case PG_SEQ3: {
         anm_track_t *tk = &anm.trk[sel];
+        if (tk->mode == ANM_MODE_ANSWER) {      /* (an ANSWER: DROP, OFFSET, DELAY, as ARP 4/4) */
+            if (i == 0u) tk->adrop = (uint8_t)clamp127(tk->adrop + 2 * e);
+            if (i == 1u) tk->aoff = (int8_t)(step_in(tk->aoff + 14, e, 29) - 14);
+            if (i == 2u) tk->adel = (uint8_t)step_in(tk->adel, e, 16);
+            break;
+        }
         if (!anm_ovl_mode(tk->mode)) break;
         if (i == 0u) {
             uint32_t was = tk->ovl;
@@ -2318,7 +2346,7 @@ static void vis_seq(void)                       /* SEQ: TURING's register and wh
     char s[24], *q;
     if (page == PG_SEQ2) {                      /* 2/2: the steps, as the white keys edit them; the division */
         q = put(s, "T"); q = put_u(q, sel + 1u); put(q, " SEQ STEPS");
-        vis_title(s, anm_ovl_mode(anm.trk[sel].mode) ? "2/3" : "2/2", TRACK_COL[sel]);
+        vis_title(s, anm_seq3_mode(anm.trk[sel].mode) ? "2/3" : "2/2", TRACK_COL[sel]);
         for (i = 0; i < len; i++) {
             int32_t x = 10 + (int32_t)i * ROW_CW(len);
             uint32_t on = k->mode == ANM_MODE_ATLAS ? anm_pl[sel].gen_on[i] : k->step[i].on;   /* (ATLAS: what it played) */
@@ -2340,7 +2368,7 @@ static void vis_seq(void)                       /* SEQ: TURING's register and wh
         return;
     }
     q = put(s, "T"); q = put_u(q, sel + 1u); q = put(q, " SEQ "); put(q, ANM_MODE_NAME[k->mode % ANM_NMODE]);
-    vis_title(s, k->mode == ANM_MODE_TURING ? (k->change ? "DRIFTS 1/3" : "LOCKED 1/3") : anm_ovl_mode(k->mode) ? "1/3" : "1/2", TRACK_COL[sel]);
+    vis_title(s, k->mode == ANM_MODE_TURING ? (k->change ? "DRIFTS 1/3" : "LOCKED 1/3") : anm_seq3_mode(k->mode) ? "1/3" : "1/2", TRACK_COL[sel]);
     if (k->mode == ANM_MODE_CHORD) vis_prog(k);
     else if (k->mode == ANM_MODE_ATLAS) vis_atlas(k);
     else if (k->mode == ANM_MODE_ANSWER) vis_answer();
@@ -2687,6 +2715,25 @@ static void vis_punch(void)                     /* FX held: the PUNCH-IN on the 
     } else text_c(120, 132, "HOLD A WHITE KEY 1-8", C_OFF);
     text_c(120, 158, cur <= PK_STUTTER && cur != PK_OFF ? "THE DELAY RESTS MEANWHILE" : "THE KEY LET GO: BACK", C_OFF);
 }
+static void vis_ans3(void)                      /* SEQ 3/3 (ANSWER): DROP, OFFSET, DELAY, said plainly */
+{
+    const anm_track_t *k = &anm.trk[sel];
+    char s[40], *q;
+    q = put(s, "T"); q = put_u(q, sel + 1u); put(q, " ANSWER");
+    vis_title(s, page == PG_SEQ3 ? "3/3" : "4/4", TRACK_COL[sel]);
+    if (k->mode != ANM_MODE_ANSWER) text_c(120, 128, "(NOT AN ANSWER: TURN IT ON, ARP 3/4)", C_GRID);
+    q = put(s, "DROP: "); if (k->adrop) put(put_u(q, k->adrop * 100u / 127u), "% LEFT OUT EACH ROUND"); else put(q, "EVERY NOTE ANSWERED");
+    text_c(120, 34, s, C_TXT);
+    if (k->aoff) {
+        static const char *const IV[8] = {"", "A 2ND", "A 3RD", "A 4TH", "A 5TH", "A 6TH", "A 7TH", "AN OCTAVE"};
+        int32_t a = k->aoff > 0 ? k->aoff : -k->aoff;
+        q = put(s, "OFFSET: "); q = put(q, a <= 7 ? IV[a] : "OVER AN OCTAVE"); put(q, k->aoff > 0 ? " UP" : " DOWN");
+    } else put(s, "OFFSET: THE SAME NOTES");
+    text_c(120, 58, s, C_TXT);
+    q = put(s, "DELAY: "); if (k->adel) put(put_u(q, k->adel), k->adel == 1u ? " STEP AFTER THE BAR" : " STEPS AFTER THE BAR"); else put(q, "ON THE BAR");
+    text_c(120, 82, s, C_TXT);
+    text_c(120, 112, "(SCALE DEGREES: IN THE TRACK'S KEY)", C_OFF);
+}
 static void vis_overlap(void)                   /* SEQ 3/3: the notes in a row, some held long under the next ones (as
                                                  * many as OVERLAP says, HOLD steps long); the long ones sounding now, lit */
 {
@@ -2858,6 +2905,7 @@ static void draw_visual(void)
         if (page == PG_SCALE2) { vis_chords(); goto out; }
         if (page == PG_TKEY) { vis_tkey(); goto out; }
         if (page == PG_SEQ || page == PG_SEQ2) { vis_seq(); goto out; }
+        if (page == PG_ANS2 || (page == PG_SEQ3 && anm.trk[sel].mode == ANM_MODE_ANSWER)) { vis_ans3(); vis_tracks(); goto out; }
         if (page == PG_SEQ3) { vis_overlap(); goto out; }
         if (page == PG_FX || page == PG_FX2 || page == PG_FXD) { vis_fx(); goto out; }
         if (page == PG_FXK) { vis_duck(); goto out; }
@@ -2872,7 +2920,7 @@ static void draw_visual(void)
         if (page == PG_AUTO) { vis_auto(); goto out; }
         if (page == PG_ARP || page == PG_EVO || page == PG_ANS) {
             static const char *const NM[3] = {" ARP", " EVOLVE", " ANSWER"};
-            static const char *const PN[3] = {"1/3", "2/3", "3/3"};
+            static const char *const PN[3] = {"1/4", "2/4", "3/4"};
             uint32_t w = page - PG_ARP;
             q = put(s, "T"); q = put_u(q, sel + 1u); put(q, NM[w]);
             vis_title(s, PN[w], TRACK_COL[sel]);
@@ -3418,7 +3466,7 @@ static void app_step(void)
     }
     if (b & (1u << BTN_SEQ)) {                  /* SEQ: the track's SEQ page (mode, generator); again: edit its steps;
                                                  * again (TURING, MARKOV, TREE, EUCLID): OVERLAP */
-        page = page == PG_SEQ ? PG_SEQ2 : page == PG_SEQ2 && anm_ovl_mode(anm.trk[sel].mode) ? PG_SEQ3 : PG_SEQ;
+        page = page == PG_SEQ ? PG_SEQ2 : page == PG_SEQ2 && anm_seq3_mode(anm.trk[sel].mode) ? PG_SEQ3 : PG_SEQ;
         edit = 0;
     }
     if (b & (1u << BTN_SEL)) { sel_down = 1; sel_t = fm1_ms; }   /* SEL: a tap on letting go; held, QUICK */
@@ -3456,8 +3504,8 @@ static void app_step(void)
         }
         rec_down = 0;
     }
-    if (b & (1u << BTN_ARP)) {                  /* ARP: the arpeggiator; again: EVOLVE; again: ANSWER */
-        page = page == PG_ARP ? PG_EVO : page == PG_EVO ? PG_ANS : PG_ARP; edit = 0;
+    if (b & (1u << BTN_ARP)) {                  /* ARP: the arpeggiator; again: EVOLVE; again: ANSWER; again: ANSWER 2 */
+        page = page == PG_ARP ? PG_EVO : page == PG_EVO ? PG_ANS : page == PG_ANS ? PG_ANS2 : PG_ARP; edit = 0;
     }
     if (b & (1u << BTN_LFO)) { page = page == PG_LFO ? PG_AUTO : PG_LFO; edit = 0; }   /* LFO: the LFOs; again: the
                                                  * automation's lanes */
@@ -3498,7 +3546,7 @@ static void app_step(void)
         }
         else if (page == PG_AMP || page == PG_FENV) page = e > 0 ? PG_FENV : PG_AMP;
         else if (page == PG_SEQ || page == PG_SEQ2 || page == PG_SEQ3) {
-            int32_t n = anm_ovl_mode(anm.trk[sel].mode) ? 3 : 2, w = page == PG_SEQ ? 0 : page == PG_SEQ2 ? 1 : 2;
+            int32_t n = anm_seq3_mode(anm.trk[sel].mode) ? 3 : 2, w = page == PG_SEQ ? 0 : page == PG_SEQ2 ? 1 : 2;
             w = step_in(w > n - 1 ? n - 1 : w, e, n);
             page = w == 0 ? PG_SEQ : w == 1 ? PG_SEQ2 : PG_SEQ3;
         }
@@ -3514,8 +3562,11 @@ static void app_step(void)
         else if (page == PG_MIXER || page == PG_GLOBAL) page = e > 0 ? PG_GLOBAL : PG_MIXER;
         else if (page == PG_NEW) tpl_sel = (uint32_t)step_in((int32_t)tpl_sel, e, TPL_N);
         else if (page == PG_SETUP || page == PG_SETUP2) page = e > 0 ? PG_SETUP2 : PG_SETUP;
-        else if (page == PG_ARP || page == PG_EVO || page == PG_ANS)
-            page = (uint32_t)(PG_ARP + step_in((int32_t)(page - PG_ARP), e, 3));   /* (ARP, EVOLVE, ANSWER: in a row) */
+        else if (page == PG_ARP || page == PG_EVO || page == PG_ANS || page == PG_ANS2) {
+            int32_t w = page == PG_ANS2 ? 3 : (int32_t)(page - PG_ARP);   /* (ARP, EVOLVE, ANSWER in a row; ANSWER 2 after) */
+            w = step_in(w, e, 4);
+            page = w == 3 ? PG_ANS2 : (uint32_t)(PG_ARP + w);
+        }
         else if (page == PG_SCENE && !boot_title) {   /* the scenes: SUNSET, CAMPFIRE, CAT */
             set.scene = (uint8_t)step_in(set.scene, e, SCENE_N); scene_label_t = fm1_ms; dirty = 1; t_change = fm1_ms;
         }
@@ -3579,7 +3630,7 @@ static void app_step(void)
         led_btn(BTN_PLAY, clk_run && fm1_ms - beat_t > 90u);
     }
     led_btn(BTN_SEQ, page == PG_SEQ || page == PG_SEQ2 || page == PG_SEQ3);
-    if (page == PG_SEQ3 && !anm_ovl_mode(anm.trk[sel].mode)) page = PG_SEQ2;   /* (another track, or mode: no OVERLAP) */
+    if (page == PG_SEQ3 && !anm_seq3_mode(anm.trk[sel].mode)) page = PG_SEQ2;   /* (another track, or mode: no OVERLAP) */
     led_btn(BTN_SEL, page == PG_SCALE || page == PG_SCALE2 || page == PG_TKEY || page == PG_QUICK);
     led_btn(BTN_FX, page == PG_FX || page == PG_FX2 || page == PG_FXR || page == PG_FXD || page == PG_FXK);
     led_btn(BTN_EDIT, page == PG_OSC || page == PG_MIX || page == PG_FILTER || page == PG_VOICE || page == PG_TUNE);
@@ -3588,7 +3639,7 @@ static void app_step(void)
     led_btn(BTN_GLO, page == PG_GLOBAL || page == PG_MIXER || glo_down);
     led_btn(BTN_SAVE, page == PG_SAVE || page == PG_NEW);
     led_btn(BTN_LFO, page == PG_LFO || page == PG_AUTO);
-    led_btn(BTN_ARP, page == PG_ARP || page == PG_EVO || page == PG_ANS || (anm.trk[sel].arp && arp_note[sel]));
+    led_btn(BTN_ARP, page == PG_ARP || page == PG_EVO || page == PG_ANS || page == PG_ANS2 || (anm.trk[sel].arp && arp_note[sel]));
     led_btn(BTN_REC, rec_down && fm1_ms - rec_t >= 400u ? fm1_ms / 100u & 1u   /* (the warning: fast) */
                          : arec && (rec_mode == REC_STEP || clk_run || fm1_ms / 400u & 1u));   /* (waiting: slow) */
     for (k = 0; k < 27u; k++) {
@@ -3717,6 +3768,7 @@ static void app_step(void)
         for (k = 0; k < ANM_TRACKS; k++) st = (st ^ anm_pl[k].pos) * 16777619u;
     }
     st = (st ^ arec << 30 ^ (toast && fm1_ms - toast_t < 2500u) << 29) * 16777619u;
+    if (page == PG_ANS2 || page == PG_SEQ3) st = (st ^ anm.trk[sel].adrop << 3 ^ (uint32_t)(uint8_t)anm.trk[sel].aoff << 11 ^ (uint32_t)anm.trk[sel].adel << 19 ^ anm.trk[sel].mode << 27) * 16777619u;
     if (page == PG_SEQ3) st = (st ^ anm.trk[sel].ovl ^ (uint32_t)anm.trk[sel].ohold << 8 ^ (uint32_t)anm_pl[sel].ov_n << 16 ^ (uint32_t)anm.trk[sel].rootp << 24) * 16777619u;
     if (page == PG_SETUP2) st = (st ^ set.keyl ^ (uint32_t)set.btnl << 4 ^ (uint32_t)anm.scale << 8 ^ (uint32_t)anm.root << 12) * 16777619u;
     st = (st ^ fx_down ^ (fx_used || fm1_ms - fx_t >= 250u) << 1 ^ pk_cur << 2 ^ pk_want << 10 ^ (pk_prog >> 3) << 18) * 16777619u;

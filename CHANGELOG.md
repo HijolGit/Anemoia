@@ -7,6 +7,9 @@ Every Anemoia release. The packages and their build attestations are on the
 
 ## 2.3.1 – 2026-12-11
 
+- **ANSWER: DROP, OFFSET, DELAY** (ARP 4/4, and SEQ 3/3 of an ANSWER track): leave out some of its notes each round;
+  move it by scale degrees, to answer in harmony (a third, a fifth, an octave, up or down); start it some steps after
+  the bar
 - **ROOTS**, a new generator: the root under the music, a note every DIV held till the next. FOLLOW a CHORDS track
   (the root of the chord it plays, in time with its changes) or STEP 1 (the note on the track's first step; empty:
   the key's root). DIV 1 BAR makes a pedal bass

@@ -145,12 +145,22 @@ typedef struct {
     /* 15: ROOT (SEQ 3/3: TURING, MARKOV, TREE), how often a note is pulled to the key's root, the nearest (0: never, as
      * before; 127: on every beat, and often between): anm_rootify() */
     uint8_t rootp;
+    /* 15: ANSWER (ARP 4/4): DROP, how many of its notes are left out, anew each round (0..127); OFFSET, the answer moved
+     * by so many scale degrees (-14..+14: a 3rd, a 5th, an octave..); DELAY, it starts so many steps after the bar
+     * (0..15) */
+    uint8_t adrop;
+    int8_t aoff;
+    uint8_t adel;
 } anm_track_t;
 typedef struct { ANM_TRACK_V13_FIELDS } anm_track_v13_t;
 typedef struct { ANM_TRACK_V14_FIELDS } anm_track_v14_t;
 #define ANM_SX_NONE (-128)
 #define ANM_TRACK_V12_FIELDS ANM_TRACK_V10_FIELDS uint8_t mdrop, width, drift, rsv[5];   /* (ovl, ohold came in the rsv) */
 #define ANM_OVL_MAX 3u                          /* OVERLAP: long notes a track holds at once (the oldest ends first) */
+static uint32_t anm_seq3_mode(uint32_t m)        /* a mode with a SEQ 3/3: OVERLAP's (TURING..), or ANSWER's (as ARP 4/4) */
+{
+    return m == ANM_MODE_TURING || m == ANM_MODE_MARKOV || m == ANM_MODE_TREE || m == ANM_MODE_EUCLID || m == ANM_MODE_ANSWER;
+}
 static uint32_t anm_ovl_mode(uint32_t m)
 {
     return m == ANM_MODE_TURING || m == ANM_MODE_MARKOV || m == ANM_MODE_TREE || m == ANM_MODE_EUCLID;
@@ -595,9 +605,10 @@ static void anm_answer_tick(uint32_t t, uint32_t tick)
     for (i = 0; i < p->ans_n && nh < ANM_CHORD_MAX; i++) {
         uint32_t vel, stray = (uint32_t)k->avary * (1u + p->ans_round) / 2u, r;
         int32_t d;
-        if (p->ans_pos[i] != rel) continue;
+        if ((p->ans_pos[i] + (uint32_t)k->adel * div) % p->ans_len != rel) continue;   /* (DELAY: so many steps later) */
+        if (k->adrop && (anm_dice(t) & 127u) < k->adrop) continue;   /* DROP: left out this time round */
         if (!nh) anm_release(t);
-        d = p->ans_deg[i];
+        d = p->ans_deg[i] + k->aoff;            /* OFFSET: moved, in the scale */
         r = anm_dice(t);
         if ((r & 255u) < stray) {               /* strays: */
             uint32_t w = r >> 8 & 7u;
@@ -984,7 +995,7 @@ static void anm_init(void)
         k->vmode = ANM_VM_POLY; k->glide = 0; k->mdrop = 0; anm_pl[t].c_sig = 0;
         k->width = 0; k->drift = 0; k->ovl = 0; k->ohold = 4;
         k->ahold = 1;
-        k->dshift = 0; k->tkm = 0; k->chrdv = anm_chrd_v(ANM_CHRD_DIA3); k->voicv = anm_voic_v(ANM_VOIC_CLOSE); k->rootp = 0;
+        k->dshift = 0; k->tkm = 0; k->chrdv = anm_chrd_v(ANM_CHRD_DIA3); k->voicv = anm_voic_v(ANM_VOIC_CLOSE); k->rootp = 0; k->adrop = 0; k->aoff = 0; k->adel = 0;
         for (i = 0; i < ANM_STEPS; i++) k->sx[i][0] = k->sx[i][1] = ANM_SX_NONE;
         anm_pl[t].evo_dirty = 1; anm_pl[t].ans_n = 0; anm_pl[t].ans_keys = 0; anm_pl[t].cap_n = 0; anm_pl[t].mk_sig = 0;
         for (i = 0; i < ANM_STEPS; i++) k->step[i].on = 0;

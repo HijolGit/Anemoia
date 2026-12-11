@@ -55,7 +55,7 @@ below). Nothing asks for confirmation, and every list stops at its ends.
 | EDIT | the sound: OSC, MIX/OPS, FILTER, VOICE, TUNE | |
 | ENV | the amp envelope; 2/2: the filter's | |
 | FX | sends, REVERB, DELAY, COLOR, DUCKING | + a white key: PUNCH-IN |
-| ARP | the arpeggiator; EVOLVE; ANSWER | |
+| ARP | the arpeggiator; EVOLVE; ANSWER; ANSWER's DROP, OFFSET, DELAY | |
 | REC | REC on / off | clear the track, all of it (on LFO 2/2: the lane) |
 | LFO | the 4 LFOs; 2/2: AUTOMATION | |
 | SAVE | the 8 projects; OCT+: a NEW PROJECT | |
@@ -219,14 +219,17 @@ the loops repeat in time. The loops borrow the delay's memory, so the delay is s
 
 <p align="center"><img src="media/answer.png" width="240" alt="ANSWER"></p>
 
-- **ARP 1/3, the arpeggiator**: UP, DOWN, UP-DN, RANDOM, PLAYED; RATE, OCTAVES, LATCH.
-- **ARP 2/3, EVOLVE**: EVERY 1 to 16 bars, **AMOUNT** of the track changes a little; **GRAVITY** pulls it back
+- **ARP 1/4, the arpeggiator**: UP, DOWN, UP-DN, RANDOM, PLAYED; RATE, OCTAVES, LATCH.
+- **ARP 2/4, EVOLVE**: EVERY 1 to 16 bars, **AMOUNT** of the track changes a little; **GRAVITY** pulls it back
   toward what you wrote.
-- **ARP 3/3, ANSWER**: turns the track into an answer. **LISTEN** sets what it answers (the keys, or another track),
+- **ARP 3/4, ANSWER**: turns the track into an answer. **LISTEN** sets what it answers (the keys, or another track),
   **VARY** how far it strays, and **FADE** how many times it repeats a phrase from the keys, each time softer. With
   **HOLD** (SEQ 2/2) the answer's notes run long and joined: an answer bass under a lead. An answer can listen to
   another answer: T2 answers T1, T3 answers T2, T4 answers T3, each a bar later and each straying a little more, a
   canon. Two answers listening to each other pass a phrase back and forth, changing it each time.
+- **ARP 4/4** (also SEQ 3/3 of an ANSWER track): **DROP** leaves out some of the answer's notes, anew each round;
+  **OFFSET** moves the answer by scale degrees (+2 a third, +4 a fifth, +7 an octave; down too): answers in harmony;
+  **DELAY** starts it so many steps after the bar, so it lands off the downbeat.
 
 ## LFOs and AUTOMATION
 
@@ -290,7 +293,7 @@ itself, EDIT 4/4: WIDTH and DRIFT up.
 **The pump.** A drum track with a kick (ATLAS, or EUCLID on the kick note), a pad on another track. FX 5/5: DUCK 60
 %, SOURCE KICK, RELEASE around 300 ms. Without drums, SOURCE BEAT does the same.
 
-**An answer bass.** T1 plays a lead (TURING or MARKOV). T4: a bass preset, ARP 3/3 ANSWER ON, LISTEN T1, VARY low.
+**An answer bass.** T1 plays a lead (TURING or MARKOV). T4: a bass preset, ARP 3/4 ANSWER ON, LISTEN T1, VARY low.
 SEQ 2/2: HOLD 8. T4 now answers T1's bar with long, joined bass notes, an octave or two down (HOME, OCTAVE).
 
 **A slowly changing song.** STEP tracks with your own phrases, EVOLVE every 4 bars with AMOUNT low and GRAVITY
