@@ -170,11 +170,12 @@ static volatile uint32_t cpu_acc, cpu_n, cpu_pk;  /* the blocks' times added up,
 /* ---- the PROJECTS: 8, one 4 KB flash sector each (blob_*). A load is handed to the audio interrupt (proj_req): it
  * takes the new song between two blocks, so the sequencer never reads half of one and half of another */
 #define AT_COUNT 41u                            /* (the AUTOMATION targets, AT_N: proj_take checks against it) */
-#define PROJ_VER 15u                            /* (2: 64 steps; 3: CHORD; 4: DRUM, ATLAS; 5: RANDOM; 6: MARKOV, ARP, EVOLVE,
+#define PROJ_VER 16u                            /* (2: 64 steps; 3: CHORD; 4: DRUM, ATLAS; 5: RANDOM; 6: MARKOV, ARP, EVOLVE,
                                                  * ANSWER; 7: 1.0; 8: the reverb's kinds; 9: 1.1, AUTOMATION; 10: LFOs, EUCLID,
                                                  * TREE; 11: MARKOV's DROP, room in the tracks; 12: the delay's TONE and WIDE,
                                                  * TAPE, AGE: the same size as 11, those four bytes then kept empty; 13: the
-                                                 * STEP chords; 14: CHRD, VOIC a track's, as knobs) */
+                                                 * STEP chords; 14: CHRD, VOIC a track's, as knobs; 15: ROOT, ANSWER's
+                                                 * DROP, OFFSET, DELAY, BLINE's WANDER; 16: CHORD2's chords) */
 #define NPROJ 8u
 /* AUTOMATION: up to 8 lanes, each a knob's value step by step on a track's steps (0xFF: nothing there), recorded
  * while REC is on and the music plays; LFO 2/2 lists them, each can be muted */
@@ -201,6 +202,9 @@ typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v13_t song; PROJ_HEAD_FIELD
 typedef struct { uint8_t swing, solo, root, scale, chrd, voic; anm_track_v14_t trk[ANM_TRACKS]; } anm_song_v14_t;
 typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v14_t song; PROJ_HEAD_FIELDS lane_t lane[NLANE]; lfo_t lfo[NLFO];
                  uint8_t fxb[8], rsv[8]; } proj14_t;   /* (2.3's) */
+typedef struct { uint8_t swing, solo, root, scale, chrd, voic; anm_track_v15_t trk[ANM_TRACKS]; } anm_song_v15_t;
+typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v15_t song; PROJ_HEAD_FIELDS lane_t lane[NLANE]; lfo_t lfo[NLFO];
+                 uint8_t fxb[8], rsv[8]; } proj15_t;   /* (2.3.1 .. 2.3.2's) */
 typedef struct { uint8_t ver, tempo, fx[4]; anm_song_v9_t song; PROJ_HEAD_FIELDS } proj7_t;   /* (1.0's) */
 typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v9_t song; PROJ_HEAD_FIELDS } proj8_t;
 typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v9_t song; PROJ_HEAD_FIELDS lane_t lane[NLANE]; } proj9_t;   /* (1.1's) */
@@ -210,7 +214,7 @@ typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v12_t song; PROJ_HEAD_FIELD
                  uint8_t fxb[4], rsv[12]; } proj12_t;   /* (11's and 12's) */
 _Static_assert(sizeof(proj_t) <= 4000u, "a project fits its 4 KB block");
 static union {                                  /* an older project or autosave, read before it is brought up to date */
-    proj7_t a; proj8_t b; proj9_t c; proj10_t d; proj12_t e; proj13_t f; proj14_t g;
+    proj7_t a; proj8_t b; proj9_t c; proj10_t d; proj12_t e; proj13_t f; proj14_t g; proj15_t h;
     struct { proj7_t p; uint8_t cur, sel, rsv[2]; } sa;
     struct { proj8_t p; uint8_t cur, sel, rsv[2]; } sb;
     struct { proj9_t p; uint8_t cur, sel, rsv[2]; } sc;
@@ -218,6 +222,7 @@ static union {                                  /* an older project or autosave,
     struct { proj12_t p; uint8_t cur, sel, rsv[2]; } se;
     struct { proj13_t p; uint8_t cur, sel, rsv[2]; } sf;
     struct { proj14_t p; uint8_t cur, sel, rsv[2]; } sg;
+    struct { proj15_t p; uint8_t cur, sel, rsv[2]; } sh;
 } legacy;
 static void proj_fxb_old(proj_t *o)             /* a project from before 12: the delay as it was (that tone, in the
                                                  * middle), no TAPE, no AGE: it sounds as it did */
@@ -242,7 +247,8 @@ static void song_up_n(const uint8_t *head, const uint8_t *trk, uint32_t tsz, anm
         if (tsz < sizeof(anm_track_v14_t)) {     /* (before 14: the song's chords, on each) */
             k->chrdv = anm_chrd_v(head[4] % ANM_NCHRD); k->voicv = anm_voic_v(head[5]);
         }
-        k->rootp = 0; k->adrop = 0; k->aoff = 0; k->adel = 0; k->bwander = 0;   /* (before 15: no ROOT, no ANSWER DROP..) */
+        if (tsz < sizeof(anm_track_v15_t)) { k->rootp = 0; k->adrop = 0; k->aoff = 0; k->adel = 0; k->bwander = 0; }   /* (before 15:
+                                                 * no ROOT, no ANSWER DROP..; before 16, no CHORD2: its chords empty) */
     }
 }
 #define song_up(i, o) song_up_n(&(i)->swing, (const uint8_t *)(i)->trk, sizeof (i)->trk[0], (o))
@@ -274,6 +280,12 @@ static void proj_up12(const proj12_t *i, proj_t *o)   /* 11's and 12's (11: its 
     uint32_t u;
     PROJ_COPY(o, i); memcpy(o->fx, i->fx, 8); memcpy(o->lane, i->lane, sizeof o->lane); memcpy(o->lfo, i->lfo, sizeof o->lfo);
     if (i->ver == 12u) memcpy(o->fxb, i->fxb, 4);
+}
+static void proj_up15(const proj15_t *i, proj_t *o)   /* 2.3.1 .. 2.3.2's: the same but no CHORD2 */
+{
+    uint32_t u;
+    PROJ_COPY(o, i); memcpy(o->fx, i->fx, 8); memcpy(o->lane, i->lane, sizeof o->lane); memcpy(o->lfo, i->lfo, sizeof o->lfo);
+    memcpy(o->fxb, i->fxb, 8); memcpy(o->rsv, i->rsv, sizeof o->rsv);
 }
 static void proj_up14(const proj14_t *i, proj_t *o)   /* 2.3's: the same but no ROOT */
 {
@@ -395,7 +407,7 @@ static void app_audio(int32_t *out, uint32_t n)
         while (fpt && arp_ft >= fpt) { arp_ft -= fpt; arp_tick(); }
     }
     for (i = 0; i < ANM_TRACKS; i++) {          /* (CHORDS, ATLAS: their voices together; a drum track: its kit's notes) */
-        vp_poly[i] = anm.trk[i].mode == ANM_MODE_CHORD || anm.trk[i].mode == ANM_MODE_ATLAS || anm.trk[i].mode == ANM_MODE_ANSWER
+        vp_poly[i] = anm.trk[i].mode == ANM_MODE_CHORD || anm.trk[i].mode == ANM_MODE_CHORD2 || anm.trk[i].mode == ANM_MODE_ATLAS || anm.trk[i].mode == ANM_MODE_ANSWER
                      || anm.trk[i].mode == ANM_MODE_BALLS || (anm.trk[i].mode == ANM_MODE_STEP && anm_has_chords(i))
                      || (anm.trk[i].ovl && anm_ovl_mode(anm.trk[i].mode));   /* (OVERLAP: the long notes under the next) */
         anm.trk[i].drum = anm_patch[i].engine == ENG_DRUM;
@@ -622,6 +634,7 @@ static const uint8_t LEN_OPT[] = {4, 8, 16, 32, 64};
 #define NLEN 5
 static uint32_t len_index(uint32_t l) { uint32_t i; for (i = 0; i < NLEN; i++) if (LEN_OPT[i] >= l) return i; return NLEN - 1u; }
 static uint32_t seq_page;                       /* SEQ 2/2: which 16 steps the white keys are (0..3) */
+static uint32_t c2_sel;                         /* CHORD2 (SEQ): the step its knobs and the keys set */
 static uint32_t seq_pages(void) { uint32_t l = anm_len(sel); return l > 16u ? l / 16u : 1u; }
 static uint32_t div_index(uint32_t d) { uint32_t i; for (i = 0; i < NDIV; i++) if (DIV_TICKS[i] == d) return i; return 6; }   /* bar 0..127, -1: a choice (no dial) */
 static uint32_t sel_down, sel_t, quick_prev;   /* SEL: held since sel_t (QUICK); the page to go back to */
@@ -1095,6 +1108,8 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
             k[3].label = "HOLD"; put(put_u(k[3].value, anm.trk[sel].ahold ? anm.trk[sel].ahold : 1u), anm.trk[sel].ahold > 1u ? " STEPS" : " STEP");
             k[3].bar = (int32_t)((anm.trk[sel].ahold ? anm.trk[sel].ahold : 1u) - 1u) * 127 / 15;
         }
+        if (anm.trk[sel].mode == ANM_MODE_CHORD2) { k[2].label = "MODE"; put(k[2].value, "CHORD2"); }   /* (CHORD2's knob 1
+                                                 * on SEQ 1/2 is the STEP: its MODE is here) */
         if (anm.trk[sel].mode == ANM_MODE_ATLAS) {   /* ATLAS 2/2: RANDOM, the map bent a little each time round */
             k[3].label = "RANDOM"; put(put_u(k[3].value, anm.trk[sel].arand * 100u / 127u), "%"); k[3].bar = anm.trk[sel].arand;
         }
@@ -1174,6 +1189,16 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
             k[1].label = "FOLLOW"; put(k[1].value, tk->alisten % 5u ? LISTEN_NAME[tk->alisten % 5u] : "NONE");
             k[2].label = "WANDER"; k[2].bar = tk->bwander;
             if (tk->bwander) put(put_u(k[2].value, tk->bwander * 100u / 127u), "%"); else put(k[2].value, "OFF");
+        }
+        if (tk->mode == ANM_MODE_CHORD2) {      /* CHORD2: the step (a key gives it its root), its chord */
+            uint32_t len = anm_len(sel) > ANM_C2_N ? ANM_C2_N : anm_len(sel);
+            const uint8_t *c = tk->c2[c2_sel % ANM_C2_N];
+            if (c2_sel >= len) c2_sel = 0;
+            k[0].label = "STEP"; put_u(put(put_u(k[0].value, c2_sel + 1u), "/"), len);
+            k[1].label = "KIND"; put(k[1].value, ANM_C2_NAME[c[1] % ANM_NC2]);
+            k[2].label = "VOICE"; put(k[2].value, ANM_C2V_NAME[c[2] % ANM_NC2V]);
+            k[3].label = "ROLL"; k[3].bar = c[3];
+            if (c[3]) put(put_u(k[3].value, c[3] * 100u / 127u), "%"); else put(k[3].value, "OFF");
         }
         if (tk->mode == ANM_MODE_CHORD) {
             k[1].label = "PROG"; put(k[1].value, ANM_PROG_NAME[tk->prog % ANM_NPROG]);
@@ -1509,6 +1534,11 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
     case PG_SEQ2: {
         anm_track_t *tk = &anm.trk[sel];
         if (i == 0u) tk->div = DIV_TICKS[step_in((int32_t)div_index(tk->div), e, NDIV)];
+        if (tk->mode == ANM_MODE_CHORD2) {      /* CHORD2: STEPS 1 .. 16, one at a time; its MODE */
+            if (i == 1u) tk->len = (uint8_t)(1 + step_in((tk->len > ANM_C2_N ? ANM_C2_N : tk->len ? tk->len : 1u) - 1, e, ANM_C2_N));
+            if (i == 2u) tk->mode = (uint8_t)step_in(tk->mode, e, ANM_NMODE);
+            break;
+        }
         if (i == 1u && tk->mode != ANM_MODE_TURING) {   /* the length: 4 .. 64, the loop copied into empty new steps */
             uint32_t old = anm_len(sel), nl = LEN_OPT[step_in((int32_t)len_index(old), e, NLEN)], j, empty = 1;
             for (j = old; j < nl; j++) if (tk->step[j].on) empty = 0;
@@ -1524,7 +1554,24 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
     }
     case PG_SEQ: {
         anm_track_t *tk = &anm.trk[sel];
-        if (i == 0u) tk->mode = (uint8_t)step_in(tk->mode, e, ANM_NMODE);
+        if (tk->mode == ANM_MODE_CHORD2) {      /* CHORD2: knob 1 the STEP (its MODE: SEQ 2/2); its chord */
+            uint32_t len = anm_len(sel) > ANM_C2_N ? ANM_C2_N : anm_len(sel);
+            uint8_t *c = tk->c2[c2_sel % ANM_C2_N];
+            if (i == 0u) c2_sel = (uint32_t)step_in((int32_t)(c2_sel < len ? c2_sel : 0u), e, (int32_t)len);
+            if (i == 1u) c[1] = (uint8_t)step_in(c[1] % ANM_NC2, e, ANM_NC2);
+            if (i == 2u) c[2] = (uint8_t)step_in(c[2] % ANM_NC2V, e, ANM_NC2V);
+            if (i == 3u) c[3] = (uint8_t)clamp127(c[3] + 2 * e);
+            break;
+        }
+        if (i == 0u) {
+            tk->mode = (uint8_t)step_in(tk->mode, e, ANM_NMODE);
+            if (tk->mode == ANM_MODE_CHORD2) {   /* (no chords yet: a bar a chord, four of them) */
+                uint32_t j, any = 0;
+                for (j = 0; j < ANM_C2_N; j++) any |= tk->c2[j][0];
+                if (!any) { tk->div = 96; tk->len = 4; }
+                c2_sel = 0;
+            }
+        }
         if (tk->mode == ANM_MODE_TURING) {
             if (i == 1u) tk->change = (uint8_t)clamp127(tk->change + 2 * e);
             if (i == 2u) tk->range = (uint8_t)clamp127(tk->range + 2 * e);
@@ -2365,7 +2412,8 @@ static void vis_seq(void)                       /* SEQ: TURING's register and wh
         vis_title(s, anm_seq3_mode(anm.trk[sel].mode) ? "2/3" : "2/2", TRACK_COL[sel]);
         for (i = 0; i < len; i++) {
             int32_t x = 10 + (int32_t)i * ROW_CW(len);
-            uint32_t on = k->mode == ANM_MODE_ATLAS ? anm_pl[sel].gen_on[i] : k->step[i].on;   /* (ATLAS: what it played) */
+            uint32_t on = k->mode == ANM_MODE_ATLAS ? anm_pl[sel].gen_on[i] : k->mode == ANM_MODE_CHORD2 ? k->c2[i % ANM_C2_N][0] != 0u
+                        : k->step[i].on;        /* (ATLAS: what it played; CHORD2: where a chord is) */
             uint16_t c = on ? (clk_run && i == pos ? C_HOT : TRACK_COL[sel]) : (clk_run && i == pos ? C_OFF : C_GRID);
             cv_rect(x, 40 + (i % 4u ? 4 : 0), ROW_W(len), i % 4u ? 30 : 38, c);
         }
@@ -2373,7 +2421,8 @@ static void vis_seq(void)                       /* SEQ: TURING's register and wh
             uint32_t pg = seq_page < seq_pages() ? seq_page : 0u;
             cv_rect(10 + (int32_t)(pg * 16u) * ROW_CW(len), 80, 16 * ROW_CW(len) - 1, 3, C_ACC);
         }
-        if (k->mode != ANM_MODE_ATLAS) text_c(120, 96, "WHITE KEYS = STEPS", C_ACC);
+        if (k->mode == ANM_MODE_CHORD2) text_c(120, 96, "KNOB 3: MODE", C_ACC);
+        else if (k->mode != ANM_MODE_ATLAS) text_c(120, 96, "WHITE KEYS = STEPS", C_ACC);
         if (k->mode == ANM_MODE_TURING) text_c(120, 116, "(PLAYED IN STEP MODE)", C_OFF);
         if (k->mode == ANM_MODE_CHORD) text_c(120, 116, "(CHORDS: THE RHYTHM OF HIT STEP)", C_OFF);
         if (k->mode == ANM_MODE_ATLAS) {
@@ -2386,6 +2435,27 @@ static void vis_seq(void)                       /* SEQ: TURING's register and wh
     q = put(s, "T"); q = put_u(q, sel + 1u); q = put(q, " SEQ "); put(q, ANM_MODE_NAME[k->mode % ANM_NMODE]);
     vis_title(s, k->mode == ANM_MODE_TURING ? (k->change ? "DRIFTS 1/3" : "LOCKED 1/3") : anm_seq3_mode(k->mode) ? "1/3" : "1/2", TRACK_COL[sel]);
     if (k->mode == ANM_MODE_CHORD) vis_prog(k);
+    if (k->mode == ANM_MODE_CHORD2) {           /* CHORD2: its steps, four by four, each chord's name; the one the
+                                                 * knobs set framed, the one playing lit */
+        uint32_t n = len > ANM_C2_N ? ANM_C2_N : len, ring = 0;
+        for (i = 0; i < n; i++) if (k->c2[i][0]) ring = 1;
+        for (i = 0; i < n; i++) {
+            int32_t x = 10 + (int32_t)(i % 4u) * 56, y = 38 + (int32_t)(i / 4u) * 22;
+            const uint8_t *c = k->c2[i];
+            uint16_t bgc = clk_run && i == pos && c[0] ? TRACK_COL[sel] : C_GRID;
+            char nm[12];
+            cv_rect(x, y, 52, 19, bgc);
+            if (i == c2_sel) { cv_rect(x, y, 52, 2, C_ACC); cv_rect(x, y + 17, 52, 2, C_ACC); cv_rect(x, y, 2, 19, C_ACC); cv_rect(x + 50, y, 2, 19, C_ACC); }
+            if (c[0]) {
+                q = put(nm, NOTE_NAME[(uint32_t)((anm_troot(sel) + (int32_t)c[0] - 1 + 1200) % 12)]);
+                if (c[1] % ANM_NC2 != ANM_C2_MAJ) put(q, ANM_C2_NAME[c[1] % ANM_NC2]);
+                text_c(x + 26, y + 6, nm, bgc == C_GRID ? C_TXT : C_BG);
+            } else text_c(x + 26, y + 6, "-", C_OFF);
+        }
+        text_c(120, 128, ring ? "A KEY: THE STEP'S ROOT (AGAIN: NONE)" : "TURN KNOB 1 TO A STEP, PRESS A KEY", C_OFF);
+        vis_tracks();
+        return;
+    }
     else if (k->mode == ANM_MODE_ATLAS) vis_atlas(k);
     else if (k->mode == ANM_MODE_ANSWER) vis_answer();
     else if (k->mode == ANM_MODE_BALLS) vis_balls();
@@ -3013,6 +3083,7 @@ static void proj_note(uint32_t i)               /* the page's summary of project
 static int proj_read(uint32_t i)                /* project i into proj_io, whichever version it was saved by; 0: done */
 {
     if (!blob_load(i, &proj_io, sizeof proj_io) && proj_io.ver == PROJ_VER) return 0;
+    if (!blob_load(i, &legacy.h, sizeof legacy.h) && legacy.h.ver == 15u) { proj_up15(&legacy.h, &proj_io); return 0; }
     if (!blob_load(i, &legacy.g, sizeof legacy.g) && legacy.g.ver == 14u) { proj_up14(&legacy.g, &proj_io); return 0; }
     if (!blob_load(i, &legacy.f, sizeof legacy.f) && legacy.f.ver == 13u) { proj_up13(&legacy.f, &proj_io); return 0; }
     if (!blob_load(i, &legacy.e, sizeof legacy.e) && (legacy.e.ver == 11u || legacy.e.ver == 12u)) { proj_up12(&legacy.e, &proj_io); return 0; }
@@ -3193,7 +3264,7 @@ static void proj_new(uint32_t tpl)
         anm_track_t *k = &proj_io.song.trk[t];
         for (i = 0; i < ANM_STEPS; i++) { k->step[i].on = 0; k->sx[i][0] = k->sx[i][1] = ANM_SX_NONE; }
         k->mode = ANM_MODE_STEP; k->prevmode = ANM_MODE_STEP; k->eevery = 0; k->arp = 0; k->arplatch = 0;
-        k->mute = 0; k->tkm = 0; k->ovl = 0;
+        k->mute = 0; k->tkm = 0; k->ovl = 0; memset(k->c2, 0, sizeof k->c2);
     }
     proj_io.song.solo = 0;
     for (i = 0; i < NLANE; i++) proj_io.lane[i].used = 0;
@@ -3340,6 +3411,9 @@ static void app_init(void)
     }
     {                                           /* where we were (saved by this version or an older one) */
         int ok = !slot_load(AUTO_SLOT, &auto_io, sizeof auto_io) && auto_io.p.ver == PROJ_VER;
+        if (!ok && !slot_load(AUTO_SLOT, &legacy.sh, sizeof legacy.sh) && legacy.sh.p.ver == 15u) {
+            proj_up15(&legacy.sh.p, &auto_io.p); auto_io.cur = legacy.sh.cur; auto_io.sel = legacy.sh.sel; ok = 1;
+        }
         if (!ok && !slot_load(AUTO_SLOT, &legacy.sg, sizeof legacy.sg) && legacy.sg.p.ver == 14u) {
             proj_up14(&legacy.sg.p, &auto_io.p); auto_io.cur = legacy.sg.cur; auto_io.sel = legacy.sg.sel; ok = 1;
         }
@@ -3446,6 +3520,16 @@ static void app_step(void)
                 uint32_t w = white_index(k);
                 if (w < NLANE) { lane_sel = w; if (lane[w].used) lane[w].mute ^= 1u; }
                 held[k] = 0;
+            } else if (page == PG_SEQ && anm.trk[sel].mode == ANM_MODE_CHORD2) {   /* CHORD2: the key is the step's
+                                                 * root (the same again: no chord there, the one before rings on); it
+                                                 * sounds too */
+                uint8_t *c = anm.trk[sel].c2[c2_sel % ANM_C2_N];
+                uint32_t semi = (uint32_t)(((int32_t)(base + k) - anm_troot(sel) + 1200) % 12) + 1u;
+                c[0] = (uint8_t)(c[0] == semi ? 0u : semi);
+                held[k] = (uint8_t)(base + k);
+                key_note(1, held[k], 100);
+            } else if (page == PG_SEQ2 && anm.trk[sel].mode == ANM_MODE_CHORD2) {
+                held[k] = 0;
             } else if (page == PG_SEQ2) {
                 uint32_t w = white_index(k), st = (seq_page < seq_pages() ? seq_page : 0u) * 16u + w;
                 if (w < 16u && st < anm_len(sel)) {    /* (the page's 16 steps) */
@@ -3545,6 +3629,7 @@ static void app_step(void)
             anm_track_t *tk = &anm.trk[sel];    /* all of it: its steps (and their chords), back to STEP (no generator, no
                                                  * ANSWER), EVOLVE and the ARP off */
             for (i = 0; i < ANM_STEPS; i++) { tk->step[i].on = 0; tk->sx[i][0] = tk->sx[i][1] = ANM_SX_NONE; }
+            memset(tk->c2, 0, sizeof tk->c2);   /* (CHORD2's chords too) */
             tk->mode = ANM_MODE_STEP; tk->prevmode = ANM_MODE_STEP;
             tk->eevery = 0; tk->arp = 0; tk->arplatch = 0;
             anm_pl[sel].ans_n = 0; anm_pl[sel].ans_keys = 0; anm_pl[sel].cap_n = 0;

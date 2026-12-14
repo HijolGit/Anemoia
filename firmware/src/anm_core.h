@@ -32,7 +32,8 @@
 #define ANM_PPQN 24u
 
 enum { ANM_MODE_STEP, ANM_MODE_TURING, ANM_MODE_CHORD, ANM_MODE_ATLAS, ANM_MODE_MARKOV, ANM_MODE_ANSWER, ANM_MODE_BALLS,
-       ANM_MODE_EUCLID, ANM_MODE_TREE, ANM_MODE_BLINE, ANM_NMODE };
+       ANM_MODE_EUCLID, ANM_MODE_TREE, ANM_MODE_BLINE, ANM_MODE_CHORD2, ANM_NMODE };
+#define ANM_C2_N 16u                            /* CHORD2: its steps at most */
 #define ANM_CELL_HIST 8u                        /* TREE: the generations kept (the screen draws them) */
 #define ANM_NRULE 9u
 static const uint8_t ANM_RULE[ANM_NRULE] = {30, 45, 54, 60, 90, 105, 110, 150, 184};   /* TREE' rules (Wolfram's numbers) */
@@ -153,9 +154,15 @@ typedef struct {
     uint8_t adel;
     /* 15: BLINE (SEQ): WANDER, how often the bass leaves the note it took for its 3rd or its 5th (0..127) */
     uint8_t bwander;
+    /* 16: CHORD2, chords set by hand, a step each: [0] its root, semitones over the track's key + 1 (0: none there, the
+     * chord before goes on), [1] its kind (ANM_C2_...), [2] its voicing (ANM_C2V_...), [3] its ROLL (0..127: the notes
+     * one after another, up to an 8th apart) */
+    uint8_t c2[ANM_C2_N][4];
 } anm_track_t;
+#define ANM_TRACK_V15_FIELDS ANM_TRACK_V14_FIELDS uint8_t rootp, adrop; int8_t aoff; uint8_t adel, bwander;
 typedef struct { ANM_TRACK_V13_FIELDS } anm_track_v13_t;
 typedef struct { ANM_TRACK_V14_FIELDS } anm_track_v14_t;
+typedef struct { ANM_TRACK_V15_FIELDS } anm_track_v15_t;
 #define ANM_SX_NONE (-128)
 #define ANM_TRACK_V12_FIELDS ANM_TRACK_V10_FIELDS uint8_t mdrop, width, drift, rsv[5];   /* (ovl, ohold came in the rsv) */
 #define ANM_OVL_MAX 3u                          /* OVERLAP: long notes a track holds at once (the oldest ends first) */
@@ -193,6 +200,8 @@ typedef struct {
     int8_t gen_deg[ANM_STEPS];                  /* screen draws it) */
     uint32_t gate_left;                         /* ticks until the held notes end, 0 = none held */
     uint8_t held[ANM_CHORD_MAX], nheld;         /* the notes held (one, or a chord's) */
+    uint8_t rl_note[ANM_CHORD_MAX], rl_n, rl_i, rl_gap, rl_wait;   /* CHORD2's ROLL: the chord's notes still to come */
+    uint8_t c2_vel;
     uint8_t chord;                              /* CHORD: which chord of the progression sounds (the screen shows it) */
     uint32_t mk_sig;                            /* MARKOV: the knobs its phrase (gen_on, gen_deg) was walked with */
     /* EVOLVE: where it goes back to (GRAVITY): the track as last set by hand (taken at the first change after an edit) */
@@ -228,7 +237,7 @@ typedef struct {
 static anm_song_t anm;
 static anm_play_t anm_pl[ANM_TRACKS];
 static const char *const ANM_MODE_NAME[ANM_NMODE] = {"STEP", "TURING", "CHORDS", "ATLAS", "MARKOV", "ANSWER", "BALLS",
-                                                     "EUCLID", "TREE", "BLINE"};
+                                                     "EUCLID", "TREE", "BLINE", "CHORD2"};
 /* ANSWER, a phrase from the keys: the main loop builds it (ms), the interrupt takes it at its next bar */
 static struct { volatile uint8_t ready; uint8_t t, n; uint16_t pos[ANM_ANS_MAX]; int8_t deg[ANM_ANS_MAX]; uint8_t vel[ANM_ANS_MAX]; uint32_t len; } anm_seed;
 static const char ANM_ATLAS_MAP[9][ANM_AT_NPART][17] = {   /* [y * 3 + x]: x from straight to broken, y from sparse to busy */
@@ -438,6 +447,7 @@ static void anm_ov_all_end(uint32_t t)
 static void anm_release(uint32_t t)
 {
     uint32_t i;
+    anm_pl[t].rl_n = 0;                         /* (a ROLL still coming: no more of it) */
     if (anm_pl[t].gate_left) {
         anm_pl[t].gate_left = 0;
         for (i = 0; i < anm_pl[t].nheld; i++) ANM_NOTE_OFF(t, anm_pl[t].held[i]);
@@ -514,6 +524,72 @@ static void anm_chord_tick(uint32_t t, uint32_t tick)
     anm_pl[t].gen_on[anm_pl[t].pos] = 1; anm_pl[t].gen_deg[anm_pl[t].pos] = (int8_t)anm_prog_deg(t, anm_pl[t].chord);
     anm_pl[t].gate_left = gate ? gate : 1u;
     for (i = 0; i < anm_pl[t].nheld; i++) ANM_NOTE_ON(t, anm_pl[t].held[i], vel);
+}
+
+/* CHORD2: chords set by hand, one a step (SEQ: STEP, then a key for its root; its KIND, VOICE, ROLL); a step without
+ * one lets the chord before ring on. Each chord sounds till the next one */
+enum { ANM_C2_MAJ, ANM_C2_MIN, ANM_C2_7, ANM_C2_MAJ7, ANM_C2_MIN7, ANM_C2_SUS2, ANM_C2_SUS4, ANM_C2_6, ANM_C2_MIN6, ANM_C2_ADD9,
+       ANM_C2_MIN9, ANM_C2_DIM, ANM_C2_HDIM, ANM_C2_AUG, ANM_C2_POW, ANM_NC2 };
+static const char *const ANM_C2_NAME[ANM_NC2] = {"MAJ", "MIN", "7", "MAJ7", "MIN7", "SUS2", "SUS4", "6", "MIN6", "ADD9",
+                                                 "MIN9", "DIM", "M7B5", "AUG", "5"};
+static const int8_t ANM_C2_ST[ANM_NC2][4] = {{0, 4, 7, -1}, {0, 3, 7, -1}, {0, 4, 7, 10}, {0, 4, 7, 11}, {0, 3, 7, 10},
+    {0, 2, 7, -1}, {0, 5, 7, -1}, {0, 4, 7, 9}, {0, 3, 7, 9}, {0, 4, 7, 14}, {0, 3, 7, 14}, {0, 3, 6, -1}, {0, 3, 6, 10},
+    {0, 4, 8, -1}, {0, 7, -1, -1}};
+enum { ANM_C2V_CLOSE, ANM_C2V_OPEN, ANM_C2V_INV1, ANM_C2V_INV2, ANM_C2V_OCT, ANM_C2V_BASS, ANM_NC2V };
+static const char *const ANM_C2V_NAME[ANM_NC2V] = {"CLOSE", "OPEN", "INV1", "INV2", "+OCT", "BASS"};
+static uint32_t anm_c2_notes(uint32_t t, uint32_t i, uint8_t *out)   /* step i's chord, lowest first */
+{
+    const uint8_t *c = anm.trk[t].c2[i % ANM_C2_N];
+    int32_t nt[ANM_CHORD_MAX + 1], root = (int32_t)anm_note(t, 0) + (int32_t)c[0] - 1;
+    uint32_t kind = c[1] % ANM_NC2, n = 0, j, m;
+    for (j = 0; j < 4u && ANM_C2_ST[kind][j] >= 0; j++) nt[n++] = root + ANM_C2_ST[kind][j];
+    switch (c[2] % ANM_NC2V) {
+    case ANM_C2V_OPEN: if (n >= 3u) nt[1] += 12; break;   /* the third up an octave: wider */
+    case ANM_C2V_INV1: nt[0] += 12; break;
+    case ANM_C2V_INV2: nt[0] += 12; if (n >= 3u) nt[1] += 12; break;
+    case ANM_C2V_OCT: nt[n] = nt[0] + 12; n++; break;
+    case ANM_C2V_BASS: nt[n] = nt[0] - 12; n++; break;   /* the root again, an octave down */
+    default: break;
+    }
+    for (j = 1; j < n; j++)
+        for (m = j; m > 0 && nt[m] < nt[m - 1]; m--) { int32_t x = nt[m]; nt[m] = nt[m - 1]; nt[m - 1] = x; }
+    for (j = 0, m = 0; j < n && m < ANM_CHORD_MAX; j++) {
+        int32_t v = nt[j] < 0 ? 0 : nt[j] > 127 ? 127 : nt[j];
+        if (m && out[m - 1] == (uint8_t)v) continue;
+        out[m++] = (uint8_t)v;
+    }
+    return m;
+}
+static void anm_c2_strike(uint32_t t, uint32_t i, uint32_t gate)   /* step i's chord: its notes, rolled or at once */
+{
+    anm_play_t *p = &anm_pl[t];
+    uint32_t n, j, gap = anm.trk[t].c2[i % ANM_C2_N][3] * 12u / 127u;
+    anm_release(t);
+    n = anm_c2_notes(t, i, p->rl_note);
+    p->gate_left = gate ? gate : 1u; p->nheld = 0; p->c2_vel = 92;
+    for (j = 0; j < n && !gap; j++) { ANM_NOTE_ON(t, p->rl_note[j], 92u); p->held[p->nheld++] = p->rl_note[j]; }
+    if (gap) {                                  /* ROLL: the lowest now, the others one by one */
+        ANM_NOTE_ON(t, p->rl_note[0], 96u); p->held[p->nheld++] = p->rl_note[0];
+        p->rl_n = (uint8_t)n; p->rl_i = 1; p->rl_gap = (uint8_t)gap; p->rl_wait = (uint8_t)gap;
+    }
+}
+static void anm_chord2_tick(uint32_t t, uint32_t tick)
+{
+    anm_track_t *k = &anm.trk[t];
+    anm_play_t *p = &anm_pl[t];
+    uint32_t div = k->div ? k->div : 24u, len = anm_len(t), pos, j;
+    if (len > ANM_C2_N) len = ANM_C2_N;
+    if (p->rl_i < p->rl_n && !--p->rl_wait) {   /* (a ROLL: its next note) */
+        ANM_NOTE_ON(t, p->rl_note[p->rl_i], 84u); p->held[p->nheld++] = p->rl_note[p->rl_i];
+        p->rl_i++; p->rl_wait = p->rl_gap;
+    }
+    if (tick % div) return;
+    pos = tick / div % len;
+    p->pos = pos;
+    if (!k->c2[pos][0] || k->mute || (anm.solo && !(anm.solo >> t & 1u))) return;
+    for (j = 1; j <= len; j++) if (k->c2[(pos + j) % len][0]) break;   /* (it lasts till the next one) */
+    anm_c2_strike(t, pos, j * div - 1u);
+    p->gen_on[pos] = 1;
 }
 
 static uint32_t anm_dice(uint32_t t)           /* 0 .. 32767 */
@@ -890,6 +966,7 @@ static void anm_tick(uint32_t tick)
             if (!anm_ovl_mode(k->mode) && anm_pl[t].ov_n) anm_ov_all_end(t);
         }
         if (k->mode == ANM_MODE_CHORD) { anm_chord_tick(t, tick); continue; }
+        if (k->mode == ANM_MODE_CHORD2) { anm_chord2_tick(t, tick); continue; }
         if (k->mode == ANM_MODE_ATLAS) { if (tick % div == 0u) anm_atlas_step(t, tick / div); continue; }
         if (k->mode == ANM_MODE_ANSWER) { anm_answer_tick(t, tick); continue; }
         if (k->mode == ANM_MODE_BALLS) { if (tick % div == 0u) anm_balls_step(t, tick / div); continue; }

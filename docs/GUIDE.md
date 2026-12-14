@@ -134,6 +134,15 @@ a turn recorded keeps only the kind where the knob stopped, not the ones it went
 | EUCLID | hits spread evenly over the steps | HITS, ROTATE, NOTE |
 | TREE | cells living by a rule, drawn as a growing tree | RULE, DENS, SPAN |
 | BLINE | a bass line under another track: its note each DIV, held till the next | FOLLOW, WANDER |
+| CHORD2 | your own chords, one a step, each held till the next | (knob 1: STEP) KIND, VOICE, ROLL |
+
+**CHORD2** is a chord progression you write. On SEQ 1/2, **KNOB 1** picks a **STEP** (the grid shows them, their chords
+named), and a **key** gives that step its **root** (the same key again empties the step: the chord before rings on
+through it). **KIND** (MAJ, MIN, 7, MAJ7, MIN7, SUS2, SUS4, 6, MIN6, ADD9, MIN9, DIM, M7B5, AUG, 5), **VOICE** (CLOSE,
+OPEN, INV1, INV2, +OCT, BASS: the root an octave down too) and **ROLL** (the notes one after another, lowest first, up
+to an 8th apart: strummed) belong to the step. Each chord lasts **till the next one**. **SEQ 2/2**: its **DIV** (how
+long a step is; 1 BAR to start) and **STEPS** (1 to 16); its MODE is there too, on KNOB 3, since its knob 1 is the
+STEP. The roots follow the key: change it (SEL), and the progression moves with it.
 
 **SEQ 2/2** sets the **DIV** (2 BARS down to 1/32, triplets too) and the number of **STEPS** (4 to 64). On longer
 tracks, PAGE picks which 16 steps the white keys show. KNOB 4 depends on the mode: **RANDOM** (ATLAS), **DROP**
