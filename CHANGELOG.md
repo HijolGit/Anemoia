@@ -5,7 +5,7 @@ Every Anemoia release. The packages and their build attestations are on the
 [download page](https://hijolgit.github.io/Anemoia/). Identity: FM-1_2636642 from 2.0.2 (before: FM-1_94Y for release X.Y).
 (Dinghy's own history, the platform underneath: [docs/DINGHY-CHANGELOG.md](docs/DINGHY-CHANGELOG.md).)
 
-## 2.4 – unreleased
+## 2.4 – 2026-12-14
 
 - **Three new scenes**, the same evening on the cat's lake: **CITY** (across the water: a factory, its stacks smoking,
   a crane, the windows coming on one by one, red lights on the beat, a boat far off), **DOOR** (a field, a door standing
