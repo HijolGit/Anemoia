@@ -185,7 +185,7 @@ def emit():
     F, E = g['F'], g['E']
     for (x, yt, yb, zz, base) in L:
         ywat = int(g['HOR'] + E * F / zz) + 1
-        lines.append('    {%d, %d, %d, %d, %d, %d},' % (x, yt, min(239, ywat), int(0.16 * F / zz), int(14 * min(1, 2 / zz)) + 3,
+        lines.append('    {%d, %d, %d, %d, %d, %d},' % (x, yt, min(239, ywat), int(0.22 * F / zz) + 1, int(16 * min(1, 2 / zz)) + 4,
                                                     max(1, int(0.06 * F / zz)) + 1))
     lines.append('};')
     xc = g['xc']; sx = g['sx']

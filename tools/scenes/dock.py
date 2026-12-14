@@ -85,22 +85,23 @@ for zz in np.arange(0.62,3.3,0.42):
 # a rowboat tied at the right, near
 BZ,BU=1.55,0.0
 BOAT=None
-# lamp posts along the dock, alternating sides, and a few out in the lake
+# lamp posts along the dock, alternating sides, and more out on the lake, spread wide (tall, a lantern each)
 LAMPS=[]
-for i,zz in enumerate((1.2,2.1,3.3,4.8,6.8,9.5,13,18)):
+for i,zz in enumerate((1.6,2.5,3.6,5.2,7.5)):
     side=1 if i%2 else -1; u=xc(zz)+side*(WD+0.02)
-    LAMPS.append((zz,u,DH,1.35))
-for (zz,u) in ((2.6,-2.4),(5.5,2.6),(9,-3.6),(16,3.2),(3.8,3.4)):
-    LAMPS.append((zz,u,0.0,1.6))
-LAMPS=[L for L in LAMPS if L[0]>1.3]
+    LAMPS.append((zz,u,DH,1.5))
+for (zz,x) in ((1.9,52),(2.6,96),(3.0,216),(3.6,28),(4.4,192),(5.5,138),(7.0,40),(9.0,212),(11.0,112)):
+    LAMPS.append((zz,(x-CX)*zz/F,0.0,2.0))
 LAMPS.sort(key=lambda a:-a[0])
 LSCR=[]
 for (zz,u,base,hh) in LAMPS:
     x=int(sx(zz,u)); yb=int(HOR+(E-base)*F/zz); yt=int(HOR+(E-base-hh)*F/zz)
-    w=max(1,int(0.06*F/zz))
+    w=max(1,int(0.09*F/zz))
     for dx in range(w): bg.v(x+dx,yt,yb,DARK)
-    arm=max(2,int(0.18*F/zz)); bg.h(x-arm//2,x+arm//2+w,yt,DARK)
-    LSCR.append((x,yt,yb,zz,base))
+    arm=max(4,int(0.30*F/zz)); bg.h(x-arm//2,x+arm//2+w,yt,DARK)
+    lb=max(2,int(0.12*F/zz))
+    bg.r(x-lb//2,yt-lb,x+lb//2+w,yt,DARK)       # its lantern
+    LSCR.append((x,yt-lb//2,yb,zz,base))
 # the near end: you stand on it (the bottom rows are deck)
 static=bg.b.copy()
 CLOUD_SHAPE=[]
