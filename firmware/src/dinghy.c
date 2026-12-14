@@ -1118,6 +1118,13 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
             k[2].label = "ROOT"; k[2].bar = tk->rootp;
             if (tk->rootp) put(put_u(k[2].value, tk->rootp * 100u / 127u), "%"); else put(k[2].value, "OFF");
         }
+        if (tk->mode == ANM_MODE_TURING || tk->mode == ANM_MODE_MARKOV || tk->mode == ANM_MODE_TREE) {
+            static const char HX[] = "0123456789ABCDEF";   /* SEED: the register it starts from, in hex */
+            uint32_t j;
+            k[3].label = "SEED";
+            for (j = 0; j < 4u; j++) k[3].value[j] = HX[tk->reg >> (12u - 4u * j) & 15u];
+            k[3].value[4] = 0;
+        }
         break;
     }
     case PG_SEQ: {                              /* SEQ: what plays the track (STEP, or a generator, and its knobs) */
@@ -1307,7 +1314,7 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
         if (tk->glide) put_ms(k[1].value, ANM_ENV_MS[(tk->glide * 100u / 127u) & 127u]); else put(k[1].value, "OFF");
         k[2].label = "WIDTH"; k[2].bar = tk->width;
         if (tk->width) put(put_u(k[2].value, tk->width * 100u / 127u), "%"); else put(k[2].value, "OFF");
-        k[3].label = "DRIFT"; k[3].bar = tk->drift;
+        k[3].label = tk->drift > 100u ? "WOBBLE" : "DRIFT"; k[3].bar = tk->drift;
         if (tk->drift) put(put_u(k[3].value, tk->drift * 100u / 127u), "%"); else put(k[3].value, "OFF");
         break;
     }
@@ -1490,6 +1497,13 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
         }
         if (i == 1u) tk->ohold = (uint8_t)(2 + step_in((tk->ohold ? tk->ohold : 4) - 2, e, 7));
         if (i == 2u && tk->mode != ANM_MODE_EUCLID) tk->rootp = (uint8_t)clamp127(tk->rootp + 2 * e);
+        if (i == 3u && (tk->mode == ANM_MODE_TURING || tk->mode == ANM_MODE_MARKOV || tk->mode == ANM_MODE_TREE)) {
+            /* SEED: a new one each detent (a 16-bit LCG: back the other way, the same seeds again); MARKOV walks anew,
+             * TREE is sown anew, TURING's register is the new one; EVOLVE's home with it */
+            uint32_t r = tk->reg, n = (uint32_t)(e < 0 ? -e : e);
+            while (n--) do r = (e > 0 ? r * 25173u + 13849u : (r - 13849u) * 35581u) & 0xFFFFu; while (!r);
+            tk->reg = (uint16_t)r; anm_pl[sel].evo_dirty = 1;
+        }
         break;
     }
     case PG_SEQ2: {
@@ -3098,6 +3112,46 @@ static void proj_load(uint32_t i)
     proj_req = 1;                               /* the interrupt takes it at its next block */
     proj_cur = i; proj_msg = "LOADED"; proj_msg_t = fm1_ms;
 }
+/* ---- UNDO (SAVE page, OCT-): the music as it was before each of the last three edits. While nothing is touched, the
+ * music now is kept aside every half second (ud_pre); the first touch freezes it; when the touching stops (1.2 s), if
+ * the music changed, what was kept goes on the stack (three deep: the oldest falls off). An undo during the edit
+ * takes the music back to before it; else the stack's top. Nothing of it in flash: gone at power-off */
+#define UD_N 3u
+static proj_t ud_st[UD_N] __attribute__((section(".pool"))), ud_pre __attribute__((section(".pool")));
+static uint32_t ud_n, ud_pre_h, ud_burst, ud_touch, ud_have;
+static uint32_t proj_hash(const proj_t *o)
+{
+    const uint8_t *b = (const uint8_t *)o;
+    uint32_t h = 2166136261u, n = sizeof *o;
+    while (n--) h = (h ^ *b++) * 16777619u;
+    return h;
+}
+static void ud_check(const proj_t *now, uint32_t h)   /* (every half second, with the music now) */
+{
+    if (fm1_ms - ud_touch > 1200u) {
+        if (ud_burst && ud_have && h != ud_pre_h) {   /* an edit over that changed something: before it, on the stack */
+            uint32_t i;
+            if (ud_n == UD_N) { for (i = 1; i < UD_N; i++) ud_st[i - 1u] = ud_st[i]; ud_n--; }
+            ud_st[ud_n++] = ud_pre;
+        }
+        ud_burst = 0;
+        ud_pre = *now; ud_pre_h = h; ud_have = 1;
+    } else ud_burst = 1;
+}
+static void ud_undo(void)
+{
+    if (proj_req) return;
+    if (ud_burst && ud_have) { proj_io = ud_pre; ud_burst = 0; }   /* (in the middle of an edit: before it) */
+    else if (ud_n) proj_io = ud_st[--ud_n];
+    else { proj_msg = "NOTHING TO UNDO"; proj_msg_t = fm1_ms; return; }
+    set.tempo = proj_io.tempo < 40u || proj_io.tempo > 240u ? 120u : proj_io.tempo; clk_tempo = set.tempo;
+    set.root = proj_io.song.root % 12u; set.scale = proj_io.song.scale % ANM_NSCALE;
+    dirty = 1; t_change = fm1_ms;
+    ud_pre = proj_io; ud_pre_h = proj_hash(&proj_io); ud_touch = 0;
+    proj_req = 1;
+    proj_msg = ud_n == 2u ? "UNDONE: 2 MORE" : ud_n == 1u ? "UNDONE: 1 MORE" : "UNDONE: NO MORE";
+    proj_msg_t = fm1_ms;
+}
 static const char *const SCALE_SHORT[ANM_NSCALE] = {"MAJ", "MIN", "DOR", "PN-", "PN+", "CHR", "PHR", "LYD", "MIX", "LOC",
                                                     "HMI", "DHM", "BLU"};
 /* SAVE, OCT+: a new project, from a template (the NEW PROJECT page asks which). The music goes in all of them: every
@@ -3204,6 +3258,7 @@ static void vis_projects(void)                  /* SAVE: the 8 projects as the w
     }
     if (fm1_ms - proj_msg_t < 1500u && proj_msg) text_c(120, 142, proj_msg, C_ACC);
     else text_c(120, 142, "TAP A KEY 1-8: LOAD   HOLD: SAVE", C_OFF);
+    text_c(120, 156, ud_n || ud_burst ? "OCT+: NEW PROJECT   OCT-: UNDO" : "OCT+: NEW PROJECT", C_OFF);
 }
 
 static uint32_t sig_str(uint32_t h, const char *s) { while (*s) h = (h ^ (uint8_t)*s++) * 16777619u; return h; }
@@ -3363,6 +3418,7 @@ static void app_step(void)
     down = keys & ~prev;
     up = prev & ~keys;
     prev = keys;
+    if (b || down || keys) ud_touch = fm1_ms;   /* (UNDO: touched; the music before it kept) */
     for (k = 0; k < 27u; k++) {
         if (down >> k & 1u) {
             if (fx_down && white_index(k) < PK_N) {   /* FX held: white keys 1-8, the PUNCH-IN (held as long as the key) */
@@ -3526,8 +3582,10 @@ static void app_step(void)
         if (rec_cur >= len) rec_cur = 0;
         if (b & (1u << BTN_OCT_DOWN)) rec_cur = rec_cur ? rec_cur - 1u : 0u;
         if (b & (1u << BTN_OCT_UP)) { anm.trk[sel].step[rec_cur].on = 0; rec_cur = (rec_cur + 1u) % len; }
-    } else if (page == PG_SAVE) {               /* the projects: OCT+, a new project (its page asks which template) */
+    } else if (page == PG_SAVE) {               /* the projects: OCT+, a new project (its page asks which template);
+                                                 * OCT-: UNDO */
         if (b & (1u << BTN_OCT_UP)) { page = PG_NEW; edit = 0; }
+        if (b & (1u << BTN_OCT_DOWN)) ud_undo();
     } else if (page == PG_NEW) {                /* OCT+: the template picked; OCT-: back to the projects */
         if (b & (1u << BTN_OCT_UP)) { proj_new(tpl_sel); page = PG_SAVE; }
         if (b & (1u << BTN_OCT_DOWN)) page = PG_SAVE;
@@ -3535,7 +3593,8 @@ static void app_step(void)
         if (b & (1u << BTN_OCT_DOWN) && oct > -2) { set.oct = (uint8_t)(oct - 1); dirty = 1; t_change = fm1_ms; }
         if (b & (1u << BTN_OCT_UP) && oct < 2) { set.oct = (uint8_t)(oct + 1); dirty = 1; t_change = fm1_ms; }
     }
-    if ((e = fm1_enc_take(ENC_SELECT)) != 0) {  /* SELECT: the tempo on the STEPS page; in a menu, its panels (1/2, 2/2:
+    if ((e = fm1_enc_take(ENC_SELECT)) != 0) ud_touch = fm1_ms;
+    if (e) {  /* SELECT: the tempo on the STEPS page; in a menu, its panels (1/2, 2/2:
                                                  * stops at the first and the last) */
         if (page == PG_STEPS) {
             int32_t c = (int32_t)set.tempo + e;
@@ -3574,7 +3633,8 @@ static void app_step(void)
             set.scene = (uint8_t)step_in(set.scene, e, SCENE_N); scene_label_t = fm1_ms; dirty = 1; t_change = fm1_ms;
         }
     }
-    if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0) {
+    if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0) ud_touch = fm1_ms;
+    if (e) {
         if (page == PG_QUICK) {                 /* on QUICK: PICK, a slot (1..4, round) to put a knob in */
             qslot = qpick ? (qslot + (uint32_t)(e > 0 ? 1 : 3)) & 3u : 0u; qpick = 1;
         } else sel = (uint32_t)step_in((int32_t)sel, e, 4);   /* ALGO: the track */
@@ -3584,7 +3644,8 @@ static void app_step(void)
         char *w = put(pm, "QUICK "); w = put_u(w, qslot + 1u); put(w, ": TURN A KNOB ANYWHERE");
         toast = pm; toast_t = fm1_ms;
     }
-    if ((e = fm1_enc_take(ENC_PRESETS)) != 0 && page == PG_MIXER) {   /* the MIXER: PRESETS is the MASTER */
+    if ((e = fm1_enc_take(ENC_PRESETS)) != 0) ud_touch = fm1_ms;
+    if (e && page == PG_MIXER) {   /* the MIXER: PRESETS is the MASTER */
         set.rsv[0] = (uint8_t)(127u - (uint32_t)clamp127((int32_t)MST_VOL() + 2 * e)); mst_set(); dirty = 1; t_change = fm1_ms;
         e = 0;
     }
@@ -3613,9 +3674,17 @@ static void app_step(void)
     }
     for (k = 0; k < 4u; k++)
         if ((e = fm1_enc_take(ENC_KNOB1 + k)) != 0) {
+            static uint32_t acc_t[4], acc_n[4];  /* the knobs speed up turned fast: a turn kept up quickly takes 2, 4,
+                                                 * then 6 steps a detent (slowly: one, exactly) */
+            static int8_t acc_d[4];
+            uint32_t dt = fm1_ms - acc_t[k];
+            int8_t dir = (int8_t)(e > 0 ? 1 : -1);
+            acc_n[k] = dt < 45u && dir == acc_d[k] ? acc_n[k] + (uint32_t)(e > 0 ? e : -e) : 0u;
+            acc_t[k] = fm1_ms; acc_d[k] = dir;
+            e *= acc_n[k] < 4u ? 1 : acc_n[k] < 9u ? 2 : acc_n[k] < 16u ? 4 : 6;
             if (sel_down && page != PG_QUICK) { quick_prev = page; page = PG_QUICK; edit = 0; }   /* (SEL held: QUICK at once) */
             if (qpick && page != PG_QUICK) quick_put(k);   /* (PICK: this one in the slot) */
-            knob_turn(k, e); auto_knob(k); hot_k = k; hot_t = fm1_ms;
+            knob_turn(k, e); auto_knob(k); hot_k = k; hot_t = fm1_ms; ud_touch = fm1_ms;
         }
     auto_run();
     lfo_run();
@@ -3680,6 +3749,7 @@ static void app_step(void)
         uint32_t h;
         auto_chk_t = fm1_ms;
         auto_fill(); h = auto_sum();
+        ud_check(&auto_io.p, proj_hash(&auto_io.p));   /* (UNDO: the music now) */
         if (h != auto_hash && h != auto_new) { auto_new = h; auto_t = fm1_ms; auto_pending = 1; }
     }
     if (auto_pending && !vp_active && !clk_run && !keys && fm1_ms - auto_t > 2000u && !proj_req) {   /* stopped and
@@ -3773,6 +3843,7 @@ static void app_step(void)
     st = (st ^ arec << 30 ^ (toast && fm1_ms - toast_t < 2500u) << 29) * 16777619u;
     if (page == PG_ANS2 || page == PG_SEQ3) st = (st ^ anm.trk[sel].adrop << 3 ^ (uint32_t)(uint8_t)anm.trk[sel].aoff << 11 ^ (uint32_t)anm.trk[sel].adel << 19 ^ anm.trk[sel].mode << 27) * 16777619u;
     if (page == PG_SEQ3) st = (st ^ anm.trk[sel].ovl ^ (uint32_t)anm.trk[sel].ohold << 8 ^ (uint32_t)anm_pl[sel].ov_n << 16 ^ (uint32_t)anm.trk[sel].rootp << 24) * 16777619u;
+    if (page == PG_SEQ3) st = (st ^ anm.trk[sel].reg) * 16777619u;   /* (SEED) */
     if (page == PG_SETUP2) st = (st ^ set.keyl ^ (uint32_t)set.btnl << 4 ^ (uint32_t)anm.scale << 8 ^ (uint32_t)anm.root << 12) * 16777619u;
     st = (st ^ fx_down ^ (fx_used || fm1_ms - fx_t >= 250u) << 1 ^ pk_cur << 2 ^ pk_want << 10 ^ (pk_prog >> 3) << 18) * 16777619u;
     if (page == PG_FX2 && (fxp.tape || fxp.age)) st = (st ^ fm1_ms / 64u) * 16777619u;   /* (the tape turning) */

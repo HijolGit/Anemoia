@@ -507,15 +507,19 @@ static void vp_render(int32_t *out, uint32_t n)
                     else x->inc += (uint32_t)st;
                 }
             }
-            if (anm.trk[t].drift) {             /* DRIFT: now and then somewhere else to head for, slowly there */
-                uint32_t d = anm.trk[t].drift;
+            if (anm.trk[t].drift) {             /* DRIFT: now and then somewhere else to head for, slowly there. Past
+                                                 * 100 it wobbles: wider (up to +-35 cents at 127), quicker, a worn
+                                                 * tape's or an old synth's */
+                uint32_t d = anm.trk[t].drift, wob = d > 100u ? d - 100u : 0u;
+                int32_t amp = (int32_t)(wob ? 100u + wob * 12u : d);
                 if (!x->dn--) {
                     x->lfsr = x->lfsr * 1664525u + 1013904223u;
-                    x->dpt = ((int32_t)(x->lfsr >> 16) - 32768) * (int32_t)d / 127 * 300 / 128;   /* (+-300 x 256: 8 cents) */
+                    x->dpt = ((int32_t)(x->lfsr >> 16) - 32768) * amp / 127 * 300 / 128;   /* (+-300 x 256: 8 cents) */
                     x->dct = ((int32_t)(x->lfsr & 0xFFFFu) - 32768) * (int32_t)d / 127 / 16;   /* (+-8 filter steps x 256) */
-                    x->dn = 200u + (x->lfsr >> 24) * 2u;   /* (every 0.07 .. 0.25 s) */
+                    x->dn = wob ? 90u + (x->lfsr >> 24) : 200u + (x->lfsr >> 24) * 2u;   /* (every 0.07 .. 0.25 s; wobbling:
+                                                 * 0.03 .. 0.1 s) */
                 }
-                x->dp += (x->dpt - x->dp) >> 8; x->dc += (x->dct - x->dc) >> 8;
+                x->dp += (x->dpt - x->dp) >> (wob ? 6 : 8); x->dc += (x->dct - x->dc) >> 8;
             } else x->dp = x->dc = 0;
             vp_voice(x, p, vp_tb[t] + i, sided >> t & 1u ? vp_sb[t] + i : 0, m);
         }

@@ -68,7 +68,7 @@ tap or a hold on a button, nothing to confirm, every list stopping at its ends.
   bits), **FM** (Felucca's four operators, eight algorithms), each through a resonant filter and two envelopes;
   **DRUM**: five kits of 16 sounds on the white keys, SLOOP's layout: 808, 909, LOFI, GAMEBOY (synthesised) and
   ACOUSTIC (sampled)
-- **44 sound presets** (SUB, CHIP, FM; seven AMBIENT ones: slow, wide, wandering; ten more, eighties and dusk, with MONO, LEGATO and GLIDE), **4 send effects** (DIST, CHORUS, a
+- **53 sound presets** (SUB, CHIP, FM; seven AMBIENT ones: slow, wide, wandering; ten more, eighties and dusk, with MONO, LEGATO and GLIDE; nine DREAMCORE ones, wobbly as an old tape), **4 send effects** (DIST, CHORUS, a
   stereo DELAY on the tempo, and a REVERB of five kinds: ROOM, HALL, PLATE, SPRING, TESS); **TAPE** and **AGE** on the
   whole mix, a cassette's colour; **DUCKING**, the pump of the tracks on the beat or the kick
 - Each track's notes **wide** (a second oscillator a little out of tune, the notes spread left and right) and
@@ -77,8 +77,8 @@ tap or a hold on a button, nothing to confirm, every list stopping at its ends.
   [download page](https://hijolgit.github.io/Anemoia/#backup), and back
 - **Voices**: POLY, MONO or LEGATO, with GLIDE
 - **Drum SHIFT**: a generator on a drum track can play other sounds of the kit (toms, rides, congas..)
-- **Looks**: 8 palettes (7 pastel inks on the dark, one on warm paper), a 5 x 7 pixel face, three scenes (SUNSET,
-  CAMPFIRE, CAT) whose wind follows the tempo; key and button **lights** to play in the dark
+- **Looks**: 8 palettes (7 pastel inks on the dark, one on warm paper), a 5 x 7 pixel face, six scenes (SUNSET,
+  CAMPFIRE, CAT, CITY, DOOR, DOCK) whose wind follows the tempo; key and button **lights** to play in the dark
 
 ## Install
 

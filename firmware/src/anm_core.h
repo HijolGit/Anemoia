@@ -834,7 +834,7 @@ static int anm_cells_step(uint32_t t, uint32_t len, uint32_t pos, int32_t *deg, 
 {
     anm_track_t *k = &anm.trk[t];
     anm_play_t *p = &anm_pl[t];
-    uint32_t sig = (uint32_t)k->crule | (uint32_t)k->cdens << 8 | len << 16, n, top, c = 0, j;
+    uint32_t sig = ((uint32_t)k->crule | (uint32_t)k->cdens << 8 | len << 16) ^ (uint32_t)k->reg * 2654435761u, n, top, c = 0, j;   /* (SEED too) */
     if (p->c_sig != sig) {                      /* (its knobs moved: sown anew, the generations before forgotten) */
         p->c_sig = sig; p->rng = 0xC311u ^ (uint32_t)k->reg * 2654435761u ^ t; anm_cells_sow(t); p->c_gen = 0;
         for (j = 0; j < ANM_CELL_HIST; j++) p->c_hist[j][0] = p->c_hist[j][1] = 0;
@@ -900,7 +900,7 @@ static void anm_tick(uint32_t tick)
             uint32_t pos = anm_pl[t].pos, vel, gate, on;
             int32_t deg;
             if (k->mode == ANM_MODE_MARKOV) {
-                uint32_t sig = (uint32_t)k->mleap | (uint32_t)k->mdens << 7 | (uint32_t)k->mspan << 14 | len << 16 | anm_tsc(t) << 24;
+                uint32_t sig = ((uint32_t)k->mleap | (uint32_t)k->mdens << 7 | (uint32_t)k->mspan << 14 | len << 16 | anm_tsc(t) << 24) ^ (uint32_t)k->reg * 2654435761u;   /* (SEED too) */
                 if (anm_pl[t].mk_sig != sig) { anm_pl[t].mk_sig = sig; anm_markov_walk(t, 0); }
                 on = anm_pl[t].gen_on[pos]; deg = anm_pl[t].gen_deg[pos]; vel = 80u + (anm_pl[t].gen_deg[pos] & 3u) * 10u;
                 if (on) deg = anm_rootify(t, pos, deg);   /* ROOT (the walk itself kept as it was) */

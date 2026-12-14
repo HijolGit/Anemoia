@@ -31,7 +31,9 @@ music more than you write it: pick a generator, turn its knobs, and let it play.
 Every page works the same way. The **four knobs** on top change the four values shown at the top of the screen,
 and the picture below shows what they do. A button **tapped** opens its page; tapped again, it moves to the page's
 next panel (1/2, 2/2…). **SELECT** also moves between panels. A button **held** does something else (written
-below). Nothing asks for confirmation, and every list stops at its ends.
+below). Nothing asks for confirmation, and every list stops at its ends. Turned **fast**, a knob speeds up (2, 4, then
+6 steps a click), so 0 to 100 % is one sweep; turned slowly it moves one step at a time. Made a mistake? **SAVE, then
+OCT-** undoes it (three times back; see [Projects](#projects)).
 
 ## Your first minute
 
@@ -51,14 +53,14 @@ below). Nothing asks for confirmation, and every list stops at its ends.
 | PLAY | start / stop | |
 | HOME | the four tracks; again: a scene | SETUP (palette, text, scene, LIGHTS) |
 | SEL | the scale and root; 2/3: the track's chords; 3/3: the track's own KEY and MODE | QUICK: your four knobs |
-| SEQ | the generator; 2/2: division, steps; 3/3: OVERLAP | |
+| SEQ | the generator; 2/2: division, steps; 3/3: OVERLAP, SEED | |
 | EDIT | the sound: OSC, MIX/OPS, FILTER, VOICE, TUNE | |
 | ENV | the amp envelope; 2/2: the filter's | |
 | FX | sends, REVERB, DELAY, COLOR, DUCKING | + a white key: PUNCH-IN |
 | ARP | the arpeggiator; EVOLVE; ANSWER; ANSWER's DROP, OFFSET, DELAY | |
 | REC | REC on / off | clear the track, all of it (on LFO 2/2: the lane) |
 | LFO | the 4 LFOs; 2/2: AUTOMATION | |
-| SAVE | the 8 projects; OCT+: a NEW PROJECT | |
+| SAVE | the 8 projects; OCT+: a NEW PROJECT; OCT-: UNDO | |
 | GLO | the MIXER; 2/2: MIDI, sync, METRONOME, CPU | + white keys 1-4 mute, 5-8 solo |
 | OCT- / OCT+ | the keys' octave, -2 to +2 | |
 
@@ -140,7 +142,8 @@ steps). On a STEP track, the white keys switch the steps on and off.
 
 **SEQ 3/3** appears for TURING, MARKOV, TREE and EUCLID: **OVERLAP** holds some notes long, so they keep sounding
 under the next ones, and **HOLD** sets how long (2 to 8 steps). This is good for ambient pads. It uses more voices,
-so a warning appears when you turn it on.
+so a warning appears when you turn it on. **SEED** (knob 4; TURING, MARKOV, TREE) starts the generator from another
+pattern at once: each click a new one, and turning back finds the ones before again. EVOLVE then changes that one.
 
 **BLINE** is a bass under another track. **FOLLOW** (knob 2) says which one; each DIV (SEQ 2/2) BLINE takes that
 track's note and holds it till the next DIV, in its own low octave. Following a melody at 1/4, it takes the first
@@ -174,7 +177,7 @@ or never.
 
 ## Sound (PRESETS, EDIT, ENV)
 
-Turn **PRESETS** to go through the 44 sounds. Seven are **AMBIENT** pads (slow, wide, drifting); the last ten, from POLY STRINGS on, lean on the eighties and the dusk, and set the track's voice too (SOLO LEAD and SLOW GLIDE play LEGATO with a GLIDE, SYNTH BASS MONO). On a DRUM
+Turn **PRESETS** to go through the 53 sounds. Seven are **AMBIENT** pads (slow, wide, drifting); ten, from POLY STRINGS on, lean on the eighties and the dusk, and set the track's voice too (SOLO LEAD and SLOW GLIDE play LEGATO with a GLIDE, SYNTH BASS MONO). The last nine are **DREAMCORE**: worn, wobbly, half remembered (VHS PAD, WOBBLE KEYS, MEMORY BOX, WARPED TAPE, LULLABY, FADED ORGAN, DREAM BELL, SLOW MOTION, LIMINAL). On a DRUM
 track it picks between the five kits (808, 909, LOFI, GAMEBOY, ACOUSTIC), each with 16 sounds on the white keys.
 
 **EDIT** goes deeper:
@@ -185,7 +188,7 @@ track it picks between the five kits (808, 909, LOFI, GAMEBOY, ACOUSTIC), each w
 2. **MIX** (SUB: sub-octave, noise, pulse width) or **OPS** (FM: the operators' ratios, the modulation decay).
 3. **FILTER**: TYPE, CUTOFF, RESO, how much the filter envelope moves it.
 4. **VOICE**: POLY, MONO or LEGATO; **GLIDE** between notes; **WIDTH** (a second, slightly detuned oscillator, the
-   notes spread left and right); **DRIFT** (the pitch and tone wander slowly, like an old analogue synth).
+   notes spread left and right); **DRIFT** (the pitch and tone wander slowly, like an old analogue synth; past 80 % it becomes **WOBBLE**: wider and quicker, a worn tape's).
 5. **TUNE**: the track's **PITCH**, up to a semitone down or up (in cents). Put an **LFO** on PITCH for the analogue
    wobbles: a slow SINE or SMOOTH at a small depth is tape wow, a fast SINE a vibrato, S&H a broken old synth. It can be
    automated too.
@@ -256,6 +259,10 @@ Press **SAVE** to see the 8 projects. **Tap** a white key to load one; **hold** 
 **OCT+** on the SAVE page opens **NEW PROJECT**: pick a template with KNOB 1 (or SELECT) and press OCT+, or press white
 key 1-4 for one directly (OCT- goes back). Every template empties the music (steps, generators, LFOs, automation);
 the effects, the tempo and the scale stay.
+
+**OCT-** on the SAVE page is **UNDO**: the music goes back to before your last edit (a knob turned, a step, a recording,
+a clear, a project loaded, a template). It remembers the last **three** edits; the message says how many are left. An edit
+is everything you do until you stop for a second. UNDO is kept until you power off, not saved.
 - **NONE**: empty, and the sounds you had stay.
 - **ALL MELODIC**: four melodic sounds, each in its register (FM PLUCK, GLASS PAD, RHODES, DEEP SUB), all STEP.
 - **COMBO**: a lead (SOLO LEAD, STEP), chords already playing (SOFT PAD, CHORDS), a bass (SYNTH BASS, STEP) and drums
@@ -281,8 +288,10 @@ example after trying another firmware.
 </p>
 
 **Hold HOME** for SETUP (it also shows the version, and the identity FM-1_2636642 that installers see): the **PALETTE** (7 pastel inks on dark, one on warm paper), the **TEXT** face and the
-**SCENE** (SUNSET, CAMPFIRE, CAT). Tap HOME twice to watch the scene. Its wind follows the tempo, and the cat
-watches the sunset.
+**SCENE** (SUNSET, CAMPFIRE, CAT, CITY, DOOR, DOCK). Tap HOME twice to watch the scene; SELECT turns to the next one.
+Its wind follows the tempo, and the cat watches the sunset. CITY, DOOR and DOCK are the same evening on the cat's lake:
+the city across the water (its windows coming on, red lights blinking on the beat), a door standing open onto the stars
+in a field, a wooden dock winding out to the sun among lamp posts.
 
 SETUP 2/2 is **LIGHTS**: the keys show what's PLAYED, the SCALE, the TRACK, or nothing; the buttons are ON, DIM or
 OFF. To play in the dark, set **KEYS DARK** (every key glows, played notes brighter) and **BUTTONS GLOW**.

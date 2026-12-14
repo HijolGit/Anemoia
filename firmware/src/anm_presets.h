@@ -63,6 +63,17 @@ static const anm_preset_t ANM_PRESETS[] = {
     {"SLOW GLIDE",    {ENG_SUB, SUBW_TRI,    CHIPW_4B, 64, 20,  0, FLT_LP,  70, 20, 25, 90,100, 116, 104, 90,100,  90,104}},
     {"NIGHT BASS",    {ENG_SUB, SUBW_SINE,   CHIPW_4B, 64, 60,  0, FLT_LP,  50,  0, 10, 40, 90, 116,  90, 40, 90, 100, 90}},
     {"TIDE",          {ENG_SUB, SUBW_SAW,    CHIPW_4B, 64, 40, 40, FLT_BP,  60, 70, 70,108,110, 100, 112,112,112,  40,112}},
+    /* 2.4, DREAMCORE: worn, wobbly, half remembered (their DRIFT past 100: the pitch wobbles, as an old tape) */
+    /*                    eng      wave        chip      pw  sub noi  flt     cut res env   A   D    S    R    fA  fD   fS  fR */
+    {"VHS PAD",       {ENG_SUB, SUBW_SAW,    CHIPW_4B, 64, 20, 14, FLT_LP,  54, 15, 25,100,100, 112, 108,100,104,  80,108}},
+    {"WOBBLE KEYS",   {ENG_SUB, SUBW_TRI,    CHIPW_4B, 64, 30,  6, FLT_LP,  66, 10, 30,  4, 90,  70,  96,  0, 84,  40, 92}},
+    {"MEMORY BOX",    {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0,   0,  92,   0,  96, 0, 64, 0, 64, 0, 4, 4, 3, 9, 40, 80, 0}},
+    {"WARPED TAPE",   {ENG_SUB, SUBW_PULSE,  CHIPW_4B, 38,  0, 10, FLT_LP,  62, 10, 20, 92, 96, 110, 104, 90,100,  90,104}},
+    {"LULLABY",       {ENG_SUB, SUBW_SINE,   CHIPW_4B, 64, 50,  0, FLT_LP,  90,  0,  0, 40, 92, 100, 100,  0, 64,   0, 64}},
+    {"FADED ORGAN",   {ENG_SUB, SUBW_SQUARE, CHIPW_4B, 64, 40,  8, FLT_LP,  70, 10, 10, 30, 80, 120,  96,  0, 64,   0, 64}},
+    {"DREAM BELL",    {ENG_FM, SUBW_SINE, CHIPW_4B, 64, 0, 0, FLT_LP, 127, 0, 0,  20,  96,  20, 104, 0, 64, 0, 64, 0, 4, 2, 1, 13, 36, 96, 0}},
+    {"SLOW MOTION",   {ENG_SUB, SUBW_SAW,    CHIPW_4B, 64, 30,  0, FLT_LP,  60, 30, 30, 70, 96, 116, 100, 80, 96,  90,100}},
+    {"LIMINAL",       {ENG_CHIP,SUBW_SAW,    CHIPW_4B, 64,  0, 20, FLT_LP,  64, 20, 30, 96, 96, 110, 108, 96,100,  80,108}},
 };
 /* From AMBIENT on, a preset sets its track too: WIDTH, DRIFT, the voice (POLY, MONO, LEGATO; 0xFF: left as it is) and
  * GLIDE */
@@ -72,6 +83,8 @@ static const uint8_t ANM_PRESET_TRK[][4] = {
     {50, 30, 0xFF, 0},                          /* (AMBIENT, 2.0) */
     {100, 30, 0, 0}, {60, 20, 0, 0}, {20, 15, 2, 45}, {30, 10, 1, 25}, {0, 0, 1, 12}, {110, 50, 0, 0}, {90, 30, 0, 0},
     {80, 70, 2, 95}, {0, 20, 2, 40}, {100, 90, 0, 0},
+    {100, 112, 0, 0}, {60, 118, 0, 0}, {30, 116, 0, 0}, {90, 124, 0, 0}, {40, 108, 1, 30}, {90, 106, 0, 0},
+    {70, 112, 0, 0}, {20, 120, 2, 70}, {80, 114, 0, 0},   /* (DREAMCORE, 2.4) */
 };
 _Static_assert(sizeof ANM_PRESETS / sizeof ANM_PRESETS[0] == ANM_PRESET_AMB + sizeof ANM_PRESET_TRK / 4u,
                "every preset from AMBIENT on has its track's settings");

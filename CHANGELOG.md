@@ -5,6 +5,21 @@ Every Anemoia release. The packages and their build attestations are on the
 [download page](https://hijolgit.github.io/Anemoia/). Identity: FM-1_2636642 from 2.0.2 (before: FM-1_94Y for release X.Y).
 (Dinghy's own history, the platform underneath: [docs/DINGHY-CHANGELOG.md](docs/DINGHY-CHANGELOG.md).)
 
+## 2.4 – unreleased
+
+- **Three new scenes**, the same evening on the cat's lake: **CITY** (across the water: a factory, its stacks smoking,
+  a crane, the windows coming on one by one, red lights on the beat, a boat far off), **DOOR** (a field, a door standing
+  open onto the stars, power lines, a swing that moves by itself, the lake and its sun far off), **DOCK** (a wooden dock
+  winding out to the sun, lamp posts along it and in the water, a rowboat, big sunset clouds)
+- **UNDO**: SAVE, then OCT-. Back to before your last edit, three edits deep (until power-off)
+- **SEED** (SEQ 3/3, knob 4: TURING, MARKOV, TREE): a new pattern at once, each click; back the other way, the ones
+  before again
+- **Knobs speed up** when turned fast (2, 4, 6 steps a click): 0 to 100 % in one sweep; slowly, still one step
+- **Nine DREAMCORE presets**: VHS PAD, WOBBLE KEYS, MEMORY BOX, WARPED TAPE, LULLABY, FADED ORGAN, DREAM BELL,
+  SLOW MOTION, LIMINAL
+- **DRIFT past 80 % wobbles** (shown WOBBLE): wider and quicker, as a worn tape. A track's DRIFT already past 80 % will
+  now sound so
+
 ## 2.3.2 – 2026-12-11
 
 - **TESS**, a fifth reverb type, named after Tessera, whose reverb it is (Rastapopolix's, ported): eight delay lines

@@ -25,8 +25,8 @@ static int32_t scene_gust;                      /* Q15, decays */
 
 /* the background's colours by index (0..7: the sky), then the far ridges, the wood, the cliff, its rim */
 enum { SCI_FAR = 8, SCI_FAR2, SCI_MID, SCI_CLIFF, SCI_RIM, SCI_SUN, SCI_SUN2, SCI_SUN3 };
-enum { SCENE_SUNSET, SCENE_CAMPFIRE, SCENE_CAT, SCENE_N };
-static const char *const SCENE_NAME[SCENE_N] = {"SUNSET", "CAMPFIRE", "CAT"};
+enum { SCENE_SUNSET, SCENE_CAMPFIRE, SCENE_CAT, SCENE_CITY, SCENE_DOOR, SCENE_DOCK, SCENE_N };
+static const char *const SCENE_NAME[SCENE_N] = {"SUNSET", "CAMPFIRE", "CAT", "CITY", "DOOR", "DOCK"};
 /* CAMPFIRE's background colours: the sky (0..6, night down to the last glow), the far shore, the water (dark, mid,
  * a shimmer), the ground, the fire's glow on it (two), a star, the fire's light on the water */
 enum { CFI_SHORE = 7, CFI_WATER, CFI_WATER2, CFI_SHIMMER, CFI_GROUND, CFI_GLOW, CFI_GLOW2, CFI_STAR, CFI_EMBER };
@@ -591,6 +591,7 @@ static void scene_boot(uint32_t t, const char *name, const char *by)
     cv_blit(0, 0);
 }
 
+#include "anm_scene_lake.h"                     /* (CITY, DOOR, DOCK) */
 static void scene_frame(uint32_t kind, uint32_t bpm, uint32_t running, uint32_t beat, const char *title,
                         const char *label)
 {
@@ -598,7 +599,8 @@ static void scene_frame(uint32_t kind, uint32_t bpm, uint32_t running, uint32_t 
     int32_t sway;
     if (kind >= SCENE_N) kind = 0;
     if (scene_ready != kind + 1u) {
-        if (kind == SCENE_CAMPFIRE) scene_build_camp(); else if (kind == SCENE_CAT) scene_build_cat(); else scene_build_sunset();
+        if (kind == SCENE_CAMPFIRE) scene_build_camp(); else if (kind == SCENE_CAT) scene_build_cat();
+        else if (kind >= SCENE_CITY) scene_build_lake(kind); else scene_build_sunset();
     }
     if (dt > 200u) dt = 200u;
     scene_ms = fm1_ms;
@@ -618,7 +620,10 @@ static void scene_frame(uint32_t kind, uint32_t bpm, uint32_t running, uint32_t 
         cv_px[2u * i] = scene_pal_sw[b & 15u];
         cv_px[2u * i + 1u] = scene_pal_sw[b >> 4];
     }
-    if (kind == SCENE_CAT) {
+    if (kind == SCENE_CITY) lk_frame_city(fm1_ms, scene_ph << 2);
+    else if (kind == SCENE_DOOR) lk_frame_door(fm1_ms);
+    else if (kind == SCENE_DOCK) lk_frame_dock(fm1_ms);
+    else if (kind == SCENE_CAT) {
         int32_t br = 22000 + (sc_sin((uint32_t)fm1_ms * 0x00080000u) * 10000 >> 15), x, y;   /* (the halo breathes: ~8 s) */
         for (y = CT_HOR - CT_SUNR - 22; y < CT_HOR; y++)   /* the halo: a glow round the sun, on the sky only (not over the
                                                  * cat), dithered thinner further out */
