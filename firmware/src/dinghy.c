@@ -1108,12 +1108,16 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
             k[3].label = "HOLD"; put(put_u(k[3].value, anm.trk[sel].ahold ? anm.trk[sel].ahold : 1u), anm.trk[sel].ahold > 1u ? " STEPS" : " STEP");
             k[3].bar = (int32_t)((anm.trk[sel].ahold ? anm.trk[sel].ahold : 1u) - 1u) * 127 / 15;
         }
-        if (anm.trk[sel].mode == ANM_MODE_CHORD2) { k[2].label = "MODE"; put(k[2].value, "CHORD2"); }   /* (CHORD2's knob 1
-                                                 * on SEQ 1/2 is the STEP: its MODE is here) */
+        if (anm.trk[sel].mode == ANM_MODE_CHORD2) {   /* CHORD2 2/2: the step's ROLL, then DIV, STEPS */
+            const uint8_t *c = anm.trk[sel].c2[c2_sel % ANM_C2_N];
+            k[2] = k[1]; k[1] = k[0];
+            k[0].label = "ROLL"; k[0].bar = c[3]; k[0].value[0] = 0;
+            if (c[3]) put(put_u(k[0].value, c[3] * 100u / 127u), "%"); else put(k[0].value, "OFF");
+        }
         if (anm.trk[sel].mode == ANM_MODE_ATLAS) {   /* ATLAS 2/2: RANDOM, the map bent a little each time round */
             k[3].label = "RANDOM"; put(put_u(k[3].value, anm.trk[sel].arand * 100u / 127u), "%"); k[3].bar = anm.trk[sel].arand;
         }
-        if (seq_pages() > 1u) {
+        if (seq_pages() > 1u && anm.trk[sel].mode != ANM_MODE_CHORD2) {
             if (seq_page >= seq_pages()) seq_page = 0;
             k[2].label = "PAGE"; put_u(put(put_u(k[2].value, seq_page + 1u), "/"), seq_pages());
         }
@@ -1194,11 +1198,9 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
             uint32_t len = anm_len(sel) > ANM_C2_N ? ANM_C2_N : anm_len(sel);
             const uint8_t *c = tk->c2[c2_sel % ANM_C2_N];
             if (c2_sel >= len) c2_sel = 0;
-            k[0].label = "STEP"; put_u(put(put_u(k[0].value, c2_sel + 1u), "/"), len);
-            k[1].label = "KIND"; put(k[1].value, ANM_C2_NAME[c[1] % ANM_NC2]);
-            k[2].label = "VOICE"; put(k[2].value, ANM_C2V_NAME[c[2] % ANM_NC2V]);
-            k[3].label = "ROLL"; k[3].bar = c[3];
-            if (c[3]) put(put_u(k[3].value, c[3] * 100u / 127u), "%"); else put(k[3].value, "OFF");
+            k[1].label = "STEP"; put_u(put(put_u(k[1].value, c2_sel + 1u), "/"), len);
+            k[2].label = "KIND"; put(k[2].value, ANM_C2_NAME[c[1] % ANM_NC2]);
+            k[3].label = "VOICE"; put(k[3].value, ANM_C2V_NAME[c[2] % ANM_NC2V]);
         }
         if (tk->mode == ANM_MODE_CHORD) {
             k[1].label = "PROG"; put(k[1].value, ANM_PROG_NAME[tk->prog % ANM_NPROG]);
@@ -1533,12 +1535,14 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
     }
     case PG_SEQ2: {
         anm_track_t *tk = &anm.trk[sel];
-        if (i == 0u) tk->div = DIV_TICKS[step_in((int32_t)div_index(tk->div), e, NDIV)];
-        if (tk->mode == ANM_MODE_CHORD2) {      /* CHORD2: STEPS 1 .. 16, one at a time; its MODE */
-            if (i == 1u) tk->len = (uint8_t)(1 + step_in((tk->len > ANM_C2_N ? ANM_C2_N : tk->len ? tk->len : 1u) - 1, e, ANM_C2_N));
-            if (i == 2u) tk->mode = (uint8_t)step_in(tk->mode, e, ANM_NMODE);
+        if (tk->mode == ANM_MODE_CHORD2) {      /* CHORD2 2/2: the step's ROLL, the DIV, STEPS 1 .. 16 */
+            uint8_t *c = tk->c2[c2_sel % ANM_C2_N];
+            if (i == 0u) c[3] = (uint8_t)clamp127(c[3] + 2 * e);
+            if (i == 1u) tk->div = DIV_TICKS[step_in((int32_t)div_index(tk->div), e, NDIV)];
+            if (i == 2u) tk->len = (uint8_t)(1 + step_in((tk->len > ANM_C2_N ? ANM_C2_N : tk->len ? tk->len : 1u) - 1, e, ANM_C2_N));
             break;
         }
+        if (i == 0u) tk->div = DIV_TICKS[step_in((int32_t)div_index(tk->div), e, NDIV)];
         if (i == 1u && tk->mode != ANM_MODE_TURING) {   /* the length: 4 .. 64, the loop copied into empty new steps */
             uint32_t old = anm_len(sel), nl = LEN_OPT[step_in((int32_t)len_index(old), e, NLEN)], j, empty = 1;
             for (j = old; j < nl; j++) if (tk->step[j].on) empty = 0;
@@ -1554,13 +1558,12 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
     }
     case PG_SEQ: {
         anm_track_t *tk = &anm.trk[sel];
-        if (tk->mode == ANM_MODE_CHORD2) {      /* CHORD2: knob 1 the STEP (its MODE: SEQ 2/2); its chord */
+        if (tk->mode == ANM_MODE_CHORD2 && i) {   /* CHORD2: the STEP (a key: its root), its KIND, VOICE */
             uint32_t len = anm_len(sel) > ANM_C2_N ? ANM_C2_N : anm_len(sel);
             uint8_t *c = tk->c2[c2_sel % ANM_C2_N];
-            if (i == 0u) c2_sel = (uint32_t)step_in((int32_t)(c2_sel < len ? c2_sel : 0u), e, (int32_t)len);
-            if (i == 1u) c[1] = (uint8_t)step_in(c[1] % ANM_NC2, e, ANM_NC2);
-            if (i == 2u) c[2] = (uint8_t)step_in(c[2] % ANM_NC2V, e, ANM_NC2V);
-            if (i == 3u) c[3] = (uint8_t)clamp127(c[3] + 2 * e);
+            if (i == 1u) c2_sel = (uint32_t)step_in((int32_t)(c2_sel < len ? c2_sel : 0u), e, (int32_t)len);
+            if (i == 2u) c[1] = (uint8_t)step_in(c[1] % ANM_NC2, e, ANM_NC2);
+            if (i == 3u) c[2] = (uint8_t)step_in(c[2] % ANM_NC2V, e, ANM_NC2V);
             break;
         }
         if (i == 0u) {
@@ -2421,7 +2424,7 @@ static void vis_seq(void)                       /* SEQ: TURING's register and wh
             uint32_t pg = seq_page < seq_pages() ? seq_page : 0u;
             cv_rect(10 + (int32_t)(pg * 16u) * ROW_CW(len), 80, 16 * ROW_CW(len) - 1, 3, C_ACC);
         }
-        if (k->mode == ANM_MODE_CHORD2) text_c(120, 96, "KNOB 3: MODE", C_ACC);
+        if (k->mode == ANM_MODE_CHORD2) text_c(120, 96, "ROLL: THE STEP'S (KNOB 2 ON 1/2)", C_ACC);
         else if (k->mode != ANM_MODE_ATLAS) text_c(120, 96, "WHITE KEYS = STEPS", C_ACC);
         if (k->mode == ANM_MODE_TURING) text_c(120, 116, "(PLAYED IN STEP MODE)", C_OFF);
         if (k->mode == ANM_MODE_CHORD) text_c(120, 116, "(CHORDS: THE RHYTHM OF HIT STEP)", C_OFF);
@@ -2452,7 +2455,7 @@ static void vis_seq(void)                       /* SEQ: TURING's register and wh
                 text_c(x + 26, y + 6, nm, bgc == C_GRID ? C_TXT : C_BG);
             } else text_c(x + 26, y + 6, "-", C_OFF);
         }
-        text_c(120, 128, ring ? "A KEY: THE STEP'S ROOT (AGAIN: NONE)" : "TURN KNOB 1 TO A STEP, PRESS A KEY", C_OFF);
+        text_c(120, 128, ring ? "A KEY: THE STEP'S ROOT (AGAIN: NONE)" : "TURN KNOB 2 TO A STEP, PRESS A KEY", C_OFF);
         vis_tracks();
         return;
     }

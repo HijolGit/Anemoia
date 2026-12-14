@@ -11,10 +11,10 @@ Every Anemoia release. The packages and their build attestations are on the
   a crane, the windows coming on one by one, red lights on the beat, a boat far off), **DOOR** (a field, a door standing
   open onto the stars, power lines, a swing that moves by itself, the lake and its sun far off), **DOCK** (a wooden dock
   winding out to the sun, lamp posts along it and in the water, a rowboat, big sunset clouds)
-- **CHORD2**, a generator for your own chords: SEQ 1/2, KNOB 1 a step, a key its root (the same key again: none, the
-  chord before rings on), its KIND (15: MAJ to AUG, ADD9, MIN9, M7B5..), VOICE (CLOSE .. +OCT, BASS) and ROLL (strummed,
-  up to an 8th apart). Each chord holds till the next; SEQ 2/2 its DIV, its STEPS (1 to 16) and its MODE. The roots
-  follow the key. (Projects are now version 16: older ones load as they were)
+- **CHORD2**, a generator for your own chords: SEQ 1/2, KNOB 2 a step, a key its root (the same key again: none, the
+  chord before rings on), its KIND (15: MAJ to AUG, ADD9, MIN9, M7B5..) and VOICE (CLOSE .. +OCT, BASS); SEQ 2/2 its ROLL
+  (strummed, up to an 8th apart), the DIV and STEPS (1 to 16). Each chord holds till the next. The roots follow the
+  key. (Projects are now version 16: older ones load as they were)
 - **UNDO**: SAVE, then OCT-. Back to before your last edit, three edits deep (until power-off)
 - **SEED** (SEQ 3/3, knob 4: TURING, MARKOV, TREE): a new pattern at once, each click; back the other way, the ones
   before again
