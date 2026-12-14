@@ -2390,7 +2390,7 @@ static void vis_bline(const anm_track_t *k, uint32_t len, uint32_t pos)   /* BLI
     uint32_t f = k->alisten % 5u, i;
     char s[40], *q;
     if (!f || f - 1u == sel) put(s, "FOLLOW ANOTHER TRACK (KNOB 2)");
-    else if (anm.trk[f - 1u].mode == ANM_MODE_CHORD) { q = put(s, "THE ROOT OF T"); q = put_u(q, f); put(q, "'S CHORDS"); }
+    else if (anm.trk[f - 1u].mode == ANM_MODE_CHORD || anm.trk[f - 1u].mode == ANM_MODE_CHORD2) { q = put(s, "THE ROOT OF T"); q = put_u(q, f); put(q, "'S CHORDS"); }
     else { q = put(s, "T"); q = put_u(q, f); put(q, "'S FIRST NOTE EACH DIV"); }
     text_c(120, 30, s, f && f - 1u != sel ? C_TXT : C_OFF);
     if (anm_pl[sel].nheld) {                    /* (the note now, big) */

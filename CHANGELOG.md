@@ -14,7 +14,8 @@ Every Anemoia release. The packages and their build attestations are on the
 - **CHORD2**, a generator for your own chords: SEQ 1/2, KNOB 2 a step, a key its root (the same key again: none, the
   chord before rings on), its KIND (15: MAJ to AUG, ADD9, MIN9, M7B5..) and VOICE (CLOSE .. +OCT, BASS); SEQ 2/2 its ROLL
   (strummed, up to an 8th apart), the DIV and STEPS (1 to 16). Each chord holds till the next. The roots follow the
-  key. (Projects are now version 16: older ones load as they were)
+  key. A **BLINE** can follow it: the root of the chord sounding, WANDER to its own 3rd or 5th. (Projects are now
+  version 16: older ones load as they were)
 - **UNDO**: SAVE, then OCT-. Back to before your last edit, three edits deep (until power-off)
 - **SEED** (SEQ 3/3, knob 4: TURING, MARKOV, TREE): a new pattern at once, each click; back the other way, the ones
   before again

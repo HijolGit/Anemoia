@@ -142,7 +142,8 @@ through it). **KIND** (KNOB 3: MAJ, MIN, 7, MAJ7, MIN7, SUS2, SUS4, 6, MIN6, ADD
 (KNOB 4: CLOSE, OPEN, INV1, INV2, +OCT, BASS: the root an octave down too) belong to the step. Each chord lasts **till
 the next one**. **SEQ 2/2**: the step's **ROLL** (KNOB 1: the notes one after another, lowest first, up to an 8th
 apart: strummed), the **DIV** (how long a step is; 1 BAR to start) and **STEPS** (1 to 16). The roots follow the key:
-change it (SEL), and the progression moves with it.
+change it (SEL), and the progression moves with it. A **BLINE** following a CHORD2 track plays the root of the chord
+sounding (each DIV of its own), and its WANDER goes to that chord's own 3rd or 5th.
 
 **SEQ 2/2** sets the **DIV** (2 BARS down to 1/32, triplets too) and the number of **STEPS** (4 to 64). On longer
 tracks, PAGE picks which 16 steps the white keys show. KNOB 4 depends on the mode: **RANDOM** (ATLAS), **DROP**

@@ -202,6 +202,7 @@ typedef struct {
     uint8_t held[ANM_CHORD_MAX], nheld;         /* the notes held (one, or a chord's) */
     uint8_t rl_note[ANM_CHORD_MAX], rl_n, rl_i, rl_gap, rl_wait;   /* CHORD2's ROLL: the chord's notes still to come */
     uint8_t c2_vel;
+    uint8_t rt_lastm;                           /* BLINE under CHORD2: its last note (MIDI), for a steady line */
     uint8_t chord;                              /* CHORD: which chord of the progression sounds (the screen shows it) */
     uint32_t mk_sig;                            /* MARKOV: the knobs its phrase (gen_on, gen_deg) was walked with */
     /* EVOLVE: where it goes back to (GRAVITY): the track as last set by hand (taken at the first change after an edit) */
@@ -669,6 +670,45 @@ static void anm_bline_take(uint32_t r, uint32_t tick, int32_t deg, uint32_t vel)
     p->gen_on[p->pos] = 1; p->gen_deg[p->pos] = (int8_t)deg;
     ANM_NOTE_ON(r, p->held[0], vel < 70u ? 70u : vel);
 }
+/* BLINE following a CHORD2 track: the root of the chord sounding there (the last step with one, at or before this
+ * one), held; WANDER to that chord's own 3rd or 5th. The note where it is nearest the last one (a steady line), in the
+ * bass's octave or the one below */
+static void anm_bline_c2(uint32_t r, uint32_t tick, uint32_t f)
+{
+    anm_play_t *p = &anm_pl[r];
+    const anm_track_t *k = &anm.trk[r], *c = &anm.trk[f];
+    uint32_t div = c->div ? c->div : 24u, len = anm_len(f), pos, j, kind = 0;
+    int32_t semi = -1, pc, base, best, cand, ref;
+    if (len > ANM_C2_N) len = ANM_C2_N;
+    pos = tick / div % len;
+    for (j = 0; j < len; j++) {
+        const uint8_t *s = c->c2[(pos + len - j) % len];
+        if (s[0]) { semi = s[0] - 1; kind = s[1] % ANM_NC2; break; }
+    }
+    p->rt_arm = 0;
+    if (semi < 0 || k->mute || (anm.solo && !(anm.solo >> r & 1u))) return;
+    if (k->bwander) {
+        uint32_t *g = &anm_bl_rng[r];
+        *g = *g * 1664525u + 1013904223u;
+        if ((*g >> 24 & 127u) < k->bwander) {
+            int32_t w = ANM_C2_ST[kind][(*g >> 16 & 255u) < 102u ? 1 : 2];   /* (its 3rd 2 times in 5, its 5th 3) */
+            if (w >= 0) semi += w;
+        }
+    }
+    pc = ((anm_troot(f) + semi) % 12 + 12) % 12;
+    base = 60 + 12 * anm.trk[r].oct + pc;       /* (the bass's own octave, or the one below: as BLINE's other notes) */
+    ref = p->rt_lastm ? p->rt_lastm : base;
+    best = base;
+    for (cand = base - 12; cand <= base; cand += 12)
+        if ((cand - ref < 0 ? ref - cand : cand - ref) < (best - ref < 0 ? ref - best : best - ref)) best = cand;
+    if (best < 0) best = pc; else if (best > 127) best = 127;
+    p->rt_lastm = (uint8_t)best;
+    anm_release(r);
+    p->held[0] = (uint8_t)best; p->nheld = 1;
+    p->gate_left = p->rt_end > tick ? p->rt_end - tick : 1u;
+    p->gen_on[p->pos] = 1;
+    ANM_NOTE_ON(r, p->held[0], 95u);
+}
 /* a note this track starts at tick: kept for the tracks that listen to it (ANSWER); a BLINE following it and waiting
  * takes it */
 static void anm_hear(uint32_t t, uint32_t tick, int32_t deg, uint32_t vel)
@@ -1002,6 +1042,7 @@ static void anm_tick(uint32_t tick)
                 anm_play_t *p = &anm_pl[t];
                 anm_release(t); p->rt_arm = 0; p->rt_end = tick + div; p->gen_on[pos] = 0;
                 if (!f || f - 1u == t) continue;
+                if (anm.trk[f - 1u].mode == ANM_MODE_CHORD2) { anm_bline_c2(t, tick, f - 1u); continue; }
                 if (anm.trk[f - 1u].mode == ANM_MODE_CHORD) {
                     const anm_track_t *c = &anm.trk[f - 1u];
                     uint32_t bt = ANM_BARS_TICKS[c->bars & 3u];
