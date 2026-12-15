@@ -8,11 +8,15 @@ Every Anemoia release. The packages and their build attestations are on the
 ## 2.4.1 – unreleased
 
 - **INSERT** (FX 6/6), on each track, drums too: **BITS** (15 down to 4), **RATE** (22 kHz down to 1.4 kHz), **COMP**
-  (squeezed, then brought up; the page shows how much), a DJ **FILTER** (low-pass to the left, high-pass to the right,
-  off in the middle). All four can be recorded and swayed by an LFO. (Projects are now version 17: older ones load with
-  the inserts off)
-- **Hold FX, turn KNOB 4**: the selected track's FILTER, by hand; the other knobs do nothing meanwhile
-- **RAM** on GLO 2/2, under the CPU: the firmware's memory and the POOL's (the effects' buffers)
+  (squeezed, then brought up; the page shows how much). All three can be recorded and swayed by an LFO
+- **FILTERS** (GLO 2/3, as on SLOOP): a DJ filter on each track and a **MAIN** one on the whole mix, each with its
+  resonance (low-pass to the left, high-pass to the right, off in the middle); recordable, LFO-able
+- **Hold FX, turn KNOB 3 or 4**: the MAIN FILTER or the track's, by hand (from the scenes too); the other knobs do
+  nothing meanwhile
+- **A DRUM track's FILTER works**: EDIT 3/5 (TYPE, CUTOFF, RESO, ENV) on the whole kit, its envelope (ENV 2/2) started
+  again at each hit. It was never applied before; older projects load with it open, so they sound as they did
+- (Projects are now version 18: older ones load with the inserts and the filters off)
+- **RAM** on GLO 3/3, under the CPU: the firmware's memory and the POOL's (the effects' buffers)
 - **CHORDS' page** no longer draws the steps over its chords
 - **No more stuck notes**: a chord could keep ringing after a track left CHORD2 for another generator, through STOP and
   preset changes. Changing a track's generator now lets go of all it had playing, and STOP silences every note still

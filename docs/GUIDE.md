@@ -56,12 +56,12 @@ OCT-** undoes it (three times back; see [Projects](#projects)).
 | SEQ | the generator; 2/2: division, steps; 3/3: OVERLAP, SEED | |
 | EDIT | the sound: OSC, MIX/OPS, FILTER, VOICE, TUNE | |
 | ENV | the amp envelope; 2/2: the filter's | |
-| FX | sends, REVERB, DELAY, COLOR, DUCKING, INSERT | + a white key: PUNCH-IN; + KNOB 4: the track's FILTER |
+| FX | sends, REVERB, DELAY, COLOR, DUCKING, INSERT | + a white key: PUNCH-IN; + KNOB 3: the MAIN FILTER, KNOB 4: the track's |
 | ARP | the arpeggiator; EVOLVE; ANSWER; ANSWER's DROP, OFFSET, DELAY | |
 | REC | REC on / off | clear the track, all of it (on LFO 2/2: the lane) |
 | LFO | the 4 LFOs; 2/2: AUTOMATION | |
 | SAVE | the 8 projects; OCT+: a NEW PROJECT; OCT-: UNDO | |
-| GLO | the MIXER; 2/2: MIDI, sync, METRONOME, CPU | + white keys 1-4 mute, 5-8 solo |
+| GLO | the MIXER; 2/3: the FILTERS (the track's, the MAIN); 3/3: MIDI, sync, METRONOME, CPU, RAM | + white keys 1-4 mute, 5-8 solo |
 | OCT- / OCT+ | the keys' octave, -2 to +2 | |
 
 The encoders: **SELECT** sets the tempo on the home page and moves between panels elsewhere; **ALGO** picks the
@@ -196,14 +196,16 @@ track it picks between the five kits (808, 909, LOFI, GAMEBOY, ACOUSTIC), each w
    moves the sounds a generator plays along the kit's 16, so ATLAS or EUCLID can play toms, rides or congas instead of
    kick, snare and hat. The cells they now play are lit. STEP tracks and the keys are not moved.
 2. **MIX** (SUB: sub-octave, noise, pulse width) or **OPS** (FM: the operators' ratios, the modulation decay).
-3. **FILTER**: TYPE, CUTOFF, RESO, how much the filter envelope moves it.
+3. **FILTER**: TYPE, CUTOFF, RESO, how much the filter envelope moves it. On a DRUM track the filter is on the whole
+   kit, and its envelope (ENV 2/2) starts again at each hit: a low cutoff with some ENV gives a snap to every hit.
 4. **VOICE**: POLY, MONO or LEGATO; **GLIDE** between notes; **WIDTH** (a second, slightly detuned oscillator, the
    notes spread left and right); **DRIFT** (the pitch and tone wander slowly, like an old analogue synth; past 80 % it becomes **WOBBLE**: wider and quicker, a worn tape's).
 5. **TUNE**: the track's **PITCH**, up to a semitone down or up (in cents). Put an **LFO** on PITCH for the analogue
    wobbles: a slow SINE or SMOOTH at a small depth is tape wow, a fast SINE a vibrato, S&H a broken old synth. It can be
    automated too.
 
-**ENV** has the amp's ADSR, then the filter's.
+**ENV** has the amp's ADSR, then the filter's (on a DRUM track, the filter's alone: each sound of the kit keeps its own
+shape).
 
 ## Effects (FX)
 
@@ -222,8 +224,7 @@ Tap **FX** to cycle through its six pages:
 6. **INSERT**: the selected track's own effects, on everything it plays (drums too), before its sends: **BITS**
    (OFF, then 15 down to 4 bits: grit), **RATE** (OFF, then each sample held longer, 22 kHz down to 1.4 kHz: aliasing,
    an old sampler's), **COMP** (squeezes the loud parts, then brings the whole up: denser; the bar shows how much it
-   squeezes now), **FILTER** (a DJ's: OFF in the middle, turned left a low-pass closing, right a high-pass opening).
-   All four can be recorded and swayed by an LFO.
+   squeezes now). All three can be recorded and swayed by an LFO. The track's filter is on GLO 2/3.
 
 <p align="center">
 <img src="media/ducking.png" width="240" alt="DUCKING: the pump over a bar">
@@ -237,8 +238,9 @@ Tap **FX** to cycle through its six pages:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Effect | LOOP 1/4 | LOOP 1/8 | LOOP 1/16 | LOOP 1/32 | LOOP 1/8T | STUTTER | LP SWEEP | HP SWEEP |
 
-**Hold FX and turn KNOB 4**: the selected track's FILTER (the INSERT's, above), for a sweep by hand while
-nothing else moves: the other knobs do nothing while FX is held, and letting go of FX leaves the page as it was.
+**Hold FX and turn KNOB 3 or 4**: the MAIN FILTER, on the whole mix, or the selected track's FILTER (both on GLO
+2/3), for a sweep by hand: the other knobs do nothing while FX is held, and letting go of FX leaves the page as it
+was. It works from the scenes too.
 
 Each effect is locked to the beat: it begins on the next 16th while the music plays (at once when it is stopped), so
 the loops repeat in time. The loops borrow the delay's memory, so the delay is silent while one plays.
@@ -314,7 +316,11 @@ in a field, a wooden dock winding out to the sun among lamp posts.
 SETUP 2/2 is **LIGHTS**: the keys show what's PLAYED, the SCALE, the TRACK, or nothing; the buttons are ON, DIM or
 OFF. To play in the dark, set **KEYS DARK** (every key glows, played notes brighter) and **BUTTONS GLOW**.
 
-**GLO 2/2** has the MIDI channel, **SYNC**, the METRONOME, the **CPU** (its average and its peaks), and the **RAM**
+**GLO 2/3, FILTERS**, as on SLOOP: two DJ filters, the selected track's (knobs 1, 2: FILTER, RESO) and the MAIN one
+on the whole mix (knobs 3, 4). Each is off in the middle; turned left, a low-pass closing (down to about 150 Hz);
+right, a high-pass opening. RESO adds a peak at the cutoff. All four can be recorded and swayed by an LFO.
+
+**GLO 3/3** has the MIDI channel, **SYNC**, the METRONOME, the **CPU** (its average and its peaks), and the **RAM**
 (the firmware's variables, of 96 KB) and the **POOL** (the effects' and the screen's big buffers), both fixed by the
 build (in the simulator: shown on the FM-1 only). SYNC:
 **AUTO** follows a MIDI clock when one comes (USB or the TRS jack), **INT** ignores it, **MASTER** sends Anemoia's

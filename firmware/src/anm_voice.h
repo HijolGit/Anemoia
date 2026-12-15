@@ -55,7 +55,8 @@ static anm_patch_t anm_patch[ANM_TRACKS] = {
     /* T1 an acid-ish bass, T2 a pulse lead, T3 the drums (the 808), T4 a chip triangle (4 bit, the NES's) */
     {ENG_SUB, SUBW_SAW, CHIPW_4B, 40, 70, 0, FLT_LP, 30, 95, 85, 0, 50, 70, 30, 0, 40, 0, 30},
     {ENG_SUB, SUBW_PULSE, CHIPW_4B, 40, 0, 0, FLT_LP, 62, 40, 45, 4, 60, 80, 45, 2, 55, 20, 45},
-    {ENG_DRUM, SUBW_SAW, CHIPW_1B, 40, 0, 0, FLT_HP, 90, 20, 0, 0, 30, 0, 20, 0, 30, 0, 20, 0},   /* (the 808) */
+    {ENG_DRUM, SUBW_SAW, CHIPW_1B, 40, 0, 0, FLT_LP, 127, 0, 0, 0, 30, 0, 20, 0, 40, 0, 30, 0},   /* (the 808; its filter
+                                                 * open) */
     {ENG_CHIP, SUBW_SAW, CHIPW_4B, 40, 0, 0, FLT_LP, 127, 0, 0, 2, 70, 90, 50, 0, 40, 0, 40},
 };
 
@@ -90,6 +91,11 @@ static uint8_t vp_pan[ANM_TRACKS] = {64, 64, 64, 64};   /* each track's pan: 0 l
  * a high-pass opening, a DJ's) */
 enum { INS_BITS, INS_RATE, INS_COMP, INS_FLT, INS_N };
 static uint8_t vp_ins[ANM_TRACKS][INS_N] = {{0, 0, 0, 64}, {0, 0, 0, 64}, {0, 0, 0, 64}, {0, 0, 0, 64}};
+static uint8_t vp_tres[ANM_TRACKS];             /* the track FILTER's resonance (GLO 2/3) */
+static uint8_t vp_mflt = 64, vp_mreso;          /* the MAIN FILTER, on the whole mix (GLO 2/3, FX held + KNOB 3): as a
+                                                 * track's, 64 off; its resonance */
+static int32_t vp_dfe[ANM_TRACKS], vp_dic[ANM_TRACKS][2];   /* (a drum track's FILTER: its envelope, its state) */
+static uint8_t vp_dfst[ANM_TRACKS], vp_dhit[ANM_TRACKS];
 typedef struct { int32_t ic1, ic2, sc1, sc2, hold, shold, env, g; uint32_t cnt; } vp_ins_t;
 static vp_ins_t vp_is[ANM_TRACKS];
 static int32_t vp_ins_gr[ANM_TRACKS];          /* COMP: how far down it is now (Q12: 4096 = not at all; the page shows it) */
@@ -171,6 +177,7 @@ static void vp_note_on(uint32_t t, uint32_t note, uint32_t vel, uint32_t poly)  
     if (!vp[pick].gate && !vp[pick].amp) vp[pick].phb = vp[pick].lfsr * 2654435761u;   /* (its own phase: no flanging start) */
     vp[pick].gate = 1;
     vp[pick].drum = (uint8_t)drum;
+    if (drum) vp_dhit[t % ANM_TRACKS] = 1;      /* (the track's FILTER ENV starts again) */
     if (anm_patch[t % ANM_TRACKS].engine == ENG_FM) {   /* FM: every operator from 0, the index's envelope full */
         vp[pick].ph = vp[pick].ph2 = vp[pick].ph3 = vp[pick].ph4 = 0; vp[pick].fb1 = vp[pick].fb2 = 0;
         vp[pick].fme = 1 << 24;
@@ -478,6 +485,78 @@ static int32_t vp_tb[ANM_TRACKS][256];          /* (a block is 256 frames at mos
 static int32_t vp_dk[256];
 static int32_t vp_sb[ANM_TRACKS][256];          /* WIDTH: each track's side: to the left, and from the right */
 static uint32_t vp_tb_dirty = 0xFu;             /* bit t: vp_tb[t] may hold a sound (else zeros) */
+/* ---- a DJ's filter (a track's, the MAIN): v 64 off; below, a low-pass closing (to ~150 Hz); above, a high-pass opening;
+ * reso 0 (a little) .. 127 (singing). The voices' TPT filter, its coefficients once a block */
+typedef struct { uint32_t h, a2, a3, k, lp; } dj_co_t;
+static void dj_coef(uint32_t v, uint32_t reso, dj_co_t *c)
+{
+    uint32_t lp = v < 64u, d = lp ? 64u - v : v - 64u, idx = lp ? 250u - d * 200u / 64u : 10u + d * 200u / 63u;
+    uint32_t g = ANM_SVF_G[idx], den;
+    c->k = 131072u - (40u + reso * 70u / 127u) * 1010u;
+    den = 65536u + (uint32_t)(((uint64_t)g * (g + c->k)) >> 16);
+    c->h = 0xFFFFFFFFu / den;
+    c->a2 = (uint32_t)(((uint64_t)g * c->h) >> 16);
+    c->a3 = (uint32_t)(((uint64_t)g * c->a2) >> 16);
+    c->lp = lp;
+}
+static void dj_run(int32_t *b, uint32_t stride, uint32_t n, const dj_co_t *co, int32_t *ic1, int32_t *ic2)
+{
+    int32_t c1 = *ic1, c2 = *ic2;
+    uint32_t i;
+    for (i = 0; i < n; i++, b += stride) {
+        int32_t x = *b, v1, v2, v3 = x - c2;
+        v1 = (int32_t)(((int64_t)co->h * c1 + (int64_t)co->a2 * v3) >> 16);
+        v2 = c2 + (int32_t)(((int64_t)co->a2 * c1 + (int64_t)co->a3 * v3) >> 16);
+        c1 = 2 * v1 - c1; c2 = 2 * v2 - c2;
+        *b = co->lp ? v2 : x - (int32_t)(((int64_t)co->k * v1) >> 16) - v2;
+    }
+    if (c1 > SVF_LIM) c1 = SVF_LIM; else if (c1 < -SVF_LIM) c1 = -SVF_LIM;
+    if (c2 > SVF_LIM) c2 = SVF_LIM; else if (c2 < -SVF_LIM) c2 = -SVF_LIM;
+    *ic1 = c1; *ic2 = c2;
+}
+static int32_t vp_mf_ic[2][2];                  /* (the MAIN FILTER's state, left and right) */
+static void vp_main_filter(int32_t *out, uint32_t n)   /* the MAIN FILTER, on the whole mix (stereo, interleaved) */
+{
+    dj_co_t co;
+    if (vp_mflt == 64u) { vp_mf_ic[0][0] = vp_mf_ic[0][1] = vp_mf_ic[1][0] = vp_mf_ic[1][1] = 0; return; }
+    dj_coef(vp_mflt, vp_mreso, &co);
+    dj_run(out, 2u, n, &co, &vp_mf_ic[0][0], &vp_mf_ic[0][1]);
+    dj_run(out + 1, 2u, n, &co, &vp_mf_ic[1][0], &vp_mf_ic[1][1]);
+}
+
+/* ---- a drum track's FILTER (EDIT 3/5) and FILTER ENV (ENV 2/2): the kit's sounds have no filter of their own, so the
+ * whole track goes through one, its envelope started again at each hit. Open (LP, 127, no ENV): nothing done */
+static void vp_drum_filter(uint32_t t, int32_t *tb, uint32_t n)
+{
+    const anm_patch_t *p = &anm_patch[t];
+    uint32_t i, mode = p->fmode % FLT_N;
+    if (vp_dhit[t]) { vp_dhit[t] = 0; vp_dfst[t] = 0; }   /* (a hit: the envelope from its attack again) */
+    if (mode == FLT_LP && p->cutoff >= 127u && !p->envamt) { vp_dic[t][0] = vp_dic[t][1] = 0; return; }
+    for (i = 0; i < n; i += VP_CHUNK) {
+        uint32_t m = n - i < VP_CHUNK ? n - i : VP_CHUNK, j, g, k, den, h, a2, a3;
+        int32_t idx, c1 = vp_dic[t][0], c2 = vp_dic[t][1];
+        vp_adsr(&vp_dfe[t], &vp_dfst[t], 1u, 32767, p->fa, p->fd, p->fs, p->fr);
+        idx = p->cutoff * 2 + (int32_t)(((int64_t)vp_dfe[t] * p->envamt) >> 14);
+        idx = idx < 0 ? 0 : idx > 255 ? 255 : idx;
+        g = ANM_SVF_G[idx];
+        k = 131072u - (uint32_t)p->reso * 1010u;
+        den = 65536u + (uint32_t)(((uint64_t)g * (g + k)) >> 16);
+        h = 0xFFFFFFFFu / den;
+        a2 = (uint32_t)(((uint64_t)g * h) >> 16);
+        a3 = (uint32_t)(((uint64_t)g * a2) >> 16);
+        for (j = 0; j < m; j++) {
+            int32_t x = tb[i + j], v1, v2, v3 = x - c2;
+            v1 = (int32_t)(((int64_t)h * c1 + (int64_t)a2 * v3) >> 16);
+            v2 = c2 + (int32_t)(((int64_t)a2 * c1 + (int64_t)a3 * v3) >> 16);
+            c1 = 2 * v1 - c1; c2 = 2 * v2 - c2;
+            tb[i + j] = mode == FLT_LP ? v2 : mode == FLT_BP ? v1 : x - (int32_t)(((int64_t)k * v1) >> 16) - v2;
+        }
+        if (c1 > SVF_LIM) c1 = SVF_LIM; else if (c1 < -SVF_LIM) c1 = -SVF_LIM;
+        if (c2 > SVF_LIM) c2 = SVF_LIM; else if (c2 < -SVF_LIM) c2 = -SVF_LIM;
+        vp_dic[t][0] = c1; vp_dic[t][1] = c2;
+    }
+}
+
 static void vp_insert(uint32_t t, int32_t *tb, int32_t *sb, uint32_t n)   /* a track's INSERT, on its buffer (and
                                                  * its side, WIDTH's): COMP, RATE, BITS, then the FILTER */
 {
@@ -520,37 +599,11 @@ static void vp_insert(uint32_t t, int32_t *tb, int32_t *sb, uint32_t n)   /* a t
         for (i = 0; i < n; i++) tb[i] = ((tb[i] + half) >> sh) << sh;
         if (sb) for (i = 0; i < n; i++) sb[i] = ((sb[i] + half) >> sh) << sh;
     }
-    if (flt != 64u) {                           /* FILTER: the voices' filter (TPT, a little resonance), on the track */
-        uint32_t lp = flt < 64u, d = lp ? 64u - flt : flt - 64u, idx = lp ? 250u - d * 200u / 64u : 10u + d * 200u / 63u;
-        uint32_t g = ANM_SVF_G[idx], k = 131072u - 70u * 1010u, den, h, a2, a3;
-        int32_t c1 = z->ic1, c2 = z->ic2;
-        den = 65536u + (uint32_t)(((uint64_t)g * (g + k)) >> 16);
-        h = 0xFFFFFFFFu / den;
-        a2 = (uint32_t)(((uint64_t)g * h) >> 16);
-        a3 = (uint32_t)(((uint64_t)g * a2) >> 16);
-        for (i = 0; i < n; i++) {
-            int32_t x = tb[i], v1, v2, v3 = x - c2;
-            v1 = (int32_t)(((int64_t)h * c1 + (int64_t)a2 * v3) >> 16);
-            v2 = c2 + (int32_t)(((int64_t)a2 * c1 + (int64_t)a3 * v3) >> 16);
-            c1 = 2 * v1 - c1; c2 = 2 * v2 - c2;
-            tb[i] = lp ? v2 : x - (int32_t)(((int64_t)k * v1) >> 16) - v2;
-        }
-        if (c1 > SVF_LIM) c1 = SVF_LIM; else if (c1 < -SVF_LIM) c1 = -SVF_LIM;
-        if (c2 > SVF_LIM) c2 = SVF_LIM; else if (c2 < -SVF_LIM) c2 = -SVF_LIM;
-        z->ic1 = c1; z->ic2 = c2;
-        if (sb) {
-            c1 = z->sc1; c2 = z->sc2;
-            for (i = 0; i < n; i++) {
-                int32_t x = sb[i], v1, v2, v3 = x - c2;
-                v1 = (int32_t)(((int64_t)h * c1 + (int64_t)a2 * v3) >> 16);
-                v2 = c2 + (int32_t)(((int64_t)a2 * c1 + (int64_t)a3 * v3) >> 16);
-                c1 = 2 * v1 - c1; c2 = 2 * v2 - c2;
-                sb[i] = lp ? v2 : x - (int32_t)(((int64_t)k * v1) >> 16) - v2;
-            }
-            if (c1 > SVF_LIM) c1 = SVF_LIM; else if (c1 < -SVF_LIM) c1 = -SVF_LIM;
-            if (c2 > SVF_LIM) c2 = SVF_LIM; else if (c2 < -SVF_LIM) c2 = -SVF_LIM;
-            z->sc1 = c1; z->sc2 = c2;
-        }
+    if (flt != 64u) {                           /* FILTER (GLO 2/3): a DJ's, its resonance the track's */
+        dj_co_t co;
+        dj_coef(flt, vp_tres[t], &co);
+        dj_run(tb, 1u, n, &co, &z->ic1, &z->ic2);
+        if (sb) dj_run(sb, 1u, n, &co, &z->sc1, &z->sc2);
     } else { z->ic1 = z->ic2 = z->sc1 = z->sc2 = 0; }
 }
 static void fx_render(int32_t *out, uint32_t n);
@@ -625,6 +678,7 @@ static void vp_render(int32_t *out, uint32_t n)
             vp_is[t].ic1 = vp_is[t].ic2 = vp_is[t].sc1 = vp_is[t].sc2 = 0; vp_is[t].env = 0; vp_ins_gr[t] = 4096;
             continue;
         }
+        if (anm_patch[t].engine == ENG_DRUM) vp_drum_filter(t, tb, n);
         if (vp_ins[t][INS_BITS] | vp_ins[t][INS_RATE] | vp_ins[t][INS_COMP] || vp_ins[t][INS_FLT] != 64u)
             vp_insert(t, tb, sd ? sb : 0, n);
         if (ducking && anm_patch[t].engine != ENG_DRUM) {   /* (DUCKING: this track down, its sends too) */

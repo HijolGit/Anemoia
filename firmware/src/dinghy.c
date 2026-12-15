@@ -169,14 +169,14 @@ static volatile uint32_t cpu_acc, cpu_n, cpu_pk;  /* the blocks' times added up,
 
 /* ---- the PROJECTS: 8, one 4 KB flash sector each (blob_*). A load is handed to the audio interrupt (proj_req): it
  * takes the new song between two blocks, so the sequencer never reads half of one and half of another */
-#define AT_COUNT 45u                            /* (the AUTOMATION targets, AT_N: proj_take checks against it) */
-#define PROJ_VER 17u                            /* (2: 64 steps; 3: CHORD; 4: DRUM, ATLAS; 5: RANDOM; 6: MARKOV, ARP, EVOLVE,
+#define AT_COUNT 48u                            /* (the AUTOMATION targets, AT_N: proj_take checks against it) */
+#define PROJ_VER 18u                            /* (2: 64 steps; 3: CHORD; 4: DRUM, ATLAS; 5: RANDOM; 6: MARKOV, ARP, EVOLVE,
                                                  * ANSWER; 7: 1.0; 8: the reverb's kinds; 9: 1.1, AUTOMATION; 10: LFOs, EUCLID,
                                                  * TREE; 11: MARKOV's DROP, room in the tracks; 12: the delay's TONE and WIDE,
                                                  * TAPE, AGE: the same size as 11, those four bytes then kept empty; 13: the
                                                  * STEP chords; 14: CHRD, VOIC a track's, as knobs; 15: ROOT, ANSWER's
                                                  * DROP, OFFSET, DELAY, BLINE's WANDER; 16: CHORD2's chords; 17: the
-                                                 * tracks' INSERT) */
+                                                 * tracks' INSERT; 18: the FILTERS' resonances, the MAIN FILTER) */
 #define NPROJ 8u
 /* AUTOMATION: up to 8 lanes, each a knob's value step by step on a track's steps (0xFF: nothing there), recorded
  * while REC is on and the music plays; LFO 2/2 lists them, each can be muted */
@@ -195,8 +195,8 @@ static volatile uint8_t lfo_new[NLFO];          /* its target just set (or a pro
     anm_patch_t patch[ANM_TRACKS];                                                                                        \
     uint8_t level[ANM_TRACKS], pan[ANM_TRACKS], send[ANM_TRACKS][FX_N], pre_idx[ANM_TRACKS], pre_mod[ANM_TRACKS];
 typedef struct { uint8_t ver, tempo, fx[8]; anm_song_t song; PROJ_HEAD_FIELDS lane_t lane[NLANE]; lfo_t lfo[NLFO];
-                 uint8_t fxb[8], rsv[8]; uint8_t ins[ANM_TRACKS][4]; } proj_t;   /* (ins: BITS, RATE, COMP, the FILTER ^ 64;
-                                                 * fxb: the delay's TONE, WIDE; TAPE, AGE; DUCK, its SOURCE,
+                 uint8_t fxb[8], rsv[8]; uint8_t ins[ANM_TRACKS][4]; uint8_t flt[8]; } proj_t;   /* (ins: BITS, RATE, COMP, the FILTER ^ 64;
+                                                 * flt: the four tracks' FILTER resonances, the MAIN FILTER ^ 64, its resonance; fxb: the delay's TONE, WIDE; TAPE, AGE; DUCK, its SOURCE,
                                                  * RELEASE: these three in 13's rsv, kept empty: off) */
 typedef struct { uint8_t swing, solo, root, scale, chrd, voic; anm_track_v13_t trk[ANM_TRACKS]; } anm_song_v13_t;
 typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v13_t song; PROJ_HEAD_FIELDS lane_t lane[NLANE]; lfo_t lfo[NLFO];
@@ -209,6 +209,8 @@ typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v15_t song; PROJ_HEAD_FIELD
                  uint8_t fxb[8], rsv[8]; } proj15_t;   /* (2.3.1 .. 2.3.2's) */
 typedef struct { uint8_t ver, tempo, fx[8]; anm_song_t song; PROJ_HEAD_FIELDS lane_t lane[NLANE]; lfo_t lfo[NLFO];
                  uint8_t fxb[8], rsv[8]; } proj16_t;   /* (2.4's: no INSERT) */
+typedef struct { uint8_t ver, tempo, fx[8]; anm_song_t song; PROJ_HEAD_FIELDS lane_t lane[NLANE]; lfo_t lfo[NLFO];
+                 uint8_t fxb[8], rsv[8]; uint8_t ins[ANM_TRACKS][4]; } proj17_t;   /* (2.4.1's tests: no FILTERS page) */
 typedef struct { uint8_t ver, tempo, fx[4]; anm_song_v9_t song; PROJ_HEAD_FIELDS } proj7_t;   /* (1.0's) */
 typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v9_t song; PROJ_HEAD_FIELDS } proj8_t;
 typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v9_t song; PROJ_HEAD_FIELDS lane_t lane[NLANE]; } proj9_t;   /* (1.1's) */
@@ -218,7 +220,7 @@ typedef struct { uint8_t ver, tempo, fx[8]; anm_song_v12_t song; PROJ_HEAD_FIELD
                  uint8_t fxb[4], rsv[12]; } proj12_t;   /* (11's and 12's) */
 _Static_assert(sizeof(proj_t) <= 4000u, "a project fits its 4 KB block");
 static union {                                  /* an older project or autosave, read before it is brought up to date */
-    proj7_t a; proj8_t b; proj9_t c; proj10_t d; proj12_t e; proj13_t f; proj14_t g; proj15_t h; proj16_t i;
+    proj7_t a; proj8_t b; proj9_t c; proj10_t d; proj12_t e; proj13_t f; proj14_t g; proj15_t h; proj16_t i; proj17_t j;
     struct { proj7_t p; uint8_t cur, sel, rsv[2]; } sa;
     struct { proj8_t p; uint8_t cur, sel, rsv[2]; } sb;
     struct { proj9_t p; uint8_t cur, sel, rsv[2]; } sc;
@@ -228,6 +230,7 @@ static union {                                  /* an older project or autosave,
     struct { proj14_t p; uint8_t cur, sel, rsv[2]; } sg;
     struct { proj15_t p; uint8_t cur, sel, rsv[2]; } sh;
     struct { proj16_t p; uint8_t cur, sel, rsv[2]; } si;
+    struct { proj17_t p; uint8_t cur, sel, rsv[2]; } sj;
 } legacy;
 static void proj_fxb_old(proj_t *o)             /* a project from before 12: the delay as it was (that tone, in the
                                                  * middle), no TAPE, no AGE: it sounds as it did */
@@ -257,6 +260,15 @@ static void song_up_n(const uint8_t *head, const uint8_t *trk, uint32_t tsz, anm
     }
 }
 #define song_up(i, o) song_up_n(&(i)->swing, (const uint8_t *)(i)->trk, sizeof (i)->trk[0], (o))
+static void proj_drum_open(proj_t *o)           /* before 2.4.1 a drum track's filter did nothing: open, so it sounds as it did */
+{
+    uint32_t t;
+    for (t = 0; t < ANM_TRACKS; t++)
+        if (o->patch[t].engine == ENG_DRUM) {
+            anm_patch_t *p = &o->patch[t];
+            p->fmode = FLT_LP; p->cutoff = 127; p->reso = 0; p->envamt = 0; p->fa = 0; p->fd = 40; p->fs = 0; p->fr = 30;
+        }
+}
 #define PROJ_COPY(o, i)                                                                                                  \
     do {                                                                                                                 \
         memset((o), 0, sizeof *(o));                                                                                     \
@@ -265,7 +277,7 @@ static void song_up_n(const uint8_t *head, const uint8_t *trk, uint32_t tsz, anm
         memcpy((o)->pan, (i)->pan, sizeof (o)->pan); memcpy((o)->send, (i)->send, sizeof (o)->send);                     \
         memcpy((o)->pre_idx, (i)->pre_idx, sizeof (o)->pre_idx); memcpy((o)->pre_mod, (i)->pre_mod, sizeof (o)->pre_mod);\
         for (u = 0; u < NLFO; u++) { (o)->lfo[u].tgt = 0xFF; (o)->lfo[u].rate = 3; }                                    \
-        proj_fxb_old(o);                                                                                                 \
+        proj_fxb_old(o); proj_drum_open(o);                                                                              \
         (o)->ver = PROJ_VER;                                                                                             \
     } while (0)
 static void proj_up7(const proj7_t *i, proj_t *o)   /* 1.0's: the reverb a HALL, the chorus at its old rate */
@@ -286,10 +298,18 @@ static void proj_up12(const proj12_t *i, proj_t *o)   /* 11's and 12's (11: its 
     PROJ_COPY(o, i); memcpy(o->fx, i->fx, 8); memcpy(o->lane, i->lane, sizeof o->lane); memcpy(o->lfo, i->lfo, sizeof o->lfo);
     if (i->ver == 12u) memcpy(o->fxb, i->fxb, 4);
 }
+static void proj_up17(const proj17_t *i, proj_t *o)   /* 2.4.1's tests': the FILTERS page's at rest */
+{
+    memset(o, 0, sizeof *o);
+    memcpy(o, i, sizeof *i);
+    proj_drum_open(o);
+    o->ver = PROJ_VER;
+}
 static void proj_up16(const proj16_t *i, proj_t *o)   /* 2.4's: all of it as it was, the INSERTs off */
 {
+    memset(o, 0, sizeof *o);
     memcpy(o, i, sizeof *i);
-    memset(o->ins, 0, sizeof o->ins);
+    proj_drum_open(o);
     o->ver = PROJ_VER;
 }
 static void proj_up15(const proj15_t *i, proj_t *o)   /* 2.3.1 .. 2.3.2's: the same but no CHORD2 */
@@ -335,7 +355,9 @@ static void proj_take(void)                     /* (in the interrupt) the loaded
         for (f = 0; f < FX_N; f++) vp_send[t][f] = proj_io.send[t][f];
         pre_idx[t] = proj_io.pre_idx[t]; pre_mod[t] = proj_io.pre_mod[t];
         for (f = 0; f < INS_N; f++) vp_ins[t][f] = (uint8_t)((proj_io.ins[t][f] ^ (f == INS_FLT ? 64u : 0u)) & 127u);
+        vp_tres[t] = (uint8_t)(proj_io.flt[t] & 127u);
     }
+    vp_mflt = (uint8_t)((proj_io.flt[4] ^ 64u) & 127u); vp_mreso = (uint8_t)(proj_io.flt[5] & 127u);
     fxp.drive = proj_io.fx[0]; fxp.size = proj_io.fx[1]; fxp.dtime = proj_io.fx[2] % FX_NDT; fxp.dfb = proj_io.fx[3];
     fxp.rtype = proj_io.fx[4] % RV_NTYPE; fxp.rtone = proj_io.fx[5]; fxp.rmod = proj_io.fx[6]; fxp.crate = proj_io.fx[7];
     fxp.dtone = proj_io.fxb[0]; fxp.dwide = proj_io.fxb[1]; fxp.tape = proj_io.fxb[2]; fxp.age = proj_io.fxb[3];
@@ -466,6 +488,7 @@ static void app_audio(int32_t *out, uint32_t n)
     if (vol < 32767)
         for (i = 0; i < 2u * n; i++) out[i] = (out[i] * vol) >> 15;
     punch_block(out, n);                        /* (FX held + a key: on the whole mix) */
+    vp_main_filter(out, n);                     /* (the MAIN FILTER) */
     fx_tape(out, n);                            /* (TAPE, AGE: the cassette's colour) */
     met_render(out, n);                         /* (the METRONOME: clean, after the colour) */
     lim_block(out, n);
@@ -634,8 +657,8 @@ static void put_hz(char *p, uint32_t hz)        /* 440Hz, 2.4k, 12k */
     else { p = put_u(p, hz / 1000u); put(p, "k"); }
 }
 
-enum { PG_STEPS, PG_OSC, PG_MIX, PG_FILTER, PG_VOICE, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SCALE2, PG_TKEY, PG_SEQ, PG_SEQ2, PG_SEQ3, PG_FX, PG_FX2, PG_FXR, PG_FXD, PG_FXK, PG_PRESET, PG_SAVE, PG_REC, PG_ARP, PG_EVO, PG_ANS, PG_LFO, PG_AUTO, PG_SETUP, PG_SETUP2, PG_SCENE, PG_MIXER, PG_QUICK, PG_NEW, PG_TUNE, PG_ANS2, PG_FXI, PG_N };
-static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "MIX", "FILTER", "VOICE", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "CHORD", "TRACK KEY", "SEQ", "STEPS", "OVERLAP", "SENDS", "COLOR", "REVERB", "DELAY", "DUCKING", "PRESETS", "PROJECTS", "REC", "ARP", "EVOLVE", "ANSWER", "LFO", "AUTOMATION", "SETUP", "LIGHTS", "", "MIXER", "QUICK", "NEW PROJECT", "TUNE", "ANSWER 2", "INSERT"};
+enum { PG_STEPS, PG_OSC, PG_MIX, PG_FILTER, PG_VOICE, PG_AMP, PG_FENV, PG_GLOBAL, PG_SCALE, PG_SCALE2, PG_TKEY, PG_SEQ, PG_SEQ2, PG_SEQ3, PG_FX, PG_FX2, PG_FXR, PG_FXD, PG_FXK, PG_PRESET, PG_SAVE, PG_REC, PG_ARP, PG_EVO, PG_ANS, PG_LFO, PG_AUTO, PG_SETUP, PG_SETUP2, PG_SCENE, PG_MIXER, PG_QUICK, PG_NEW, PG_TUNE, PG_ANS2, PG_FXI, PG_FLT, PG_N };
+static const char *const PAGE_NAME[PG_N] = {"STEPS", "OSC", "MIX", "FILTER", "VOICE", "AMP ENV", "FILTER ENV", "GLOBAL", "SCALE", "CHORD", "TRACK KEY", "SEQ", "STEPS", "OVERLAP", "SENDS", "COLOR", "REVERB", "DELAY", "DUCKING", "PRESETS", "PROJECTS", "REC", "ARP", "EVOLVE", "ANSWER", "LFO", "AUTOMATION", "SETUP", "LIGHTS", "", "MIXER", "QUICK", "NEW PROJECT", "TUNE", "ANSWER 2", "INSERT", "FILTERS"};
 /* SAVE, OCT+: the NEW PROJECT page's templates (proj_new) */
 enum { TPL_NONE, TPL_MELODIC, TPL_COMBO, TPL_ANSWERS, TPL_N };
 static const char *const TPL_NAME[TPL_N] = {"NONE", "ALL MELODIC", "COMBO", "ALL ANSWERS"};
@@ -754,6 +777,7 @@ enum { AT_CUT, AT_RESO, AT_ENV, AT_A, AT_D, AT_S, AT_R, AT_FA, AT_FD, AT_FS, AT_
        AT_CHRD, AT_VOIC,                        /* (14: CHORDS, a track's chord kind and voicing) */
        AT_PITCH,                                /* (14: TUNE, a track's PITCH) */
        AT_BITS, AT_RATE, AT_COMP, AT_DJF,       /* (17: a track's INSERT) */
+       AT_TRES, AT_MFLT, AT_MRESO,              /* (18: the track FILTER's resonance, the MAIN FILTER, its resonance) */
        AT_N };                                  /* (kept in the projects: new ones only ever at the end) */
 _Static_assert(AT_N == AT_COUNT, "AT_COUNT is AT_N");
 #define AT_IS_GLOBAL(t) (((t) >= AT_SWING && (t) < AT_WIDTH) || (t) == AT_DUCK || (t) == AT_DREL)   /* (all the tracks':
@@ -763,7 +787,7 @@ static const char *const AT_NAME[AT_N] = {"CUTOFF", "RESO", "FLT ENV", "ATTACK",
     "F ATTACK", "F DECAY", "F SUSTAIN", "F RELEASE", "SUB", "NOISE", "PW", "FM INDEX", "FM FDBK", "FM DECAY", "VOLUME",
     "PAN", "DIST", "CHORUS", "REVERB", "DELAY", "SWING", "RV DECAY", "RV TONE", "RV MOD", "DRIVE", "CHO RATE", "FEEDBACK",
     "DLY TONE", "DLY WIDE", "TAPE", "AGE", "WIDTH", "DRIFT", "DUCK", "DUCK REL", "CHORD", "VOICING", "PITCH",
-    "BITS", "RATE", "COMP", "FILTER"};
+    "BITS", "RATE", "COMP", "FILTER", "RESO", "MAIN FILTER", "MAIN RESO"};
 static uint8_t *at_ptr(uint32_t tgt, uint32_t t)   /* the byte a target is, on track t */
 {
     anm_patch_t *p = &anm_patch[t & 3u];
@@ -785,6 +809,9 @@ static uint8_t *at_ptr(uint32_t tgt, uint32_t t)   /* the byte a target is, on t
     case AT_CHRD: return &anm.trk[t & 3u].chrdv;   case AT_VOIC: return &anm.trk[t & 3u].voicv;
     case AT_PITCH: return &vp_pitch[t & 3u];
     case AT_BITS: case AT_RATE: case AT_COMP: case AT_DJF: return &vp_ins[t & 3u][tgt - AT_BITS];
+    case AT_TRES: return &vp_tres[t & 3u];
+    case AT_MFLT: return &vp_mflt;
+    case AT_MRESO: return &vp_mreso;
     default: return &anm.trk[t & 3u].drift;
     }
 }
@@ -792,7 +819,8 @@ static uint32_t knob_tgt(uint32_t pg, uint32_t i)   /* what KNOB i sweeps on pag
 {
     const anm_patch_t *p = &anm_patch[sel];
     static const uint8_t AMP[4] = {AT_A, AT_D, AT_S, AT_R}, FENV[4] = {AT_FA, AT_FD, AT_FS, AT_FR};
-    if (fx_down && pg == page) return i == 3u ? AT_DJF : 0xFFu;   /* (FX held: KNOB 4 the track's FILTER, the rest nothing) */
+    if (fx_down && pg == page) return i == 3u ? AT_DJF : i == 2u ? AT_MFLT : 0xFFu;   /* (FX held: KNOB 3 the MAIN FILTER,
+                                                 * KNOB 4 the track's, the rest nothing) */
     switch (pg) {
     case PG_STEPS: return i == 0u ? AT_VOL : i == 2u ? AT_SWING : i == 3u ? AT_PAN : 0xFFu;
     case PG_FX: return AT_S0 + i;
@@ -800,7 +828,8 @@ static uint32_t knob_tgt(uint32_t pg, uint32_t i)   /* what KNOB i sweeps on pag
     case PG_FX2: return i == 0u ? AT_DRIVE : i == 1u ? AT_CRATE : i == 2u ? AT_TAPE : AT_AGE;
     case PG_FXD: return i == 1u ? AT_FEED : i == 2u ? AT_DTONE : i == 3u ? AT_DWIDE : 0xFFu;
     case PG_FXK: return i == 0u ? AT_DUCK : i == 2u ? AT_DREL : 0xFFu;
-    case PG_FXI: return AT_BITS + (i & 3u);
+    case PG_FXI: return i < 3u ? AT_BITS + i : 0xFFu;
+    case PG_FLT: return i == 0u ? AT_DJF : i == 1u ? AT_TRES : i == 2u ? AT_MFLT : AT_MRESO;
     case PG_SCALE2: return i == 0u ? AT_CHRD : i == 1u ? AT_VOIC : 0xFFu;
     case PG_TUNE: return i == 0u ? AT_PITCH : 0xFFu;
     case PG_VOICE: return p->engine == ENG_DRUM ? 0xFFu : i == 2u ? AT_WIDTH : i == 3u ? AT_DRIFT : 0xFFu;
@@ -814,7 +843,7 @@ static uint32_t knob_tgt(uint32_t pg, uint32_t i)   /* what KNOB i sweeps on pag
         return i == 0u ? AT_SUB : i == 1u ? AT_NOISE : i == 2u && p->swave == SUBW_PULSE ? AT_PW : 0xFFu;
     case PG_FILTER: return i == 1u ? AT_CUT : i == 2u ? AT_RESO : i == 3u ? AT_ENV : 0xFFu;
     case PG_AMP: return p->engine == ENG_DRUM ? 0xFFu : AMP[i & 3u];
-    case PG_FENV: return p->engine == ENG_DRUM ? 0xFFu : FENV[i & 3u];
+    case PG_FENV: return FENV[i & 3u];          /* (a drum track's too: its FILTER's envelope, each hit) */
     default: return 0xFFu;
     }
 }
@@ -1079,19 +1108,27 @@ static void ins_knobs(knob_t k[4])              /* FX 6/6: the selected track's 
     else put(k[1].value, "OFF");
     k[2].label = "COMP"; k[2].bar = q[INS_COMP];
     if (q[INS_COMP]) put(put_u(k[2].value, q[INS_COMP] * 100u / 127u), "%"); else put(k[2].value, "OFF");
-    k[3].label = "FILTER"; k[3].bar = q[INS_FLT]; ins_flt_put(k[3].value, q[INS_FLT]);
+}
+static void flt_knobs(knob_t k[4])              /* GLO 2/3: the selected track's FILTER, its resonance; the MAIN's */
+{
+    k[0].label = "FILTER"; k[0].bar = vp_ins[sel][INS_FLT]; ins_flt_put(k[0].value, vp_ins[sel][INS_FLT]);
+    k[1].label = "RESO"; k[1].bar = vp_tres[sel]; put(put_u(k[1].value, vp_tres[sel] * 100u / 127u), "%");
+    k[2].label = "MAIN"; k[2].bar = vp_mflt; ins_flt_put(k[2].value, vp_mflt);
+    k[3].label = "M RESO"; k[3].bar = vp_mreso; put(put_u(k[3].value, vp_mreso * 100u / 127u), "%");
 }
 static void page_knobs(knob_t k[4])             /* what the four knobs are on this page, and their values now */
 {
     const anm_patch_t *p = &anm_patch[sel];
     uint32_t i;
     for (i = 0; i < 4u; i++) { k[i].label = 0; k[i].value[0] = 0; k[i].bar = -1; }
-    if (fx_down) {                              /* FX held: KNOB 4 the track's FILTER (the INSERT's), the others nothing */
+    if (fx_down) {                              /* FX held: KNOB 3 the MAIN FILTER, KNOB 4 the track's, the others nothing */
+        k[2].label = "MAIN"; k[2].bar = vp_mflt; ins_flt_put(k[2].value, vp_mflt);
         k[3].label = "FILTER"; k[3].bar = vp_ins[sel][INS_FLT]; ins_flt_put(k[3].value, vp_ins[sel][INS_FLT]);
         return;
     }
     switch (page) {
     case PG_FXI: ins_knobs(k); break;
+    case PG_FLT: flt_knobs(k); break;
     case PG_STEPS:
         k[0].label = "VOLUME"; put_u(k[0].value, (uint32_t)vp_level[sel] * 100u / 127u); k[0].bar = vp_level[sel];
         {                                       /* the track's octave: -2 .. +2 */
@@ -1400,8 +1437,10 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
         k[2].label = "RESO"; put_u(k[2].value, p->reso); k[2].bar = p->reso;
         k[3].label = "ENV"; put_u(k[3].value, p->envamt); k[3].bar = p->envamt;
         break;
-    default: {                                  /* the two envelopes */
+    default: {                                  /* the two envelopes (a drum track: the filter's alone; the kit's sounds
+                                                 * have their own) */
         const uint8_t *e = page == PG_AMP ? &p->a : &p->fa;
+        if (page == PG_AMP && p->engine == ENG_DRUM) break;
         k[0].label = "ATK"; put_ms(k[0].value, ANM_ENV_MS[e[0] & 127u]); k[0].bar = e[0];
         k[1].label = "DEC"; put_ms(k[1].value, ANM_ENV_MS[e[1] & 127u]); k[1].bar = e[1];
         k[2].label = "SUS"; put(put_u(k[2].value, (uint32_t)e[2] * 100u / 127u), "%"); k[2].bar = e[2];
@@ -1413,7 +1452,8 @@ static void page_knobs(knob_t k[4])             /* what the four knobs are on th
 static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on this page: heard at once */
 {
     anm_patch_t *p = &anm_patch[sel];
-    if (fx_down) {                              /* FX held: KNOB 4 the track's FILTER; the others do nothing */
+    if (fx_down) {                              /* FX held: KNOB 3 the MAIN FILTER, KNOB 4 the track's; the others nothing */
+        if (i == 2u) vp_mflt = (uint8_t)clamp127(vp_mflt + e);
         if (i == 3u) vp_ins[sel][INS_FLT] = (uint8_t)clamp127(vp_ins[sel][INS_FLT] + e);
         fx_used = 1;                            /* (let go: no page turned) */
         return;
@@ -1421,8 +1461,13 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
     if (page == PG_PRESET || page == PG_OSC || page == PG_MIX || page == PG_FILTER || page == PG_AMP || page == PG_FENV) pre_mod[sel] = 1;
     switch (page) {
     case PG_FXI:
-        if (i == 3u) vp_ins[sel][INS_FLT] = (uint8_t)clamp127(vp_ins[sel][INS_FLT] + e);
-        else vp_ins[sel][i] = (uint8_t)clamp127(vp_ins[sel][i] + 2 * e);
+        if (i < 3u) vp_ins[sel][i] = (uint8_t)clamp127(vp_ins[sel][i] + 2 * e);
+        break;
+    case PG_FLT:                                /* (the FILTERS: a notch at a time, the middle easy to find) */
+        if (i == 0u) vp_ins[sel][INS_FLT] = (uint8_t)clamp127(vp_ins[sel][INS_FLT] + e);
+        if (i == 1u) vp_tres[sel] = (uint8_t)clamp127(vp_tres[sel] + 2 * e);
+        if (i == 2u) vp_mflt = (uint8_t)clamp127(vp_mflt + e);
+        if (i == 3u) vp_mreso = (uint8_t)clamp127(vp_mreso + 2 * e);
         break;
     case PG_REC: {
         anm_track_t *tk = &anm.trk[sel];
@@ -1731,6 +1776,7 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
         break;
     default: {
         uint8_t *f = (page == PG_AMP ? &p->a : &p->fa) + i;
+        if (page == PG_AMP && p->engine == ENG_DRUM) break;
         *f = (uint8_t)clamp127(*f + 2 * e);
     }
     }
@@ -2049,7 +2095,7 @@ static void vis_mixer(void)                     /* GLO 1/2: a fader a track (mut
 {
     uint32_t t;
     const int32_t top = 30, h = 92;
-    vis_title("MIXER", "1/2", C_ACC);
+    vis_title("MIXER", "1/3", C_ACC);
     for (t = 0; t < 5u; t++) {
         int32_t x = 14 + (int32_t)t * 44, lv = t < 4u ? vp_level[t] : (int32_t)MST_VOL(), f = lv * h / 127;
         int heard = t == 4u || (!anm.trk[t].mute && (!anm.solo || anm.solo >> t & 1u));
@@ -2096,7 +2142,7 @@ static void vis_global(void)                    /* GLO: the settings of the whol
 {
     char l[40], *q;
     uint32_t j, top = 0, now = cpu_h_avg[(cpu_hi + CPU_NH - 1u) % CPU_NH];
-    vis_title("GLOBAL", 0, C_ACC);
+    vis_title("GLOBAL", "3/3", C_ACC);
     q = put(l, "MIDI CHANNEL  "); if (set.ch) put_u(q, set.ch); else put(q, "OMNI");
     tx(12, 24, l, C_TXT);
     text_c(120, 40, set.ch ? "IN AND OUT ON THAT CHANNEL" : "IN: EVERY CHANNEL, OUT: 1", C_OFF);
@@ -2877,16 +2923,54 @@ static void vis_punch(void)                     /* FX held: the PUNCH-IN on the 
         text_c(120, 130, PK_NAME[cur], C_TXT);
     } else text_c(120, 124, "HOLD A WHITE KEY 1-8", C_OFF);
     text_c(120, 142, cur <= PK_STUTTER && cur != PK_OFF ? "THE DELAY RESTS MEANWHILE" : "THE KEY LET GO: BACK", C_OFF);
-    {                                           /* KNOB 4: the selected track's FILTER, a bar from the middle */
-        char s[32], *q;
-        uint32_t v = vp_ins[sel][INS_FLT];
-        int32_t c = 120, w = ((int32_t)v - 64) * 90 / 64;
-        q = put(s, "T"); q = put_u(q, sel + 1u); q = put(q, " FILTER "); ins_flt_put(q, v);
-        tx(12, 158, s, v == 64u ? C_OFF : TRACK_COL[sel]);
-        tx(228 - tw("KNOB 4"), 158, "KNOB 4", C_OFF);
-        cv_rect(30, 171, 180, 1, C_GRID); cv_rect(c, 168, 1, 7, C_OFF);
-        if (w) cv_rect(w > 0 ? c : c + w, 169, w > 0 ? w : -w, 5, TRACK_COL[sel]);
+    {                                           /* KNOB 3: the MAIN FILTER; KNOB 4: the selected track's; each a bar from
+                                                 * its middle */
+        static const char *const NM[2] = {"MAIN ", "T1 "};
+        uint32_t j;
+        for (j = 0; j < 2u; j++) {
+            char s[24], *q = put(s, NM[j]);
+            uint32_t v = j ? vp_ins[sel][INS_FLT] : vp_mflt;
+            int32_t x0 = j ? 126 : 12, c = x0 + 51, w = ((int32_t)v - 64) * 50 / 64;
+            uint16_t col = j ? TRACK_COL[sel] : C_ACC;
+            if (j) s[1] = (char)('1' + sel);
+            ins_flt_put(q, v);
+            tx(x0, 156, s, v == 64u ? C_OFF : col);
+            cv_rect(x0, 170, 102, 1, C_GRID); cv_rect(c, 167, 1, 7, C_OFF);
+            if (w) cv_rect(w > 0 ? c : c + w, 168, w > 0 ? w : -w, 5, col);
+        }
     }
+}
+static void vis_flt_curve(int32_t x0, int32_t y0, uint32_t v, uint32_t reso, uint16_t col)   /* a DJ filter's curve, in a
+                                                 * 104 x 56 box: flat, then falling past the cutoff (LP) or rising to it */
+{
+    uint32_t lp = v < 64u, d = lp ? 64u - v : v - 64u, idx = lp ? 250u - d * 200u / 64u : 10u + d * 200u / 63u;
+    int32_t cx = (int32_t)idx * 100 / 255, x, py = 0, bump = 1 + (int32_t)reso * 10 / 127;
+    cv_rect(x0, y0, 104, 56, C_GRID); cv_rect(x0 + 1, y0 + 1, 102, 54, C_BG);
+    for (x = 0; x < 100; x++) {
+        int32_t y = y0 + 18, dd = x - cx, ad = dd > 0 ? dd : -dd;
+        if (v != 64u) {
+            if (lp ? dd > 0 : dd < 0) y += ad * 2;
+            if (ad < 8) y -= bump * (8 - ad) / 8;   /* (its resonance) */
+        }
+        if (y > y0 + 53) y = y0 + 53;
+        if (y < y0 + 2) y = y0 + 2;
+        if (x) cv_line(x0 + 2 + x - 1, py, x0 + 2 + x, y, v == 64u ? C_OFF : col);
+        py = y;
+    }
+}
+static void vis_filters(void)                   /* GLO 2/3: the selected track's FILTER and the MAIN one, their curves */
+{
+    char s[24], *q;
+    vis_title("FILTERS", "2/3", C_ACC);
+    q = put(s, "T"); q = put_u(q, sel + 1u); put(q, " FILTER");
+    tx(12, 24, s, TRACK_COL[sel]); tx(124, 24, "MAIN FILTER", C_ACC);
+    vis_flt_curve(12, 36, vp_ins[sel][INS_FLT], vp_tres[sel], TRACK_COL[sel]);
+    vis_flt_curve(124, 36, vp_mflt, vp_mreso, C_ACC);
+    ins_flt_put(s, vp_ins[sel][INS_FLT]); text_c(64, 98, s, vp_ins[sel][INS_FLT] == 64u ? C_OFF : C_TXT);
+    ins_flt_put(s, vp_mflt); text_c(176, 98, s, vp_mflt == 64u ? C_OFF : C_TXT);
+    text_c(120, 118, "LEFT: LOW-PASS   RIGHT: HIGH-PASS", C_OFF);
+    text_c(120, 132, "ALSO FX HELD: KNOB 3 MAIN, 4 TRACK", C_OFF);
+    vis_tracks();
 }
 static void vis_insert(void)                    /* FX 6/6: the selected track's INSERT: a wave as BITS and RATE leave it,
                                                  * the FILTER's curve, COMP squeezing now */
@@ -2897,36 +2981,20 @@ static void vis_insert(void)                    /* FX 6/6: the selected track's 
     int32_t x, py = 0;
     w = put(s, "T"); w = put_u(w, sel + 1u); put(w, " INSERT");
     vis_title(s, "6/6", col);
-    tx(12, 24, "BITS  RATE", C_OFF); tx(124, 24, "FILTER", C_OFF);
-    cv_rect(12, 36, 104, 56, C_GRID); cv_rect(13, 37, 102, 54, C_BG);
-    cv_rect(124, 36, 104, 56, C_GRID); cv_rect(125, 37, 102, 54, C_BG);
-    {                                           /* the wave: two turns of a sine, held RATE's frames, stepped by BITS */
+    tx(12, 24, "BITS  RATE", C_OFF);
+    tx(228 - tw("FILTERS: GLO 2/3"), 24, "FILTERS: GLO 2/3", C_OFF);
+    cv_rect(12, 36, 216, 56, C_GRID); cv_rect(13, 37, 214, 54, C_BG);
+    {                                           /* the wave: four turns of a sine, held RATE's frames, stepped by BITS */
         int32_t hw = 1 + q[INS_RATE] * 12 / 127, lev = q[INS_BITS] ? 2 + (127 - q[INS_BITS]) * 14 / 127 : 0, hold = 0;
-        for (x = 0; x < 100; x++) {
+        for (x = 0; x < 212; x++) {
             int32_t y;
-            if (x % hw == 0) hold = sc_sin((uint32_t)x * 85899346u);   /* (2 turns in 100) */
+            if (x % hw == 0) hold = sc_sin((uint32_t)x * 81037118u);   /* (4 turns in 212) */
             y = hold;
             if (lev) y = (y * lev + (y >= 0 ? 16384 : -16384)) / 32768 * 32768 / lev;
             y = 64 - y * 24 / 32768;
             if (x) cv_line(14 + x - 1, py, 14 + x, y, q[INS_BITS] || q[INS_RATE] ? col : C_OFF);
             py = y;
         }
-    }
-    {                                           /* the FILTER: flat, then falling past the cutoff (LP), or rising to it (HP) */
-        uint32_t v = q[INS_FLT], lp = v < 64u, d = lp ? 64u - v : v - 64u, idx = lp ? 250u - d * 200u / 64u : 10u + d * 200u / 63u;
-        int32_t cx = (int32_t)idx * 100 / 255;
-        for (x = 0; x < 100; x++) {
-            int32_t y = 48, dd = x - cx;
-            if (v != 64u) {
-                if (lp ? dd > 0 : dd < 0) y += (dd > 0 ? dd : -dd) * 2;
-                else if (dd > -6 && dd < 6) y -= 3 - (dd > 0 ? dd : -dd) / 2;   /* (its resonance, a little) */
-            }
-            if (y > 89) y = 89;
-            if (x) cv_line(126 + x - 1, py, 126 + x, y, v == 64u ? C_OFF : col);
-            py = y;
-        }
-        ins_flt_put(put(s, ""), v);
-        text_c(176, 96, v == 64u ? "OFF" : s, v == 64u ? C_OFF : C_TXT);
     }
     {                                           /* COMP: its squeeze now, a bar from the right */
         int32_t g = vp_ins_gr[sel], red = (4096 - (g > 4096 ? 4096 : g)) * 216 / 4096;
@@ -3135,6 +3203,7 @@ static void draw_visual(void)
         if (page == PG_FX || page == PG_FX2 || page == PG_FXD) { vis_fx(); goto out; }
         if (page == PG_FXK) { vis_duck(); goto out; }
         if (page == PG_FXI) { vis_insert(); goto out; }
+        if (page == PG_FLT) { vis_filters(); goto out; }
         if (page == PG_FXR) { vis_reverb(); goto out; }
         if (page == PG_PRESET) { vis_presets(); goto out; }
         if (page == PG_SAVE) { vis_projects(); goto out; }
@@ -3160,7 +3229,8 @@ static void draw_visual(void)
         if (p->engine == ENG_DRUM && page == PG_VOICE) {
             text_c(120, 70, "DRUMS: EACH HIT ITS VOICE", C_OFF); text_c(120, 88, "NO MONO, NO GLIDE", C_OFF);
         }
-        else if (p->engine == ENG_DRUM && page != PG_OSC) {   /* (the kit shapes its own sounds) */
+        else if (p->engine == ENG_DRUM && page != PG_OSC && page != PG_FILTER && page != PG_FENV) {   /* (the kit shapes its
+                                                 * own sounds; the FILTER, its ENV: the whole track's) */
             text_c(120, 70, "DRUM KIT: ITS SOUNDS", C_OFF); text_c(120, 88, "HAVE THEIR OWN SHAPE", C_OFF);
         }
         else if (page == PG_OSC && p->engine == ENG_DRUM) vis_kit(p);
@@ -3222,6 +3292,7 @@ static void proj_note(uint32_t i)               /* the page's summary of project
 static int proj_read(uint32_t i)                /* project i into proj_io, whichever version it was saved by; 0: done */
 {
     if (!blob_load(i, &proj_io, sizeof proj_io) && proj_io.ver == PROJ_VER) return 0;
+    if (!blob_load(i, &legacy.j, sizeof legacy.j) && legacy.j.ver == 17u) { proj_up17(&legacy.j, &proj_io); return 0; }
     if (!blob_load(i, &legacy.i, sizeof legacy.i) && legacy.i.ver == 16u) { proj_up16(&legacy.i, &proj_io); return 0; }
     if (!blob_load(i, &legacy.h, sizeof legacy.h) && legacy.h.ver == 15u) { proj_up15(&legacy.h, &proj_io); return 0; }
     if (!blob_load(i, &legacy.g, sizeof legacy.g) && legacy.g.ver == 14u) { proj_up14(&legacy.g, &proj_io); return 0; }
@@ -3257,6 +3328,9 @@ static void lfo_unsway(proj_t *o)               /* in a project being kept: the 
             o->ins[at / INS_N][at % INS_N] = (uint8_t)(lfo_base[l] ^ (at % INS_N == INS_FLT ? 64 : 0));
             continue;
         }
+        else if (v >= vp_tres && v < vp_tres + ANM_TRACKS) w = o->flt + (v - vp_tres);
+        else if (v == &vp_mflt) { o->flt[4] = (uint8_t)(lfo_base[l] ^ 64); continue; }
+        else if (v == &vp_mreso) w = o->flt + 5;
         else if (v >= &vp_send[0][0] && v < &vp_send[0][0] + ANM_TRACKS * FX_N) w = &o->send[0][0] + (v - &vp_send[0][0]);
         else if (v >= (uint8_t *)&anm && v < (uint8_t *)(&anm + 1)) w = (uint8_t *)&o->song + (v - (uint8_t *)&anm);   /* (the
                                                  * swing, a track's WIDTH, DRIFT) */
@@ -3296,6 +3370,8 @@ static void proj_fill(proj_t *o)                 /* the music as it is now, into
     for (t = 0; t < ANM_TRACKS; t++) o->rsv[t] = (uint8_t)(vp_pitch[t] ^ 64u);   /* (PITCH, as proj_take reads it) */
     for (t = 0; t < ANM_TRACKS; t++)
         for (f = 0; f < INS_N; f++) o->ins[t][f] = (uint8_t)(vp_ins[t][f] ^ (f == INS_FLT ? 64u : 0u));   /* (FILTER: 0 off) */
+    for (t = 0; t < ANM_TRACKS; t++) o->flt[t] = vp_tres[t];
+    o->flt[4] = (uint8_t)(vp_mflt ^ 64u); o->flt[5] = vp_mreso;
     lfo_unsway(o);
 }
 /* ---- the autosave: the music as it is, kept in flash (slot 0, apart from the 8 projects) once it changed and the
@@ -3381,7 +3457,7 @@ static const char *const SCALE_SHORT[ANM_NSCALE] = {"MAJ", "MIN", "DOR", "PN-", 
  * Not saved till you hold a key */
 static const char *const TPL_ABOUT[TPL_N] = {"EMPTY, THE SOUNDS KEPT", "PLUCK, PAD, KEYS, BASS", "LEAD, CHORDS, BASS, DRUMS",
                                              "KEYS > T1 > T2 > T3 > T4"};
-static const anm_patch_t TPL_DRUMS = {ENG_DRUM, SUBW_SAW, CHIPW_1B, 40, 0, 0, FLT_HP, 90, 20, 0, 0, 30, 0, 20, 0, 30, 0, 20, 0};
+static const anm_patch_t TPL_DRUMS = {ENG_DRUM, SUBW_SAW, CHIPW_1B, 40, 0, 0, FLT_LP, 127, 0, 0, 0, 30, 0, 20, 0, 40, 0, 30, 0};
 static void tpl_sound(uint32_t t, const char *name, int32_t oct)   /* a preset by its name on track t of proj_io */
 {
     uint32_t i;
@@ -3416,7 +3492,8 @@ static void proj_new(uint32_t tpl)
     proj_io.song.solo = 0;
     for (i = 0; i < NLANE; i++) proj_io.lane[i].used = 0;
     for (i = 0; i < NLFO; i++) proj_io.lfo[i].tgt = 0xFF;
-    memset(proj_io.ins, 0, sizeof proj_io.ins);   /* (the INSERTs off: a new project starts clean) */
+    memset(proj_io.ins, 0, sizeof proj_io.ins); memset(proj_io.flt, 0, sizeof proj_io.flt);   /* (the INSERTs, the FILTERS
+                                                 * off: a new project starts clean) */
     if (tpl == TPL_MELODIC) {
         tpl_sound(0, "FM PLUCK", 0); tpl_sound(1, "GLASS PAD", 0); tpl_sound(2, "RHODES", -1); tpl_sound(3, "DEEP SUB", -1);
     } else if (tpl == TPL_COMBO) {
@@ -3559,6 +3636,9 @@ static void app_init(void)
     }
     {                                           /* where we were (saved by this version or an older one) */
         int ok = !slot_load(AUTO_SLOT, &auto_io, sizeof auto_io) && auto_io.p.ver == PROJ_VER;
+        if (!ok && !slot_load(AUTO_SLOT, &legacy.sj, sizeof legacy.sj) && legacy.sj.p.ver == 17u) {
+            proj_up17(&legacy.sj.p, &auto_io.p); auto_io.cur = legacy.sj.cur; auto_io.sel = legacy.sj.sel; ok = 1;
+        }
         if (!ok && !slot_load(AUTO_SLOT, &legacy.si, sizeof legacy.si) && legacy.si.p.ver == 16u) {
             proj_up16(&legacy.si.p, &auto_io.p); auto_io.cur = legacy.si.cur; auto_io.sel = legacy.si.sel; ok = 1;
         }
@@ -3857,7 +3937,8 @@ static void app_step(void)
         else if (page == PG_SCALE || page == PG_SCALE2 || page == PG_TKEY)
             page = (uint32_t)(PG_SCALE + step_in((int32_t)(page - PG_SCALE), e, 3));   /* (SCALE, CHORD, TRACK KEY) */
         else if (page == PG_LFO || page == PG_AUTO) page = e > 0 ? PG_AUTO : PG_LFO;
-        else if (page == PG_MIXER || page == PG_GLOBAL) page = e > 0 ? PG_GLOBAL : PG_MIXER;
+        else if (page == PG_MIXER || page == PG_FLT || page == PG_GLOBAL)   /* (MIXER, FILTERS, GLOBAL) */
+            page = page == PG_MIXER ? (e > 0 ? PG_FLT : PG_MIXER) : page == PG_FLT ? (e > 0 ? PG_GLOBAL : PG_MIXER) : (e > 0 ? PG_GLOBAL : PG_FLT);
         else if (page == PG_NEW) tpl_sel = (uint32_t)step_in((int32_t)tpl_sel, e, TPL_N);
         else if (page == PG_SETUP || page == PG_SETUP2) page = e > 0 ? PG_SETUP2 : PG_SETUP;
         else if (page == PG_ARP || page == PG_EVO || page == PG_ANS || page == PG_ANS2) {
@@ -3905,7 +3986,7 @@ static void app_step(void)
         boot_title = 0; page = PG_PRESET; edit = 0;
     }
     if (rel & (1u << BTN_GLO) && glo_down) {    /* GLO let go: a tap (short, no key used) opens or closes GLOBAL */
-        if (!glo_used && fm1_ms - glo_t < 400u) { page = page == PG_MIXER ? PG_GLOBAL : page == PG_GLOBAL ? PG_STEPS : PG_MIXER; edit = 0; }
+        if (!glo_used && fm1_ms - glo_t < 400u) { page = page == PG_MIXER ? PG_FLT : page == PG_FLT ? PG_GLOBAL : page == PG_GLOBAL ? PG_STEPS : PG_MIXER; edit = 0; }
         glo_down = 0;
     }
     for (k = 0; k < 4u; k++)
@@ -3944,7 +4025,7 @@ static void app_step(void)
     led_btn(BTN_EDIT, page == PG_OSC || page == PG_MIX || page == PG_FILTER || page == PG_VOICE || page == PG_TUNE);
     led_btn(BTN_ENV, page == PG_AMP || page == PG_FENV);
     led_btn(BTN_HOME, page == PG_STEPS || page == PG_SETUP || page == PG_SETUP2);
-    led_btn(BTN_GLO, page == PG_GLOBAL || page == PG_MIXER || glo_down);
+    led_btn(BTN_GLO, page == PG_GLOBAL || page == PG_MIXER || page == PG_FLT || glo_down);
     led_btn(BTN_SAVE, page == PG_SAVE || page == PG_NEW);
     led_btn(BTN_LFO, page == PG_LFO || page == PG_AUTO);
     led_btn(BTN_ARP, page == PG_ARP || page == PG_EVO || page == PG_ANS || page == PG_ANS2 || (anm.trk[sel].arp && arp_note[sel]));
@@ -4000,7 +4081,8 @@ static void app_step(void)
         dirty = 0;
     }
     if (boot_title && fm1_ms > 3600u) { boot_title = 0; if (page == PG_SCENE) page = PG_STEPS; }
-    if (page == PG_SCENE) {                     /* the sunset: 15 frames a second, the whole screen */
+    if (page == PG_SCENE && pk_cur == PK_OFF && !(fx_down && (fx_used || fm1_ms - fx_t >= 250u))) {   /* the sunset: 15
+                                                 * frames a second, the whole screen (FX held: the PUNCH-IN over it) */
         static uint32_t frame_t;
         idle_ok = 1;
         if (fm1_ms - frame_t >= (boot_title ? 33u : 66u)) {
@@ -4029,6 +4111,8 @@ static void app_step(void)
     st = sig_bytes(st, (const uint8_t *)&anm_patch[sel], sizeof anm_patch[sel]);
     st = (st ^ anm.trk[sel].vmode ^ (uint32_t)anm.trk[sel].glide << 4 ^ (uint32_t)anm.trk[sel].width << 12 ^ (uint32_t)anm.trk[sel].drift << 20 ^ (uint32_t)(uint8_t)anm.trk[sel].dshift << 26 ^ (uint32_t)anm.trk[sel].mode << 9) * 16777619u;
     st = sig_bytes(st, pre_idx, ANM_TRACKS); st = sig_bytes(st, pre_mod, ANM_TRACKS);
+    st = sig_bytes(st, vp_ins[sel], INS_N); st = (st ^ vp_tres[sel] ^ (uint32_t)vp_mflt << 8 ^ (uint32_t)vp_mreso << 16) * 16777619u;   /* (INSERT,
+                                                 * the FILTERS) */
     st = (st ^ (rec_down && fm1_ms - rec_t >= 400u ? (fm1_ms - rec_t) / 40u + 1u : 0u) ^ (uint32_t)(fm1_ms - rec_clr_t < 1200u) << 20 ^ rec_cleared << 21) * 16777619u;
     if (page == PG_SEQ && anm.trk[sel].mode == ANM_MODE_BALLS)
         st = (st ^ (uint32_t)anm_pl[sel].bx[0] ^ (uint32_t)anm_pl[sel].by[1] << 7 ^ (uint32_t)anm_pl[sel].bx[2] << 13 ^ anm_pl[sel].b_hit << 28 ^ anm_pl[sel].pos << 3) * 16777619u;
