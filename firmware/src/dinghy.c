@@ -264,10 +264,7 @@ static void proj_drum_open(proj_t *o)           /* before 2.4.1 a drum track's f
 {
     uint32_t t;
     for (t = 0; t < ANM_TRACKS; t++)
-        if (o->patch[t].engine == ENG_DRUM) {
-            anm_patch_t *p = &o->patch[t];
-            p->fmode = FLT_LP; p->cutoff = 127; p->reso = 0; p->envamt = 0; p->fa = 0; p->fd = 40; p->fs = 0; p->fr = 30;
-        }
+        if (o->patch[t].engine == ENG_DRUM) vp_drum_open(&o->patch[t]);
 }
 #define PROJ_COPY(o, i)                                                                                                  \
     do {                                                                                                                 \
@@ -1721,7 +1718,12 @@ static void knob_turn(uint32_t i, int32_t e)    /* KNOB i turned e detents on th
         break;
     }
     case PG_OSC:
-        if (i == 0u) p->engine = (uint8_t)step_in(p->engine, e, ENG_N);
+        if (i == 0u) {
+            uint32_t was = p->engine;
+            p->engine = (uint8_t)step_in(p->engine, e, ENG_N);
+            if (p->engine == ENG_DRUM && was != ENG_DRUM) vp_drum_open(p);   /* (to the drums: the kit as it is, its filter
+                                                 * open; the synth's would muffle it) */
+        }
         if (i == 0u && p->engine == ENG_FM && !p->fmidx && !p->fmr2) {   /* (FM for the first time: a sound to start from) */
             p->fmalg = 4; p->fmr2 = 1; p->fmr3 = 1; p->fmr4 = 3; p->fmidx = 60; p->fmdec = 40; p->fmfb = 0;
         }

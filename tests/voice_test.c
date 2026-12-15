@@ -65,7 +65,7 @@ int main(int argc, char **argv)
     if (argc > 1 && !strcmp(argv[1], "benchdrum")) {   /* 8 drum hits sounding at once, again and again (808 and
                                                    ACOUSTIC), all four effects at work */
         uint32_t b, l;
-        for (v = 0; v < 4; v++) { anm_patch[v].engine = ENG_DRUM; anm_patch[v].kit = (uint8_t)(v == 3 ? 2 : v & 1); vp_send[v][0] = vp_send[v][1] = vp_send[v][2] = vp_send[v][3] = 60; }
+        for (v = 0; v < 4; v++) { anm_patch[v].engine = ENG_DRUM; vp_drum_open(&anm_patch[v]); anm_patch[v].kit = (uint8_t)(v == 3 ? 2 : v & 1); vp_send[v][0] = vp_send[v][1] = vp_send[v][2] = vp_send[v][3] = 60; }
         for (b = 0; b < 1000; b++) {
             if (b % 12u == 0u) for (l = 0; l < ANM_NV; l++) vp_note_on(l % 4u, ANM_DRUM_NOTE[(l * 5u + b / 12u) % 16u], 120, 1);
             bench(1);
@@ -170,7 +170,7 @@ int main(int argc, char **argv)
     {                                           /* the drums: every sound of every kit sounds, stays bounded, ends */
         uint32_t k, l, blocks;
         int32_t pk;
-        anm_patch[0].engine = ENG_DRUM;
+        anm_patch[0].engine = ENG_DRUM; vp_drum_open(&anm_patch[0]);   /* (as the OSC page does) */
         for (k = 0; k < DS_NKIT; k++) {
             int32_t kmax = 0;
             for (l = 0; l < 16u; l++) {

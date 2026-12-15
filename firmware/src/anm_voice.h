@@ -524,6 +524,11 @@ static void vp_main_filter(int32_t *out, uint32_t n)   /* the MAIN FILTER, on th
     dj_run(out + 1, 2u, n, &co, &vp_mf_ic[1][0], &vp_mf_ic[1][1]);
 }
 
+static void vp_drum_open(anm_patch_t *p)        /* a drum track's FILTER open, its ENV at rest: the kit as it is */
+{
+    p->fmode = FLT_LP; p->cutoff = 127; p->reso = 0; p->envamt = 0; p->fa = 0; p->fd = 40; p->fs = 0; p->fr = 30;
+}
+
 /* ---- a drum track's FILTER (EDIT 3/5) and FILTER ENV (ENV 2/2): the kit's sounds have no filter of their own, so the
  * whole track goes through one, its envelope started again at each hit. Open (LP, 127, no ENV): nothing done */
 static void vp_drum_filter(uint32_t t, int32_t *tb, uint32_t n)
