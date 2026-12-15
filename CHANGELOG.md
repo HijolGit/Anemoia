@@ -7,6 +7,13 @@ Every Anemoia release. The packages and their build attestations are on the
 
 ## 2.4.1 – unreleased
 
+- **INSERT** (FX 6/6), on each track, drums too: **BITS** (15 down to 4), **RATE** (22 kHz down to 1.4 kHz), **COMP**
+  (squeezed, then brought up; the page shows how much), a DJ **FILTER** (low-pass to the left, high-pass to the right,
+  off in the middle). All four can be recorded and swayed by an LFO. (Projects are now version 17: older ones load with
+  the inserts off)
+- **Hold FX, turn KNOB 4**: the selected track's FILTER, by hand; the other knobs do nothing meanwhile
+- **RAM** on GLO 2/2, under the CPU: the firmware's memory and the POOL's (the effects' buffers)
+- **CHORDS' page** no longer draws the steps over its chords
 - **No more stuck notes**: a chord could keep ringing after a track left CHORD2 for another generator, through STOP and
   preset changes. Changing a track's generator now lets go of all it had playing, and STOP silences every note still
   sounding

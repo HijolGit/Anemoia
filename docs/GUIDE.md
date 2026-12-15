@@ -56,7 +56,7 @@ OCT-** undoes it (three times back; see [Projects](#projects)).
 | SEQ | the generator; 2/2: division, steps; 3/3: OVERLAP, SEED | |
 | EDIT | the sound: OSC, MIX/OPS, FILTER, VOICE, TUNE | |
 | ENV | the amp envelope; 2/2: the filter's | |
-| FX | sends, REVERB, DELAY, COLOR, DUCKING | + a white key: PUNCH-IN |
+| FX | sends, REVERB, DELAY, COLOR, DUCKING, INSERT | + a white key: PUNCH-IN; + KNOB 4: the track's FILTER |
 | ARP | the arpeggiator; EVOLVE; ANSWER; ANSWER's DROP, OFFSET, DELAY | |
 | REC | REC on / off | clear the track, all of it (on LFO 2/2: the lane) |
 | LFO | the 4 LFOs; 2/2: AUTOMATION | |
@@ -207,7 +207,7 @@ track it picks between the five kits (808, 909, LOFI, GAMEBOY, ACOUSTIC), each w
 
 ## Effects (FX)
 
-Tap **FX** to cycle through its five pages:
+Tap **FX** to cycle through its six pages:
 
 1. **SENDS**: how much of the selected track goes to DIST, CHORUS, REVERB and DELAY.
 2. **REVERB**: TYPE (ROOM, HALL, PLATE, SPRING, TESS), DECAY, TONE, MOD. **TESS** is named
@@ -219,6 +219,11 @@ Tap **FX** to cycle through its five pages:
    a little hiss).
 5. **DUCKING**: **DUCK** (0 to 100 %), **SOURCE** (on each BEAT, or on each KICK of a drum track), **RELEASE** (50
    to 600 ms). Every track that is not a drum track ducks, along with its sends, and comes back up: the pump.
+6. **INSERT**: the selected track's own effects, on everything it plays (drums too), before its sends: **BITS**
+   (OFF, then 15 down to 4 bits: grit), **RATE** (OFF, then each sample held longer, 22 kHz down to 1.4 kHz: aliasing,
+   an old sampler's), **COMP** (squeezes the loud parts, then brings the whole up: denser; the bar shows how much it
+   squeezes now), **FILTER** (a DJ's: OFF in the middle, turned left a low-pass closing, right a high-pass opening).
+   All four can be recorded and swayed by an LFO.
 
 <p align="center">
 <img src="media/ducking.png" width="240" alt="DUCKING: the pump over a bar">
@@ -231,6 +236,9 @@ Tap **FX** to cycle through its five pages:
 | Key | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Effect | LOOP 1/4 | LOOP 1/8 | LOOP 1/16 | LOOP 1/32 | LOOP 1/8T | STUTTER | LP SWEEP | HP SWEEP |
+
+**Hold FX and turn KNOB 4**: the selected track's FILTER (the INSERT's, above), for a sweep by hand while
+nothing else moves: the other knobs do nothing while FX is held, and letting go of FX leaves the page as it was.
 
 Each effect is locked to the beat: it begins on the next 16th while the music plays (at once when it is stopped), so
 the loops repeat in time. The loops borrow the delay's memory, so the delay is silent while one plays.
@@ -306,7 +314,9 @@ in a field, a wooden dock winding out to the sun among lamp posts.
 SETUP 2/2 is **LIGHTS**: the keys show what's PLAYED, the SCALE, the TRACK, or nothing; the buttons are ON, DIM or
 OFF. To play in the dark, set **KEYS DARK** (every key glows, played notes brighter) and **BUTTONS GLOW**.
 
-**GLO 2/2** has the MIDI channel, **SYNC**, the METRONOME, and the **CPU** (its average and its peaks). SYNC:
+**GLO 2/2** has the MIDI channel, **SYNC**, the METRONOME, the **CPU** (its average and its peaks), and the **RAM**
+(the firmware's variables, of 96 KB) and the **POOL** (the effects' and the screen's big buffers), both fixed by the
+build (in the simulator: shown on the FM-1 only). SYNC:
 **AUTO** follows a MIDI clock when one comes (USB or the TRS jack), **INT** ignores it, **MASTER** sends Anemoia's
 own clock out on USB MIDI (24 a quarter while it plays, START and STOP with PLAY) for the rest of your gear.
 
@@ -316,7 +326,7 @@ own clock out on USB MIDI (24 a quarter while it plays, START and STOP with PLAY
 FX: send it to a HALL reverb with a long DECAY and some DELAY with WIDE up. COLOR: TAPE 40, AGE 30. On the sound
 itself, EDIT 4/4: WIDTH and DRIFT up.
 
-**The pump.** A drum track with a kick (ATLAS, or EUCLID on the kick note), a pad on another track. FX 5/5: DUCK 60
+**The pump.** A drum track with a kick (ATLAS, or EUCLID on the kick note), a pad on another track. FX 5/6: DUCK 60
 %, SOURCE KICK, RELEASE around 300 ms. Without drums, SOURCE BEAT does the same.
 
 **An answer bass.** T1 plays a lead (TURING or MARKOV). T4: a bass preset, ARP 3/4 ANSWER ON, LISTEN T1, VARY low.

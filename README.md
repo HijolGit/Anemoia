@@ -70,7 +70,8 @@ tap or a hold on a button, nothing to confirm, every list stopping at its ends.
   ACOUSTIC (sampled)
 - **53 sound presets** (SUB, CHIP, FM; seven AMBIENT ones: slow, wide, wandering; ten more, eighties and dusk, with MONO, LEGATO and GLIDE; nine DREAMCORE ones, wobbly as an old tape), **4 send effects** (DIST, CHORUS, a
   stereo DELAY on the tempo, and a REVERB of five kinds: ROOM, HALL, PLATE, SPRING, TESS); **TAPE** and **AGE** on the
-  whole mix, a cassette's colour; **DUCKING**, the pump of the tracks on the beat or the kick
+  whole mix, a cassette's colour; **DUCKING**, the pump of the tracks on the beat or the kick; on each track, drums
+  too, an **INSERT**: BITS, RATE, COMP and a DJ FILTER (also on KNOB 4 while FX is held)
 - Each track's notes **wide** (a second oscillator a little out of tune, the notes spread left and right) and
   **drifting** like an old analogue synth
 - **8 projects**, and an **autosave**: you find the music where you left it at power-on; a **backup** of them to a file on the
@@ -101,7 +102,7 @@ All of it, explained with pictures: the [guide](docs/GUIDE.md).
 | SEQ | 1: the track's MODE and its generator's knobs; 2: the division (2 bars to 1/32), the number of steps, the page (ATLAS: RANDOM, MARKOV: DROP, ANSWER: HOLD); the white keys are the steps; 3 (TURING, MARKOV, TREE, EUCLID): OVERLAP, HOLD |
 | EDIT | 1: OSC (engine; wave, kit or algorithm); 2: MIX (SUB) or OPS (FM); 3: FILTER; 4: VOICE (POLY, MONO, LEGATO; GLIDE, WIDTH, DRIFT); 5: TUNE (PITCH, +-1 semitone: an LFO on it for wow and vibrato) |
 | ENV | 1: the amp's ADSR; 2: the filter's |
-| FX | 1: the track's sends; 2: the REVERB (TYPE, DECAY, TONE, MOD); 3: the DELAY (TIME, FEEDBACK, TONE, WIDE); 4: COLOR (DRIVE, the chorus's rate, TAPE, AGE); 5: DUCKING (DUCK, SOURCE beat or kick, RELEASE). **Held + a white key: PUNCH-IN** |
+| FX | 1: the track's sends; 2: the REVERB (TYPE, DECAY, TONE, MOD); 3: the DELAY (TIME, FEEDBACK, TONE, WIDE); 4: COLOR (DRIVE, the chorus's rate, TAPE, AGE); 5: DUCKING (DUCK, SOURCE beat or kick, RELEASE); 6: the track's INSERT (BITS, RATE, COMP, FILTER). **Held + a white key: PUNCH-IN; held + KNOB 4: the track's FILTER** |
 | ARP | 1: the arpeggiator; 2: EVOLVE; 3: ANSWER (whom it LISTENs to, VARY, FADE); 4: ANSWER's DROP, OFFSET (degrees: in harmony), DELAY (steps) |
 | REC | tapped: REC on (STEP or LIVE for the keys, chords too: the keys pressed together on one step; the knobs moved on any page are recorded while it plays, the REC light shows it), again: off; held: clear the track, all of it (its steps, back to STEP: no generator, ANSWER, EVOLVE or ARP; on LFO 2/2: the lane), after a warning |
 | LFO | 1: the LFOs (white keys 1-4 one; KNOB 1 TARGET, 2 SHAPE, 3 RATE, 4 DEPTH); 2: AUTOMATION, the lanes (KNOB 1 one, 2 its MUTE; white keys 1-8 mute them) |

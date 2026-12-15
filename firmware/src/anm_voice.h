@@ -85,6 +85,14 @@ static uint8_t vp_pitch[ANM_TRACKS] = {64, 64, 64, 64};   /* EDIT 5/5, TUNE: eac
                                                  * semitone down .. up, 100 cents each way) */
 static uint8_t vp_level[ANM_TRACKS] = {127, 127, 127, 127};   /* the MIXER: each track's level (127 = x 1, the most) */
 static uint8_t vp_pan[ANM_TRACKS] = {64, 64, 64, 64};   /* each track's pan: 0 left, 64 centre, 127 right */
+/* INSERT (FX 6/6, and FX held: KNOB 4): each track's own, on all its sound, drums too: BITS (fewer of them), RATE
+ * (each sample held longer), COMP (squeezed, then brought back up), FILTER (64: off; below, a low-pass closing; above,
+ * a high-pass opening, a DJ's) */
+enum { INS_BITS, INS_RATE, INS_COMP, INS_FLT, INS_N };
+static uint8_t vp_ins[ANM_TRACKS][INS_N] = {{0, 0, 0, 64}, {0, 0, 0, 64}, {0, 0, 0, 64}, {0, 0, 0, 64}};
+typedef struct { int32_t ic1, ic2, sc1, sc2, hold, shold, env, g; uint32_t cnt; } vp_ins_t;
+static vp_ins_t vp_is[ANM_TRACKS];
+static int32_t vp_ins_gr[ANM_TRACKS];          /* COMP: how far down it is now (Q12: 4096 = not at all; the page shows it) */
 static volatile uint32_t vp_meter[ANM_TRACKS];  /* the loudest sample of each track since the screen last looked */
 static volatile uint32_t vp_active;             /* voices sounding after the last block (the screen shows it) */
 static uint32_t vp_frames;                      /* frames rendered since power-on (the tests time the notes by it) */
@@ -470,6 +478,81 @@ static int32_t vp_tb[ANM_TRACKS][256];          /* (a block is 256 frames at mos
 static int32_t vp_dk[256];
 static int32_t vp_sb[ANM_TRACKS][256];          /* WIDTH: each track's side: to the left, and from the right */
 static uint32_t vp_tb_dirty = 0xFu;             /* bit t: vp_tb[t] may hold a sound (else zeros) */
+static void vp_insert(uint32_t t, int32_t *tb, int32_t *sb, uint32_t n)   /* a track's INSERT, on its buffer (and
+                                                 * its side, WIDTH's): COMP, RATE, BITS, then the FILTER */
+{
+    const uint8_t *q = vp_ins[t];
+    vp_ins_t *z = &vp_is[t];
+    uint32_t i, bits = q[INS_BITS], rate = q[INS_RATE], comp = q[INS_COMP], flt = q[INS_FLT];
+    if (!z->g) z->g = 4096;
+    if (comp) {                                 /* COMP: the peak followed (at once up, ~0.1 s down); over the threshold, a
+                                                 * quarter of what is over; then up again (up to x 2) */
+        int32_t thr = 32768 - (int32_t)comp * 232, mk = 256 + (int32_t)comp * 2;
+        for (i = 0; i < n; i += 16u) {
+            uint32_t m = n - i < 16u ? n - i : 16u, j;
+            int32_t pk = 0, g, st;
+            for (j = 0; j < m; j++) { int32_t a = tb[i + j] < 0 ? -tb[i + j] : tb[i + j]; if (a > pk) pk = a; }
+            if (pk > z->env) z->env += (pk - z->env) >> 1; else z->env -= (z->env - pk) >> 8;
+            g = z->env > thr ? (int32_t)((((int64_t)thr + ((z->env - thr) >> 2)) << 12) / z->env) : 4096;
+            vp_ins_gr[t] = g;
+            g = (g * mk) >> 8;
+            st = (g - z->g) / (int32_t)m;       /* (glided across the chunk: no steps heard) */
+            for (j = 0; j < m; j++) {
+                z->g += st;
+                tb[i + j] = (int32_t)(((int64_t)tb[i + j] * z->g) >> 12);
+                if (sb) sb[i + j] = (int32_t)(((int64_t)sb[i + j] * z->g) >> 12);
+            }
+            z->g = g;
+        }
+    } else vp_ins_gr[t] = 4096;
+    if (rate) {                                 /* RATE: each sample held 2 .. 32 frames (22 kHz .. 1.4 kHz) */
+        uint32_t r = 1u + rate * 31u / 127u;
+        for (i = 0; i < n; i++) {
+            if (!z->cnt) { z->hold = tb[i]; if (sb) z->shold = sb[i]; z->cnt = r; }
+            z->cnt--;
+            tb[i] = z->hold;
+            if (sb) sb[i] = z->shold;
+        }
+    }
+    if (bits) {                                 /* BITS: 15 .. 4 of them (rounded to the nearest step) */
+        uint32_t sh = 1u + bits * 11u / 127u;
+        int32_t half = 1 << (sh - 1u);
+        for (i = 0; i < n; i++) tb[i] = ((tb[i] + half) >> sh) << sh;
+        if (sb) for (i = 0; i < n; i++) sb[i] = ((sb[i] + half) >> sh) << sh;
+    }
+    if (flt != 64u) {                           /* FILTER: the voices' filter (TPT, a little resonance), on the track */
+        uint32_t lp = flt < 64u, d = lp ? 64u - flt : flt - 64u, idx = lp ? 250u - d * 200u / 64u : 10u + d * 200u / 63u;
+        uint32_t g = ANM_SVF_G[idx], k = 131072u - 70u * 1010u, den, h, a2, a3;
+        int32_t c1 = z->ic1, c2 = z->ic2;
+        den = 65536u + (uint32_t)(((uint64_t)g * (g + k)) >> 16);
+        h = 0xFFFFFFFFu / den;
+        a2 = (uint32_t)(((uint64_t)g * h) >> 16);
+        a3 = (uint32_t)(((uint64_t)g * a2) >> 16);
+        for (i = 0; i < n; i++) {
+            int32_t x = tb[i], v1, v2, v3 = x - c2;
+            v1 = (int32_t)(((int64_t)h * c1 + (int64_t)a2 * v3) >> 16);
+            v2 = c2 + (int32_t)(((int64_t)a2 * c1 + (int64_t)a3 * v3) >> 16);
+            c1 = 2 * v1 - c1; c2 = 2 * v2 - c2;
+            tb[i] = lp ? v2 : x - (int32_t)(((int64_t)k * v1) >> 16) - v2;
+        }
+        if (c1 > SVF_LIM) c1 = SVF_LIM; else if (c1 < -SVF_LIM) c1 = -SVF_LIM;
+        if (c2 > SVF_LIM) c2 = SVF_LIM; else if (c2 < -SVF_LIM) c2 = -SVF_LIM;
+        z->ic1 = c1; z->ic2 = c2;
+        if (sb) {
+            c1 = z->sc1; c2 = z->sc2;
+            for (i = 0; i < n; i++) {
+                int32_t x = sb[i], v1, v2, v3 = x - c2;
+                v1 = (int32_t)(((int64_t)h * c1 + (int64_t)a2 * v3) >> 16);
+                v2 = c2 + (int32_t)(((int64_t)a2 * c1 + (int64_t)a3 * v3) >> 16);
+                c1 = 2 * v1 - c1; c2 = 2 * v2 - c2;
+                sb[i] = lp ? v2 : x - (int32_t)(((int64_t)k * v1) >> 16) - v2;
+            }
+            if (c1 > SVF_LIM) c1 = SVF_LIM; else if (c1 < -SVF_LIM) c1 = -SVF_LIM;
+            if (c2 > SVF_LIM) c2 = SVF_LIM; else if (c2 < -SVF_LIM) c2 = -SVF_LIM;
+            z->sc1 = c1; z->sc2 = c2;
+        }
+    } else { z->ic1 = z->ic2 = z->sc1 = z->sc2 = 0; }
+}
 static void fx_render(int32_t *out, uint32_t n);
 static void fx_sends(int32_t tb[][256], uint32_t used, uint32_t n);
 static void vp_render(int32_t *out, uint32_t n)
@@ -538,7 +621,12 @@ static void vp_render(int32_t *out, uint32_t n)
         int32_t gl = pan <= 64u ? 128 : (int32_t)(127u - pan) * 2, gr = pan >= 64u ? 128 : (int32_t)pan * 2;
         int32_t *tb = vp_tb[t], *sb = vp_sb[t];
         uint32_t sd = sided >> t & 1u;
-        if (!(used >> t & 1u)) continue;
+        if (!(used >> t & 1u)) {               /* (silent: its INSERT starts afresh) */
+            vp_is[t].ic1 = vp_is[t].ic2 = vp_is[t].sc1 = vp_is[t].sc2 = 0; vp_is[t].env = 0; vp_ins_gr[t] = 4096;
+            continue;
+        }
+        if (vp_ins[t][INS_BITS] | vp_ins[t][INS_RATE] | vp_ins[t][INS_COMP] || vp_ins[t][INS_FLT] != 64u)
+            vp_insert(t, tb, sd ? sb : 0, n);
         if (ducking && anm_patch[t].engine != ENG_DRUM) {   /* (DUCKING: this track down, its sends too) */
             for (i = 0; i < n; i++) tb[i] = (tb[i] * vp_dk[i]) >> 15;
             if (sd) for (i = 0; i < n; i++) sb[i] = (sb[i] * vp_dk[i]) >> 15;
