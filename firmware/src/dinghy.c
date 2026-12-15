@@ -406,6 +406,15 @@ static void app_audio(int32_t *out, uint32_t n)
         arp_ft += n;
         while (fpt && arp_ft >= fpt) { arp_ft -= fpt; arp_tick(); }
     }
+    {                                           /* a track's generator changed (by hand, a project): what it held ends
+                                                 * now, all of it (a chord the new one would not know to let go) */
+        static uint8_t gm[ANM_TRACKS] = {0xFFu, 0xFFu, 0xFFu, 0xFFu};
+        for (i = 0; i < ANM_TRACKS; i++)
+            if (anm.trk[i].mode != gm[i]) {
+                if (gm[i] != 0xFFu) { anm_release(i); anm_ov_all_end(i); vp_track_off(i); }
+                gm[i] = anm.trk[i].mode;
+            }
+    }
     for (i = 0; i < ANM_TRACKS; i++) {          /* (CHORDS, ATLAS: their voices together; a drum track: its kit's notes) */
         vp_poly[i] = anm.trk[i].mode == ANM_MODE_CHORD || anm.trk[i].mode == ANM_MODE_CHORD2 || anm.trk[i].mode == ANM_MODE_ATLAS || anm.trk[i].mode == ANM_MODE_ANSWER
                      || anm.trk[i].mode == ANM_MODE_BALLS || (anm.trk[i].mode == ANM_MODE_STEP && anm_has_chords(i))
@@ -417,7 +426,8 @@ static void app_audio(int32_t *out, uint32_t n)
     vp_drain();                                 /* the keys and MIDI since the last block */
     tickq_n = 0;
     clock_audio(n);                             /* the transport: the ticks of this block, with their frames */
-    if (was_running && !clk_run) { anm_stop(); pend_n = 0; }   /* stopped: the held notes end, the late ones too */
+    if (was_running && !clk_run) { anm_stop(); pend_n = 0; vp_all_off(); }   /* stopped: the held notes end, the late
+                                                 * ones too, and any note still ringing (lost or not) */
     was_running = clk_run;
     base = vp_frames;
     pk_gate = clk_run ? -1 : 0;                 /* (PUNCH-IN: on the next 16th; stopped, at once) */

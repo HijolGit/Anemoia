@@ -193,6 +193,15 @@ static void vp_note_off(uint32_t t, uint32_t note)
         }
 }
 
+static void vp_track_off(uint32_t t)            /* every voice of a track let go, whatever note (its generator changed) */
+{
+    uint32_t v;
+    t %= ANM_TRACKS;
+    for (v = 0; v < ANM_NV; v++)
+        if (vp[v].track == t && vp[v].gate) { vp[v].gate = 0; vp[v].off_f = vp_frames; }
+    vp_nstk[t] = 0;
+}
+
 static void vp_all_off(void)
 {
     uint32_t v;
