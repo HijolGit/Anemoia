@@ -570,8 +570,9 @@ static void vp_insert(uint32_t t, int32_t *tb, int32_t *sb, uint32_t n)   /* a t
     uint32_t i, bits = q[INS_BITS], rate = q[INS_RATE], comp = q[INS_COMP], flt = q[INS_FLT];
     if (!z->g) z->g = 4096;
     if (comp) {                                 /* COMP: the peak followed (at once up, ~0.1 s down); over the threshold, a
-                                                 * quarter of what is over; then up again (up to x 2) */
-        int32_t thr = 32768 - (int32_t)comp * 232, mk = 256 + (int32_t)comp * 2;
+                                                 * quarter of what is over; then up again (up to x 3) */
+        int32_t thr = 12000 - (int32_t)comp * 86, mk = 256 + (int32_t)comp * 4;   /* (a track's peaks: ~4000 .. 16000;
+                                                 * the threshold 12000 .. 1000, made up to x 3) */
         for (i = 0; i < n; i += 16u) {
             uint32_t m = n - i < 16u ? n - i : 16u, j;
             int32_t pk = 0, g, st;
